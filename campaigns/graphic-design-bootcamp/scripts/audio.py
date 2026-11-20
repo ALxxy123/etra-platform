@@ -229,7 +229,7 @@ def music_layer():
             if l['bass'] > 0 and s16 in (0, 3, 6, 8, 11, 14):
                 add(m, bass(mtof(ch['root'] + (12 if s16 in (6, 14) else 0)), BEAT / 4 * (2.6 if s16 in (0, 8) else 1.4), l['bass']), ts)
         # build riser into the drop, and into the lift→outro
-    for (a, b) in ((8.0, 10.0), (36.0, 38.0)):
+    for (a, b) in ((9.0, 11.0), (36.0, 38.0)):
         x = swept(b - a, 0.05, 0.95, 0.35, int(a), rise=True); add(m, x, a); add(wet, x * .6, a)
     # final chord: resolves with the logo lock
     for mi in (53, 57, 60, 64, 65, 72):

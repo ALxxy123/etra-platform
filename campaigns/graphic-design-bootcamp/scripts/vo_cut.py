@@ -5,13 +5,15 @@ chain as the ETRA Ambassadors ad (HPF 75, −1.5 dB @220, +2 dB @3.6k, 2.5:1
 comp, short fades). Lines are split on natural pauses only — nothing inside a
 sentence is edited.
 
-    python3 scripts/vo_cut.py assets/vo/elevenlabs-take-source.mp3
+    python3 scripts/vo_cut.py assets/vo/elevenlabs-take-source.mp3 [a-b,a-b,…]
 """
 import os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = sys.argv[1]
 EXPECT = 8
+# optional explicit line bounds "a-b,a-b,..." (seconds) when pauses are too short to split on alone
+BOUNDS = [tuple(map(float, x.split('-'))) for x in sys.argv[2].split(',')] if len(sys.argv) > 2 else None
 chain = ('aresample=48000:resampler=soxr,highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.5,equalizer=f=3600:t=q:w=1.2:g=2,'
          'acompressor=threshold=-22dB:ratio=2.5:attack=6:release=140:makeup=2,afade=t=in:d=0.02,areverse,afade=t=in:d=0.08,areverse')
 
@@ -29,6 +31,7 @@ if dur - cur > 0.25: segs.append((max(0, cur - 0.06), dur))
 while len(segs) > EXPECT:
     gaps = [segs[i + 1][0] - segs[i][1] for i in range(len(segs) - 1)]
     i = gaps.index(min(gaps)); segs[i:i + 2] = [(segs[i][0], segs[i + 1][1])]
+if BOUNDS: segs = BOUNDS
 if len(segs) != EXPECT:
     sys.exit(f'found {len(segs)} lines, expected {EXPECT} — check the take')
 os.makedirs(os.path.join(ROOT, 'assets', 'vo'), exist_ok=True)

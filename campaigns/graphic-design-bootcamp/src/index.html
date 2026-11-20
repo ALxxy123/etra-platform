@@ -894,6 +894,11 @@ SCENES.cta = (() => {
 /* =================================================================
    Master
    ================================================================= */
+function warpTime(lt, warp) {
+  if (!warp) return lt
+  for (let i = 1; i < warp.length; i++) { const [a0, b0] = warp[i - 1], [a1, b1] = warp[i]; if (lt <= a1) return lerp(b0, b1, (lt - a0) / (a1 - a0)) }
+  const [a, b] = warp[warp.length - 1]; return b + (lt - a)
+}
 let lastScene = null
 window.renderAt = function (t) {
   t = clamp(t, 0, TL.duration - 1e-6)
@@ -901,7 +906,7 @@ window.renderAt = function (t) {
   const scene = SCENES[sg.scene]
   if (lastScene !== scene) { for (const k in SCENES) SCENES[k].layer.style.display = 'none'; scene.layer.style.display = 'block'; lastScene = scene }
   for (const k of ['world', 'fg']) { ctxs[k].setTransform(1, 0, 0, 1, 0, 0); ctxs[k].clearRect(0, 0, W, HT) }
-  scene.render(t - sg.start, sg)
+  scene.render(warpTime(t - sg.start, sg.warp), sg)
   for (const k of ['world', 'fg']) ctxs[k].setTransform(1, 0, 0, 1, 0, 0)
   // grain against banding
   const g = ctxs.grain; g.clearRect(0, 0, W, HT)
