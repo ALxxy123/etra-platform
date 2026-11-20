@@ -8,6 +8,7 @@ import { backendErrorMessage, backendPost } from "../../lib/backendClient";
 import { useBackendResource } from "../../lib/useBackendResource";
 import {
   amountBreakdown,
+  isGiftTransaction,
   SHARE_CORRECTION_BLOCKERS,
   providerLabel,
   REFUND_REASON_LABELS,
@@ -92,13 +93,15 @@ function PaymentDetailBody({
   const usedWallet = amounts.wallet > 0;
   const correction = payment.mentorShareCorrection ?? null;
   const whatsapp = whatsappLink(payment.user?.phone);
+  const giftEmail = payment.bootcampSeatOrder?.giftRecipientEmail;
+  const isGift = isGiftTransaction(payment);
 
   return (
     <div className="txn-detail">
       <header className="txn-detail__head">
         <div>
           <p className="txn-detail__product">
-            {payment.course?.title ?? "دفعة بلا منتج مرتبط"}
+            {payment.bootcampSeatOrder?.courseTitle ?? payment.course?.title ?? "دفعة بلا منتج مرتبط"}
           </p>
           <p className="admin-muted txn-detail__sub">
             {providerLabel(payment.provider)} · بدأت {when(payment.createdAt)}
@@ -107,6 +110,7 @@ function PaymentDetailBody({
         <div className="txn-detail__amount">
           <SaudiRiyalAmount amount={amounts.saleTotal} fractionDigits={2} />
           <Badge tone={view.tone}>{view.label}</Badge>
+          {isGift ? <Badge tone="info">إهداء</Badge> : null}
         </div>
       </header>
 
@@ -196,7 +200,7 @@ function PaymentDetailBody({
           ) : null}
         </Section>
 
-        <Section title="العميل">
+        <Section title={isGift ? "المُهدي (الدافع)" : "العميل"}>
           <Row label="الاسم">{payment.user?.fullName ?? "—"}</Row>
           <Row label="البريد">
             {payment.user?.email ? (
@@ -227,6 +231,11 @@ function PaymentDetailBody({
         </Section>
 
         <Section title="العملية">
+          {isGift ? (
+            <Row label="بريد مستلم الإهداء">
+              {giftEmail ? <span className="txn-ltr">{giftEmail}</span> : "يظهر بعد قبول الدعوة"}
+            </Row>
+          ) : null}
           <Row label="المعرّف">
             <CopyCode value={payment.id} />
           </Row>

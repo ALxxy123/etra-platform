@@ -88,16 +88,16 @@ describe("ReportsService.mentorPayouts", () => {
 describe("ReportsService.mentorSales", () => {
   function salesService(rows: unknown[] = []) {
     const prisma = {
+      $queryRaw: vi.fn().mockResolvedValue([
+        { courseId: "c1", revenue: 250.5, share: 100.2, sales: 1 },
+        { courseId: "c2", revenue: 500, share: 200, sales: 2 },
+      ]),
       user: { findFirst: vi.fn().mockResolvedValue({ id: MENTOR, fullName: "سارة", email: "sara@etra.test", deletedAt: null }) },
       payment: {
         aggregate: vi
           .fn()
           .mockResolvedValueOnce({ _sum: { amount: 750.5, mentorShareAmount: 300.2, discountAmount: 50, studentDiscountAmount: 10 }, _count: { _all: 3 } })
           .mockResolvedValueOnce({ _sum: { amount: 100, mentorShareAmount: 40 }, _count: { _all: 1 } }),
-        groupBy: vi.fn().mockResolvedValue([
-          { courseId: "c1", _sum: { amount: 250.5, mentorShareAmount: 100.2 }, _count: { _all: 1 } },
-          { courseId: "c2", _sum: { amount: 500, mentorShareAmount: 200 }, _count: { _all: 2 } },
-        ]),
         findMany: vi.fn().mockResolvedValue(rows),
         count: vi.fn().mockResolvedValue(rows.length),
       },
@@ -136,7 +136,7 @@ describe("ReportsService.mentorSales", () => {
     expect(report.month).toBeNull();
     expect(report.rows[0]).toEqual({
       id: "p1", status: "PAID", provider: "STREAMPAY", studentId: "u1", studentName: "نورة", studentEmail: "noura@etra.test",
-      courseTitle: "أ", amount: 340, listPrice: 400, discount: 60, couponCode: "ETRA10", sharePct: 40, share: 136,
+      courseTitle: "أ", isGift: false, giftRecipientEmail: null, amount: 340, listPrice: 400, discount: 60, couponCode: "ETRA10", sharePct: 40, share: 136,
       paidAt: "2026-10-05T09:15:00.000Z", refundedAt: null,
     });
     expect(report.totalPages).toBe(1);

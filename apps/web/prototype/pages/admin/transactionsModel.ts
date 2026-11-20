@@ -31,6 +31,7 @@ export type AdminPaymentRow = {
     phone: string | null;
   } | null;
   course: { id: string; title: string | null; slug: string | null } | null;
+  bootcampSeatOrder?: { courseId: string; courseTitle: string; giftRecipientEmail: string | null; isGift?: boolean } | null;
   subscription: { plan: string | null; status: string | null } | null;
   coupon: { code: string } | null;
   invoice: { number: string } | null;
@@ -78,6 +79,7 @@ export function normalizePaymentsPage(raw: unknown): AdminPaymentsPage {
 export type AdminPaymentFilters = {
   status: PaymentStatus | "ALL";
   provider: string;
+  giftOnly?: boolean;
   q: string;
   /** `YYYY-MM-DD` كما يعطيه حقل التاريخ */
   from: string;
@@ -106,6 +108,7 @@ export function paymentsQuery(page: number, filters: AdminPaymentFilters): strin
   const params = new URLSearchParams({ page: String(page), pageSize: "50" });
   if (filters.status !== "ALL") params.set("status", filters.status);
   if (filters.provider !== "ALL") params.set("provider", filters.provider);
+  if (filters.giftOnly) params.set("kind", "GIFT");
   const q = filters.q.trim();
   if (q) params.set("q", q);
   if (filters.from) params.set("from", riyadhDayBoundary(filters.from, "start"));
@@ -160,11 +163,16 @@ export function statusView(
   }
 }
 
-export function productTitle(row: Pick<AdminPaymentRow, "course" | "subscription" | "type">): string {
+export function productTitle(row: Pick<AdminPaymentRow, "course" | "bootcampSeatOrder" | "subscription" | "type">): string {
+  if (row.bootcampSeatOrder) return row.bootcampSeatOrder.courseTitle;
   if (row.course?.title) return row.course.title;
   if (row.subscription?.plan === "YEARLY") return "اشتراك سنوي قديم";
   if (row.type === "SUBSCRIPTION") return "اشتراك شهري قديم";
   return `دفعة ${row.type ?? "غير مصنّفة"}`;
+}
+
+export function isGiftTransaction(row: Pick<AdminPaymentRow, "bootcampSeatOrder">): boolean {
+  return row.bootcampSeatOrder?.isGift ?? Boolean(row.bootcampSeatOrder?.giftRecipientEmail);
 }
 
 export function toNumber(value: number | string | null | undefined): number {
@@ -178,8 +186,13 @@ export function toNumber(value: number | string | null | undefined): number {
  * عميلٍ تردّد. ولا تُعدّ خارج الصفحة: التفاصيل تعرض السجلّ الكامل.
  */
 export function attemptCounts(rows: AdminPaymentRow[]): Map<string, number> {
-  const key = (row: AdminPaymentRow) =>
-    `${row.user?.id ?? "?"}:${row.course?.id ?? row.type}`;
+  const key = (row: AdminPaymentRow) => {
+    const order = row.bootcampSeatOrder;
+    const product = order
+      ? `seats:${order.courseId}:${isGiftTransaction(row) ? "gift" : "order"}:${order.giftRecipientEmail ?? ""}`
+      : row.course?.id ?? row.type;
+    return `${row.user?.id ?? "?"}:${product}`;
+  };
   const totals = new Map<string, number>();
   for (const row of rows) totals.set(key(row), (totals.get(key(row)) ?? 0) + 1);
   const byRow = new Map<string, number>();
@@ -211,6 +224,8 @@ export const CSV_HEADER = [
   "تاريخ الدفع",
   "رقم الفاتورة",
   "مرجع البوابة",
+  "نوع العملية",
+  "بريد مستلم الإهداء",
 ];
 
 export function csvRow(row: AdminPaymentRow): Array<string | number> {
@@ -231,6 +246,8 @@ export function csvRow(row: AdminPaymentRow): Array<string | number> {
     row.paidAt ?? "",
     row.invoice?.number ?? "",
     row.moyasarPaymentId ?? row.offlineReference ?? "",
+    isGiftTransaction(row) ? "إهداء" : "",
+    row.bootcampSeatOrder?.giftRecipientEmail ?? "",
   ];
 }
 

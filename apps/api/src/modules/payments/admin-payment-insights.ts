@@ -1,4 +1,5 @@
 import type { PaymentProvider, PaymentStatus, Prisma } from "@prisma/client";
+import { GIFT_VIA_INVITE } from "./bootcamp-seat-gifts";
 
 /**
  * ما تحتاجه شاشة المعاملات فوق صفّ الدفعة الخام: فلترة على السجلّ كلّه،
@@ -14,6 +15,7 @@ export type AdminPaymentFilters = {
   from?: string;
   to?: string;
   courseId?: string;
+  kind?: "GIFT";
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,9 +29,20 @@ export function buildAdminPaymentWhere(
   filters: AdminPaymentFilters,
 ): Prisma.PaymentWhereInput {
   const where: Prisma.PaymentWhereInput = {};
+  const and: Prisma.PaymentWhereInput[] = [];
   if (filters.status) where.status = filters.status;
   if (filters.provider) where.provider = filters.provider;
-  if (filters.courseId) where.courseId = filters.courseId;
+  if (filters.courseId) {
+    const { courseId } = filters;
+    and.push({ OR: [{ courseId }, { bootcampSeatOrder: { is: { courseId } } }] });
+  }
+  if (filters.kind === "GIFT") {
+    and.push({ OR: [
+      { bootcampSeatOrder: { is: { giftRecipientEmail: { not: null } } } },
+      { ...GIFT_VIA_INVITE, bootcampSeatOrder: { isNot: null } },
+    ] });
+  }
+  if (and.length) where.AND = and;
 
   if (filters.from || filters.to) {
     where.createdAt = {
@@ -46,6 +59,12 @@ export function buildAdminPaymentWhere(
       { user: { email: text } },
       { user: { phone: { contains: q } } },
       { course: { title: text } },
+      { bootcampSeatOrder: { is: { courseTitle: text } } },
+      { bootcampSeatOrder: { is: { giftRecipientEmail: text } } },
+      {
+        ...GIFT_VIA_INVITE,
+        bootcampSeatOrder: { is: { invites: { some: { claimedAt: { not: null }, email: text } } } },
+      },
       { moyasarPaymentId: q },
       { offlineReference: q },
       { invoice: { number: q } },

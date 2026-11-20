@@ -99,6 +99,7 @@ export const adminPaymentsQuerySchema = z
     from: z.string().datetime({ offset: true }).optional(),
     to: z.string().datetime({ offset: true }).optional(),
     courseId: z.string().uuid().optional(),
+    kind: z.literal('GIFT').optional(),
   })
   .refine(
     (query) => !query.from || !query.to || new Date(query.from) <= new Date(query.to),

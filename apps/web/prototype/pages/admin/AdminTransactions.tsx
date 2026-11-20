@@ -25,6 +25,7 @@ import {
   normalizePaymentsPage,
   paymentsQuery,
   productTitle,
+  isGiftTransaction,
   PROVIDER_LABELS,
   providerLabel,
   statusView,
@@ -100,6 +101,7 @@ export function AdminTransactions() {
   const filtered =
     filters.status !== "ALL" ||
     filters.provider !== "ALL" ||
+    Boolean(filters.giftOnly) ||
     Boolean(filters.q) ||
     Boolean(filters.from) ||
     Boolean(filters.to);
@@ -228,7 +230,7 @@ export function AdminTransactions() {
             className="txn-filter-row__search"
             label="بحث"
             type="search"
-            placeholder="اسم العميل، بريده، جواله، المنتج، رقم الفاتورة، الكوبون…"
+            placeholder="العميل، بريد المستلم، المنتج، الفاتورة…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -243,6 +245,14 @@ export function AdminTransactions() {
                 {label}
               </option>
             ))}
+          </SelectField>
+          <SelectField
+            label="نوع العملية"
+            value={filters.giftOnly ? "GIFT" : "ALL"}
+            onChange={(event) => update({ giftOnly: event.target.value === "GIFT" })}
+          >
+            <option value="ALL">كل العمليات</option>
+            <option value="GIFT">الإهداءات</option>
           </SelectField>
           <InputField
             label="من"
@@ -319,7 +329,7 @@ export function AdminTransactions() {
               header: "المنتج",
               render: (row) => (
                 <>
-                  <span>{productTitle(row)}</span>
+                  <TransactionProduct row={row} />
                   <span className="admin-table__sub">{providerLabel(row.provider)}</span>
                 </>
               ),
@@ -360,7 +370,7 @@ export function AdminTransactions() {
                 </div>
                 <StatusCell row={row} now={now} tries={attempts.get(row.id) ?? 1} />
               </div>
-              <p className="txn-card__product">{productTitle(row)}</p>
+              <p className="txn-card__product"><TransactionProduct row={row} /></p>
               <p className="txn-card__meta">
                 {formatBootcampDateTime(row.createdAt) || "—"} · {providerLabel(row.provider)}
               </p>
@@ -437,6 +447,15 @@ export function AdminTransactions() {
         />
       ) : null}
     </Container>
+  );
+}
+
+function TransactionProduct({ row }: { row: AdminPaymentRow }) {
+  return (
+    <span className="txn-product">
+      <span>{productTitle(row)}</span>
+      {isGiftTransaction(row) ? <Badge tone="info">إهداء</Badge> : null}
+    </span>
   );
 }
 

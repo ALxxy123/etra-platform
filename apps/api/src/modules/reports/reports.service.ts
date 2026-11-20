@@ -8,6 +8,7 @@ import type {
   TopCoursesQuery,
 } from "@etra/validators";
 import { PrismaService } from "../../database/prisma/prisma.service";
+import { ADMIN_SEAT_ORDER, adminSeatOrder } from "../payments/bootcamp-seat-gifts";
 import { SettingsService } from "../settings/settings.service";
 
 /**
@@ -20,6 +21,16 @@ const REPORT_TZ = "Asia/Riyadh";
 const DEFAULT_RANGE_DAYS = 30;
 
 type Bucket = { bucket: Date; revenue: number; orders: number };
+
+// Seat purchases keep their course on the order so the buyer does not gain access.
+const COURSE_SALE = {
+  OR: [{ courseId: { not: null } }, { bootcampSeatOrder: { isNot: null } }],
+} satisfies Prisma.PaymentWhereInput;
+const COURSE_SALE_JOIN = Prisma.sql`
+  from payments p
+  left join bootcamp_seat_orders seat on seat."paymentId" = p.id
+`;
+const SALE_COURSE_ID = Prisma.sql`coalesce(p."courseId", seat."courseId")`;
 
 @Injectable()
 export class ReportsService {
@@ -179,35 +190,34 @@ export class ReportsService {
   async topCourses(query: TopCoursesQuery) {
     const { from, to } = resolveRange(query);
 
-    const grouped = await this.prisma.payment.groupBy({
-      by: ["courseId"],
-      where: {
-        status: "PAID",
-        type: "ONE_TIME",
-        courseId: { not: null },
-        paidAt: { gte: from, lt: to },
-      },
-      _sum: { amount: true },
-      _count: { _all: true },
-      orderBy: { _sum: { amount: "desc" } },
-      take: query.limit,
-    });
+    const grouped = await this.prisma.$queryRaw<Array<{
+      courseId: string; revenue: Prisma.Decimal; sales: number; giftSales: number;
+    }>>`
+      select ${SALE_COURSE_ID} as "courseId", sum(p.amount) as revenue,
+        count(*)::int as sales,
+        (count(*) filter (where seat."giftRecipientEmail" is not null
+          or (seat.id is not null and p.metadata @> '{"giftViaInvite":true}'::jsonb)))::int as "giftSales"
+      ${COURSE_SALE_JOIN}
+      where p.status = 'PAID' and p.type = 'ONE_TIME'
+        and ${SALE_COURSE_ID} is not null and p."paidAt" >= ${from} and p."paidAt" < ${to}
+      group by 1
+      order by revenue desc, "courseId"
+      limit ${query.limit}
+    `;
 
-    const courseIds = grouped
-      .map((row) => row.courseId)
-      .filter((id): id is string => id !== null);
     const courses = await this.prisma.course.findMany({
-      where: { id: { in: courseIds } },
-      select: { id: true, title: true, slug: true, price: true },
+      where: { id: { in: grouped.map((row) => row.courseId) } },
+      select: { id: true, title: true, slug: true },
     });
     const byId = new Map(courses.map((c) => [c.id, c]));
 
     return grouped.map((row) => ({
       courseId: row.courseId,
-      title: byId.get(row.courseId!)?.title ?? "معسكر محذوف",
-      slug: byId.get(row.courseId!)?.slug ?? null,
-      revenue: Number(row._sum.amount ?? 0),
-      sales: row._count._all,
+      title: byId.get(row.courseId)?.title ?? "معسكر محذوف",
+      slug: byId.get(row.courseId)?.slug ?? null,
+      revenue: Number(row.revenue),
+      sales: row.sales,
+      giftSales: row.giftSales,
     }));
   }
 
@@ -341,75 +351,28 @@ export class ReportsService {
   }
 
   /**
-   * إيراد كل مرشد من دوراته، وحصّته حسب النسبة المضبوطة في الإعدادات.
-   * النسبة قابلة للتغيير من اللوحة، فالصفحة لا تعرض رقماً مكتوباً في الكود.
-   *
-   * ## التجميع في القاعدة لا في الذاكرة
-   *
-   * كانت الدالة تجلب **كل** دفعات المدى صفّاً صفّاً (`findMany` بلا سقف) ثم
-   * تجمعها في `Map`. مدىً سنوي على منصّة نشطة = آلاف الصفوف تعبر الشبكة
-   * لتُنتج عشرة صفوف.
-   *
-   * والآن **تجميعة واحدة** على `(المرشد، الدورة)`: مسحٌ واحد للجدول يعطي
-   * الأربعة معاً — الإيراد والحصة والمبيعات بجمع مجاميع المجموعات، وعدد
-   * الدورات المتمايزة بعدّ المجموعات نفسها. وهذا بديل `count(distinct)` الذي
-   * لا تعبّر عنه واجهة Prisma، وهو مضبوط لأن `where` يستبعد `courseId: null`.
-   *
-   * التجميع على المرشد وحده كان استعلاماً ثانياً بمسح ثانٍ لا يضيف معلومة:
-   * كل ما فيه مشتقٌّ من هذا. وعدد الصفوف العائدة هنا محدود بـ(مرشدون ×
-   * دوراتهم) لا بعدد الدفعات — وهو الفرق الذي يهمّ.
-   *
-   * صفّ `earningMentorId = null` يتجمّع وحده، وهو بالضبط دلو «المنصة» الذي
-   * كان يبنيه `?? "platform"`.
+   * إيراد كل مرشد وحصّته وعدد مبيعاته ومعسكراته في تجميعة واحدة.
+   * الدفعات التي بلا مرشد مستحق تُعرض تحت «المنصة».
    */
   async mentorRevenue(query: ReportRangeQuery) {
     const { from, to } = resolveRange(query);
-    const where = {
-      status: "PAID",
-      type: "ONE_TIME",
-      courseId: { not: null },
-      paidAt: { gte: from, lt: to },
-    } satisfies Prisma.PaymentWhereInput;
-
-    const [currentSharePct, coursePairs] = await Promise.all([
+    const [currentSharePct, totals] = await Promise.all([
       this.settings.get("finance.mentorSharePct"),
-      this.prisma.payment.groupBy({
-        by: ["earningMentorId", "courseId"],
-        where,
-        _sum: { amount: true, mentorShareAmount: true },
-        _count: { _all: true },
-      }),
+      this.prisma.$queryRaw<Array<{
+        mentorId: string | null; revenue: Prisma.Decimal; mentorShare: Prisma.Decimal | null;
+        sales: number; courses: number;
+      }>>`
+        select p."earningMentorId" as "mentorId", sum(p.amount) as revenue,
+          sum(p."mentorShareAmount") as "mentorShare", count(*)::int as sales,
+          count(distinct ${SALE_COURSE_ID})::int as courses
+        ${COURSE_SALE_JOIN}
+        where p.status = 'PAID' and p.type = 'ONE_TIME'
+          and ${SALE_COURSE_ID} is not null and p."paidAt" >= ${from} and p."paidAt" < ${to}
+        group by 1
+      `,
     ]);
 
-    // دورات بلا منشئ (استُوردت أو حُذف حسابه) تُجمع تحت «المنصة» بدل إسقاطها
-    const totals = new Map<
-      string,
-      {
-        mentorId: string | null;
-        revenue: number;
-        mentorShare: number;
-        sales: number;
-        courses: number;
-      }
-    >();
-    for (const pair of coursePairs) {
-      const key = pair.earningMentorId ?? "platform";
-      const entry = totals.get(key) ?? {
-        mentorId: pair.earningMentorId,
-        revenue: 0,
-        mentorShare: 0,
-        sales: 0,
-        courses: 0,
-      };
-      entry.revenue += Number(pair._sum.amount ?? 0);
-      entry.mentorShare += Number(pair._sum.mentorShareAmount ?? 0);
-      entry.sales += pair._count._all;
-      // صفٌّ واحد لكل (مرشد، دورة) ⇒ عدّ الصفوف هو عدّ الدورات المتمايزة.
-      entry.courses += 1;
-      totals.set(key, entry);
-    }
-
-    const mentorIds = [...totals.values()]
+    const mentorIds = totals
       .map((entry) => entry.mentorId)
       .filter((id): id is string => id !== null);
     const mentors = await this.prisma.user.findMany({
@@ -418,22 +381,22 @@ export class ReportsService {
     });
     const byMentor = new Map(mentors.map((mentor) => [mentor.id, mentor]));
 
-    const items = [...totals.entries()]
-      .map(([key, entry]) => {
+    const items = totals
+      .map((entry) => {
         const mentor = entry.mentorId
           ? byMentor.get(entry.mentorId)
           : undefined;
         return {
           mentorId: entry.mentorId,
           name:
-            mentor?.fullName ?? (key === "platform" ? "المنصة" : "مرشد محذوف"),
+            mentor?.fullName ?? (entry.mentorId ? "مرشد محذوف" : "المنصة"),
           email: mentor?.email ?? null,
           courses: entry.courses,
           sales: entry.sales,
-          revenue: round2(entry.revenue),
-          mentorShare: round2(entry.mentorShare),
+          revenue: round2(Number(entry.revenue)),
+          mentorShare: round2(Number(entry.mentorShare ?? 0)),
           // الفرق يُحسب قبل التقريب لا بين رقمين مقرَّبين — كما كان.
-          platformShare: round2(entry.revenue - entry.mentorShare),
+          platformShare: round2(Number(entry.revenue) - Number(entry.mentorShare ?? 0)),
         };
       })
       /*
@@ -661,10 +624,10 @@ export class ReportsService {
           count(*)::int as "totalSales",
           coalesce(sum(amount), 0)::float8 as "totalRevenue",
           coalesce(sum("mentorShareAmount"), 0)::float8 as "totalShare"
-        from payments
+        ${COURSE_SALE_JOIN}
         where status = 'PAID'
           and type = 'ONE_TIME'
-          and "courseId" is not null
+          and ${SALE_COURSE_ID} is not null
           and "paidAt" is not null
         group by 1
       `,
@@ -672,7 +635,7 @@ export class ReportsService {
         where: {
           status: "PAID",
           type: "ONE_TIME",
-          courseId: { not: null },
+          ...COURSE_SALE,
           paidAt: { not: null },
         },
         _min: { paidAt: true },
@@ -753,10 +716,10 @@ export class ReportsService {
           count(*)::int as sales,
           coalesce(sum(amount), 0)::float8 as revenue,
           coalesce(sum("mentorShareAmount"), 0)::float8 as share
-        from payments
+        ${COURSE_SALE_JOIN}
         where status = 'PAID'
           and type = 'ONE_TIME'
-          and "courseId" is not null
+          and ${SALE_COURSE_ID} is not null
           and "paidAt" is not null
           and "earningMentorId" = ${mentorId}::uuid
         group by 1
@@ -797,7 +760,7 @@ export class ReportsService {
     const base = {
       type: "ONE_TIME",
       earningMentorId: mentorId,
-      courseId: { not: null },
+      ...COURSE_SALE,
       paidAt,
     } satisfies Prisma.PaymentWhereInput;
     const paid = { ...base, status: "PAID" } satisfies Prisma.PaymentWhereInput;
@@ -827,12 +790,18 @@ export class ReportsService {
           _sum: { amount: true, mentorShareAmount: true },
           _count: { _all: true },
         }),
-        this.prisma.payment.groupBy({
-          by: ["courseId"],
-          where: paid,
-          _sum: { amount: true, mentorShareAmount: true },
-          _count: { _all: true },
-        }),
+        this.prisma.$queryRaw<Array<{
+          courseId: string; revenue: Prisma.Decimal; share: Prisma.Decimal | null; sales: number;
+        }>>`
+          select ${SALE_COURSE_ID} as "courseId", sum(p.amount) as revenue,
+            sum(p."mentorShareAmount") as share, count(*)::int as sales
+          ${COURSE_SALE_JOIN}
+          where p.status = 'PAID' and p.type = 'ONE_TIME'
+            and p."earningMentorId" = ${mentorId}::uuid and ${SALE_COURSE_ID} is not null
+            and p."paidAt" is not null
+            ${bounds ? Prisma.sql`and p."paidAt" >= ${bounds.start} and p."paidAt" < ${bounds.end}` : Prisma.empty}
+          group by 1
+        `,
         this.prisma.payment.findMany({
           where: listed,
           // الأحدث أولاً، و`id` فاصل تعادل كي لا يقفز صفّ بين صفحتين.
@@ -853,17 +822,16 @@ export class ReportsService {
             refundedAt: true,
             user: { select: { id: true, fullName: true, email: true } },
             course: { select: { id: true, title: true } },
+            bootcampSeatOrder: ADMIN_SEAT_ORDER,
+            metadata: true,
             coupon: { select: { code: true } },
           },
         }),
         this.prisma.payment.count({ where: listed }),
       ]);
 
-    const courseIds = byCourse
-      .map((row) => row.courseId)
-      .filter((id): id is string => id !== null);
     const courses = await this.prisma.course.findMany({
-      where: { id: { in: courseIds } },
+      where: { id: { in: byCourse.map((row) => row.courseId) } },
       select: { id: true, title: true },
     });
     const titles = new Map(courses.map((course) => [course.id, course.title]));
@@ -900,36 +868,41 @@ export class ReportsService {
       courses: byCourse
         .map((row) => ({
           courseId: row.courseId,
-          title: titles.get(row.courseId ?? "") ?? "معسكر محذوف",
-          sales: row._count._all,
-          revenue: num(row._sum.amount),
-          share: num(row._sum.mentorShareAmount),
+          title: titles.get(row.courseId) ?? "معسكر محذوف",
+          sales: row.sales,
+          revenue: num(row.revenue),
+          share: num(row.share),
         }))
         .sort((a, b) => b.revenue - a.revenue || a.title.localeCompare(b.title, "ar")),
-      rows: rows.map((row) => ({
-        id: row.id,
-        status: row.status,
-        provider: row.provider,
-        studentId: row.user.id,
-        studentName: row.user.fullName,
-        studentEmail: row.user.email,
-        courseTitle: row.course?.title ?? "",
-        amount: num(row.amount),
-        listPrice: row.originalAmount === null ? null : num(row.originalAmount),
-        discount: round2(
-          Number(row.discountAmount ?? 0) +
-            Number(row.studentDiscountAmount ?? 0),
-        ),
-        couponCode: row.coupon?.code ?? null,
-        sharePct:
-          row.mentorSharePctSnapshot === null
-            ? null
-            : Number(row.mentorSharePctSnapshot),
-        share: num(row.mentorShareAmount),
-        // `paidAt` غير فارغ بحكم `where`.
-        paidAt: row.paidAt!.toISOString(),
-        refundedAt: row.refundedAt?.toISOString() ?? null,
-      })),
+      rows: rows.map((row) => {
+        const seatOrder = adminSeatOrder(row.bootcampSeatOrder, row.metadata);
+        return {
+          id: row.id,
+          status: row.status,
+          provider: row.provider,
+          studentId: row.user.id,
+          studentName: row.user.fullName,
+          studentEmail: row.user.email,
+          courseTitle: seatOrder?.courseTitle ?? row.course?.title ?? "",
+          isGift: seatOrder?.isGift ?? false,
+          giftRecipientEmail: seatOrder?.giftRecipientEmail ?? null,
+          amount: num(row.amount),
+          listPrice: row.originalAmount === null ? null : num(row.originalAmount),
+          discount: round2(
+            Number(row.discountAmount ?? 0) +
+              Number(row.studentDiscountAmount ?? 0),
+          ),
+          couponCode: row.coupon?.code ?? null,
+          sharePct:
+            row.mentorSharePctSnapshot === null
+              ? null
+              : Number(row.mentorSharePctSnapshot),
+          share: num(row.mentorShareAmount),
+          // `paidAt` غير فارغ بحكم `where`.
+          paidAt: row.paidAt!.toISOString(),
+          refundedAt: row.refundedAt?.toISOString() ?? null,
+        };
+      }),
       total,
       page: query.page,
       pageSize: query.pageSize,

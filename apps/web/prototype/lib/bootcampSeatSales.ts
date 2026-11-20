@@ -13,6 +13,7 @@ export function useBootcampSeatSales() {
 }
 
 export function seatCheckoutPath(courseId: string, signedIn: boolean, team = false, directGift = false) {
-  const destination = `/student/seat-orders/new/${encodeURIComponent(courseId)}${team ? '?quantity=2' : directGift ? '?gift=1' : ''}`
+  const mode = team ? '?quantity=2' : directGift ? '?gift=1' : '?gift=link'
+  const destination = `/student/seat-orders/new/${encodeURIComponent(courseId)}${mode}`
   return signedIn ? destination : `/login?next=${encodeURIComponent(destination)}`
 }

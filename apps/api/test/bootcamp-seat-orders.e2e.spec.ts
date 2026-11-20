@@ -24,7 +24,7 @@ describeE2E('paid bootcamp seat orders', () => {
   let provider: IPaymentProvider;
   const http = () => request(app.getHttpServer());
   const auth = (id: string) => `Bearer ${new JwtService({ secret: process.env.JWT_ACCESS_SECRET }).sign({ sub: id })}`;
-  const student = (role: 'STUDENT' | 'ADMIN' = 'STUDENT') => prisma.user.create({ data: {
+  const student = (role: 'STUDENT' | 'ADMIN' | 'MENTOR' = 'STUDENT') => prisma.user.create({ data: {
     email: `${randomUUID()}@seats.test`, fullName: 'متعلم تجريبي', role, status: 'ACTIVE', emailVerifiedAt: new Date(),
   } });
   const course = (seats: number) => prisma.course.create({ data: {
@@ -179,7 +179,11 @@ describeE2E('paid bootcamp seat orders', () => {
   });
 
   it('activates the paid gift once and dispatches an escaped, personalized email to the linked account', async () => {
-    const [camp, buyer, learner] = await Promise.all([course(3), student(), student()]);
+    const [camp, buyer, learner, admin, mentor] = await Promise.all([
+      course(3), student(), student(), student('ADMIN'), student('MENTOR'),
+    ]);
+    await prisma.course.update({ where: { id: camp.id }, data: { mentorId: mentor.id } });
+    const adminGet = (url: string) => http().get(url).set('Authorization', auth(admin.id));
     const lifecycleMode = vi.spyOn(app.get(LifecycleService), 'mode', 'get').mockReturnValue('off');
     const mail = app.get(MailService);
     const configured = vi.spyOn(mail, 'isConfigured', 'get').mockReturnValue(true);
@@ -189,10 +193,37 @@ describeE2E('paid bootcamp seat orders', () => {
       const gift = { email: learner.email.toUpperCase(), message: 'بالتوفيق <b>يا صديقي</b>' };
       await expect(service.create(buyer.id, { ...orderInput(camp.id), gift: { email: 'unknown@example.test' } })).rejects.toThrow('تعذّر تجهيز مقعد');
       const order = await service.create(buyer.id, { ...orderInput(camp.id), gift });
+      const salesPath = `/api/reports/admin/mentors/${mentor.id}/sales`;
+      expect(unwrap((await adminGet(salesPath).expect(200)).body)).toMatchObject({ total: 0 });
       expect(await prisma.enrollment.count({ where: { studentId: learner.id, courseId: camp.id } })).toBe(0);
       expect(await prisma.lifecycleMessage.count({ where: { userId: learner.id } })).toBe(0);
       await send(order);
       await send(order);
+      const list = `/api/payments/admin/page?kind=GIFT&status=PAID&courseId=${camp.id}&q=${encodeURIComponent(learner.email)}`;
+      const seatOrder = { courseId: camp.id, courseTitle: camp.title, isGift: true, giftRecipientEmail: learner.email };
+      expect(unwrap((await adminGet(list).expect(200)).body)).toMatchObject({
+        total: 1, items: [{ id: order.paymentId, user: { id: buyer.id }, bootcampSeatOrder: seatOrder }],
+      });
+      await http().get(list).set('Authorization', auth(learner.id)).expect(403);
+      const detail = await adminGet(`/api/payments/admin/${order.paymentId}`).expect(200);
+      expect(unwrap(detail.body)).toMatchObject({ courseId: null, bootcampSeatOrder: seatOrder });
+      expect(JSON.stringify(detail.body)).not.toContain(gift.message);
+      const sales = await adminGet(salesPath).expect(200);
+      expect(unwrap(sales.body)).toMatchObject({
+        total: 1, summary: { sales: 1, revenue: 499.95 },
+        courses: [{ courseId: camp.id, sales: 1 }],
+        rows: [{ id: order.paymentId, studentId: buyer.id, courseTitle: camp.title, isGift: true, giftRecipientEmail: learner.email }],
+      });
+      const top = await adminGet('/api/reports/admin/top-courses').expect(200);
+      expect(unwrap(top.body)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ courseId: camp.id, sales: 1, giftSales: 1, revenue: 499.95 }),
+      ]));
+      const history = await adminGet(`/api/reports/admin/mentors/${mentor.id}/monthly`).expect(200);
+      expect(unwrap(history.body)).toMatchObject({ totals: { sales: 1, revenue: 499.95 } });
+      const payouts = await adminGet('/api/reports/admin/mentors/payouts').expect(200);
+      expect(unwrap<{ items: unknown[] }>(payouts.body).items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ mentorId: mentor.id, totalSales: 1, totalRevenue: 499.95 }),
+      ]));
       expect(await service.detail(buyer.id, order.id)).toMatchObject({ remaining: 0, giftActivated: true });
       const enrollment = await prisma.enrollment.findUniqueOrThrow({ where: { studentId_courseId: { studentId: learner.id, courseId: camp.id } } });
       expect(enrollment).toMatchObject({ status: 'ACTIVE' });
@@ -211,5 +242,34 @@ describeE2E('paid bootcamp seat orders', () => {
       configured.mockRestore();
       lifecycleMode.mockRestore();
     }
+  });
+
+  it('labels a paid invite gift before redemption and records its recipient once claimed', async () => {
+    const [camp, buyer, learner, admin, mentor] = await Promise.all([
+      course(3), student(), student(), student('ADMIN'), student('MENTOR'),
+    ]);
+    await prisma.course.update({ where: { id: camp.id }, data: { mentorId: mentor.id } });
+    const order = await app.get(BootcampSeatOrdersService).create(buyer.id, {
+      ...orderInput(camp.id), giftViaInvite: true,
+    });
+    await send(order);
+    const adminGet = (url: string) => http().get(url).set('Authorization', auth(admin.id)).expect(200);
+    const reportPath = `/api/reports/admin/mentors/${mentor.id}/sales`;
+    expect(unwrap((await adminGet(reportPath)).body)).toMatchObject({
+      rows: [{ id: order.paymentId, isGift: true, giftRecipientEmail: null }],
+    });
+    const { token } = unwrap<{ token: string }>((await http().post(`${path}/${order.id}/invites`)
+      .set('Authorization', auth(buyer.id)).send({ email: learner.email }).expect(201)).body);
+    await http().post(`${path}/claim`).set('Authorization', auth(learner.id)).send({ token }).expect(201);
+    expect(unwrap((await adminGet(reportPath)).body)).toMatchObject({
+      rows: [{ id: order.paymentId, isGift: true, giftRecipientEmail: learner.email }],
+    });
+    const list = `/api/payments/admin/page?kind=GIFT&q=${encodeURIComponent(learner.email)}`;
+    expect(unwrap((await adminGet(list)).body)).toMatchObject({
+      total: 1, items: [{ id: order.paymentId, bootcampSeatOrder: { isGift: true, giftRecipientEmail: learner.email } }],
+    });
+    expect(unwrap((await adminGet('/api/reports/admin/top-courses')).body)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ courseId: camp.id, sales: 1, giftSales: 1 }),
+    ]));
   });
 });

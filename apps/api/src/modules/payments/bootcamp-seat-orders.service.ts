@@ -16,13 +16,14 @@ import { PaymentProductRegistry, type PaymentProductHandler } from './payment-pr
 import { PaymentsService } from './payments.service';
 import { PAYMENT_PROVIDER, type IPaymentProvider } from './providers/payment-provider.interface';
 import { decimalSarToMinor, mentorShareOnCash, minorToDecimalSar } from './wallet-funding';
+import { isGiftViaInvite } from './bootcamp-seat-gifts';
 
 const DAY_MS = 86_400_000;
 const PURCHASED = 'bootcamp_seats';
 const inviteSelect = { id: true, email: true, createdAt: true, expiresAt: true, claimedAt: true, revokedAt: true } as const;
 const orderInclude = { payment: true, invites: { select: inviteSelect, orderBy: { createdAt: 'desc' as const }, take: 100 } };
 type Order = Prisma.BootcampSeatOrderGetPayload<{ include: typeof orderInclude }>;
-type OrderInput = { courseId: string; quantity: number; organization?: string; expectedTotalMinor: string; requestId: string; gift?: { email: string; message?: string } };
+type OrderInput = { courseId: string; quantity: number; organization?: string; expectedTotalMinor: string; requestId: string; gift?: { email: string; message?: string }; giftViaInvite?: true };
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 const waitingPayment = { status: { in: ['PENDING', 'FAILED'] as ('PENDING' | 'FAILED')[] }, checkoutClosedAt: null };
 
@@ -141,9 +142,12 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
     const organization = input.organization?.trim() || null;
     const giftEmail = input.gift?.email.trim().toLowerCase() ?? null;
     const giftMessage = input.gift?.message?.trim() || null;
-    if (giftEmail && input.quantity !== 1) throw new BadRequestException('الإهداء المباشر يخص مقعدًا واحدًا.');
+    const giftViaInvite = input.giftViaInvite === true;
+    if ((giftEmail || giftViaInvite) && input.quantity !== 1) throw new BadRequestException('الإهداء يخص مقعدًا واحدًا.');
+    if (giftEmail && giftViaInvite) throw new BadRequestException('اختر طريقة واحدة لإرسال الإهداء.');
     const matches = (order: Order) => order.courseId === input.courseId && order.quantity === input.quantity &&
       order.organization === organization && order.giftRecipientEmail === giftEmail && order.giftMessage === giftMessage &&
+      isGiftViaInvite(order.payment.metadata) === giftViaInvite &&
       (order.unitMinor * BigInt(order.quantity)).toString() === input.expectedTotalMinor;
     const replay = (order: Order) => {
       if (!matches(order)) throw new ConflictException('توجد عملية سابقة لهذا المعسكر بشروط مختلفة. راجع طلبات المقاعد أولًا.');
@@ -189,7 +193,7 @@ export class BootcampSeatOrdersService implements OnModuleInit, PaymentProductHa
           userId: buyerId, type: 'ONE_TIME', status: 'PENDING', provider: this.provider.name,
           amount, originalAmount: amount, currency: 'SAR',
           description: `شراء ${input.quantity} مقعد — ${course.title}`,
-          metadata: { product: PURCHASED, productId: id, returnPath: '/student/seat-orders' },
+          metadata: { product: PURCHASED, productId: id, returnPath: '/student/seat-orders', ...(giftViaInvite ? { giftViaInvite } : {}) },
           checkoutKey: `seat-order:${buyerId}:${course.id}`,
           checkoutExpiresAt: new Date(now.getTime() + policy.ttlMs),
           earningMentorId: course.mentorId,

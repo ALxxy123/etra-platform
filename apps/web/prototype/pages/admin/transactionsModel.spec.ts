@@ -110,6 +110,18 @@ describe("csvRow", () => {
     expect(cells).toContain(85);
     expect(cells).toContain("ET96");
   });
+
+  it("يصدّر الإهداء والمستلم ويطلب فلتر الإهداءات من الخادم", () => {
+    const gift = row({ course: null, bootcampSeatOrder: {
+      courseId: "c1", courseTitle: "معسكر الإهداء", giftRecipientEmail: "recipient@example.test",
+    } });
+    expect(csvRow(gift)).toContain("معسكر الإهداء");
+    expect(csvRow(gift).slice(-2)).toEqual(["إهداء", "recipient@example.test"]);
+    expect(csvRow({ ...gift, bootcampSeatOrder: {
+      courseId: "c1", courseTitle: "معسكر الإهداء", giftRecipientEmail: null, isGift: true,
+    } }).slice(-2)).toEqual(["إهداء", ""]);
+    expect(paymentsQuery(1, { ...EMPTY_FILTERS, giftOnly: true })).toContain("kind=GIFT");
+  });
 });
 
 describe("whatsappLink", () => {

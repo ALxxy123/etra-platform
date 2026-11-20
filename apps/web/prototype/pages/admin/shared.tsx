@@ -86,6 +86,7 @@ export type TopCourseRow = {
   title: string;
   revenue: number;
   sales: number;
+  giftSales?: number;
 };
 
 export function bucketLabel(iso: string, granularity: string): string {

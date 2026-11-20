@@ -46,6 +46,8 @@ type SaleRow = {
   studentName: string;
   studentEmail: string;
   courseTitle: string;
+  isGift?: boolean;
+  giftRecipientEmail?: string | null;
   amount: number;
   listPrice: number | null;
   discount: number;
@@ -122,6 +124,16 @@ function salesPath(mentorId: string, period: string, page: number, pageSize: num
   return `/reports/admin/mentors/${mentorId}/sales?page=${page}&pageSize=${pageSize}${month}`;
 }
 
+function SaleProduct({ row }: { row: SaleRow }) {
+  return (
+    <div className="payouts-person">
+      <span>{row.courseTitle}</span>
+      {(row.isGift ?? Boolean(row.giftRecipientEmail)) ? <span><Badge tone="info">إهداء</Badge></span> : null}
+      {row.giftRecipientEmail ? <small>{row.giftRecipientEmail}</small> : null}
+    </div>
+  );
+}
+
 export function MentorPayoutDetail() {
   const { mentorId = "" } = useParams<{ mentorId: string }>();
   const { pathname } = useLocation();
@@ -180,8 +192,8 @@ export function MentorPayoutDetail() {
         [
           "المرشد",
           "التاريخ والوقت (الرياض)",
-          "الطالب",
-          "بريد الطالب",
+          "المشتري",
+          "بريد المشتري",
           "المعسكر",
           "السعر قبل الخصم",
           "الخصم",
@@ -191,6 +203,8 @@ export function MentorPayoutDetail() {
           "حصة المرشد",
           "طريقة الدفع",
           "الحالة",
+          "نوع العملية",
+          "بريد مستلم الإهداء",
         ],
         all.map((row) => [
           mentorName,
@@ -206,6 +220,8 @@ export function MentorPayoutDetail() {
           row.share,
           PROVIDER_LABELS[row.provider] ?? row.provider,
           row.status === "REFUNDED" ? "مستردّة" : "مدفوعة",
+          (row.isGift ?? Boolean(row.giftRecipientEmail)) ? "إهداء" : "",
+          row.giftRecipientEmail ?? "",
         ]),
       );
     } catch (error) {
@@ -390,7 +406,7 @@ export function MentorPayoutDetail() {
                   },
                   {
                     key: "s",
-                    header: "الطالب",
+                    header: "المشتري",
                     render: (row) => (
                       <div className="payouts-person">
                         <strong>{row.studentName}</strong>
@@ -398,7 +414,7 @@ export function MentorPayoutDetail() {
                       </div>
                     ),
                   },
-                  { key: "c", header: "المعسكر", render: (row) => row.courseTitle },
+                  { key: "c", header: "المعسكر", render: (row) => <SaleProduct row={row} /> },
                   {
                     key: "a",
                     header: "المدفوع",
@@ -472,7 +488,7 @@ export function MentorPayoutDetail() {
                         <Badge tone="success">مدفوعة</Badge>
                       )}
                     </div>
-                    <div className="payouts-muted">{row.courseTitle}</div>
+                    <SaleProduct row={row} />
                     <dl className="payouts-sale-card__facts">
                       <div>
                         <dt>التاريخ</dt>

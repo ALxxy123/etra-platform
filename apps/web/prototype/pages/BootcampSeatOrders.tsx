@@ -48,10 +48,11 @@ function safeCheckout(value: string | null) {
 export function NewBootcampSeatOrder() {
   const { courseId } = useParams()
   const [params] = useSearchParams()
+  const giftMode = params.get('gift')
   const navigate = useNavigate()
   const sales = useBootcampSeatSales()
   const [quantity, setQuantity] = useState(params.get('quantity') === '2' ? 2 : 1)
-  const [sendDirect, setSendDirect] = useState(params.get('gift') === '1')
+  const [sendDirect, setSendDirect] = useState(giftMode === '1')
   const [recipientEmail, setRecipientEmail] = useState('')
   const [giftMessage, setGiftMessage] = useState('')
   const [organization, setOrganization] = useState('')
@@ -64,6 +65,7 @@ export function NewBootcampSeatOrder() {
   })
   const current = quote.data?.quantity === quantity ? quote.data : null
   const direct = quantity === 1 && sendDirect && sales.data.directGift === true
+  const giftViaInvite = quantity === 1 && !direct && (giftMode === 'link' || giftMode === '1')
 
   async function buy(event: FormEvent) {
     event.preventDefault()
@@ -73,6 +75,7 @@ export function NewBootcampSeatOrder() {
     const input = {
       courseId, quantity, organization: organization.trim(), expectedTotalMinor: current.totalMinor,
       ...(direct ? { gift: { email: recipientEmail.trim(), message: giftMessage.trim() } } : {}),
+      ...(giftViaInvite ? { giftViaInvite } : {}),
     }
     const fingerprint = JSON.stringify(input)
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() }

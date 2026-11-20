@@ -418,6 +418,11 @@ export function AdminReports() {
                 render: (r) => formatArNumber(r.sales),
               },
               {
+                key: "gifts",
+                header: "الإهداءات",
+                render: (r) => r.giftSales === undefined ? "—" : formatArNumber(r.giftSales),
+              },
+              {
                 key: "r",
                 header: "الإيراد",
                 render: (r) => <SaudiRiyalAmount amount={r.revenue} />,

@@ -17,6 +17,7 @@ class CreateSeatOrderDto extends createZodDto(z.strictObject({
     email: z.string().trim().max(254).pipe(z.email()),
     message: z.string().trim().max(280).optional(),
   }).optional(),
+  giftViaInvite: z.literal(true).optional(),
   expectedTotalMinor: z.string().regex(/^[1-9]\d{0,9}$/),
 })) {}
 

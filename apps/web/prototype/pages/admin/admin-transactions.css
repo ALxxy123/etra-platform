@@ -120,9 +120,16 @@
 
 .txn-filter-row {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(140px, 1fr) minmax(140px, 1fr) auto;
+  grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(132px, 1fr)) auto;
   align-items: end;
   gap: 12px;
+}
+
+.txn-product {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .txn-filter-row > * {
@@ -433,6 +440,9 @@
   .txn-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+@media (max-width: 1280px) {
   .txn-filter-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

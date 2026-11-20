@@ -104,6 +104,7 @@ import {
   diagnosePayment,
   type AdminPaymentFilters,
 } from "./admin-payment-insights";
+import { ADMIN_SEAT_ORDER, adminSeatOrder, GIFT_VIA_INVITE, isGiftViaInvite } from "./bootcamp-seat-gifts";
 import { riyadhPeriodStarts } from "./admin-summary-bounds";
 
 /** أهلية تابي كما تُعرض في صفحة الدفع. */
@@ -191,6 +192,7 @@ const ADMIN_PAYMENT_LIST_INCLUDE = {
   subscription: { select: { plan: true, status: true } },
   coupon: { select: { code: true } },
   invoice: { select: { number: true } },
+  bootcampSeatOrder: ADMIN_SEAT_ORDER,
 } as const;
 
 /**
@@ -2537,16 +2539,21 @@ export class PaymentsService {
   }
 
   /** Compatibility endpoint. New consumers must use the paginated endpoint. */
-  listAllForAdmin() {
-    return this.prisma.payment.findMany({
+  async listAllForAdmin() {
+    const items = await this.prisma.payment.findMany({
       orderBy: { createdAt: "desc" },
       take: ADMIN_PAYMENTS_LIMIT,
       include: {
         user: { select: { fullName: true, email: true } },
         course: { select: { title: true } },
         subscription: { select: { plan: true, status: true } },
+        bootcampSeatOrder: ADMIN_SEAT_ORDER,
       },
     });
+    return items.map((payment) => ({
+      ...payment,
+      bootcampSeatOrder: adminSeatOrder(payment.bootcampSeatOrder, payment.metadata),
+    }));
   }
 
   async listPageForAdmin(
@@ -2620,7 +2627,10 @@ export class PaymentsService {
       amounts[row.status] = Number(row._sum?.amount ?? 0);
     }
     return {
-      items,
+      items: items.map((payment) => ({
+        ...payment,
+        bootcampSeatOrder: adminSeatOrder(payment.bootcampSeatOrder, payment.metadata),
+      })),
       total,
       page,
       pageSize,
@@ -2648,6 +2658,7 @@ export class PaymentsService {
           },
         },
         course: { select: { id: true, title: true, slug: true } },
+        bootcampSeatOrder: ADMIN_SEAT_ORDER,
         subscription: { select: { plan: true, status: true } },
         coupon: { select: { code: true, type: true, value: true } },
         invoice: { select: { number: true, issuedAt: true, total: true } },
@@ -2663,12 +2674,16 @@ export class PaymentsService {
     });
     if (!payment) throw new NotFoundException("الدفعة غير موجودة");
 
+    const seatOrder = payment.bootcampSeatOrder;
     const attempts = await this.prisma.payment.findMany({
       where: {
         userId: payment.userId,
-        ...(payment.courseId
-          ? { courseId: payment.courseId }
-          : { courseId: null, type: payment.type }),
+        courseId: payment.courseId,
+        bootcampSeatOrder: {
+          is: seatOrder ? { courseId: seatOrder.courseId, giftRecipientEmail: seatOrder.giftRecipientEmail } : null,
+        },
+        ...(payment.courseId ? {} : { type: payment.type }),
+        ...(seatOrder && isGiftViaInvite(payment.metadata) ? GIFT_VIA_INVITE : {}),
       },
       orderBy: { createdAt: "asc" },
       take: 20,
@@ -2693,6 +2708,7 @@ export class PaymentsService {
 
     return {
       ...payment,
+      bootcampSeatOrder: adminSeatOrder(seatOrder, payment.metadata),
       attempts,
       mentorShareCorrection: drift
         ? {
