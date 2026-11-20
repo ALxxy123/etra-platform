@@ -44,6 +44,14 @@ describe("StorageService.createFileUpload", () => {
     },
   );
 
+  it("يطلب تحديث الصفحة حين ترفع نسخة قديمة ملف HTML بلا حجم", async () => {
+    const { service, files } = build();
+    await expect(service.createFileUpload("guide.html", "text/html")).rejects.toThrow(
+      "حدّث الصفحة",
+    );
+    expect(files.getUploadUrl).not.toHaveBeenCalled();
+  });
+
   it("يقبل النوع مع معاملاته وبأحرف كبيرة", async () => {
     const { service } = build();
 

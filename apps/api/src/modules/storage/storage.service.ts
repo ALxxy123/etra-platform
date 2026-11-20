@@ -154,7 +154,14 @@ export class StorageService {
   async createFileUpload(fileName: string, contentType: string, fileSize?: number) {
     const isHtml = isHtmlAttachmentName(fileName);
     const resolvedType = resolveContentType(fileName, contentType);
-    if (isHtml && (!fileSize || !Number.isInteger(fileSize) || fileSize < 1 || fileSize > HTML_ATTACHMENT_MAX_BYTES)) {
+    // A page opened before 1.87.0 doesn't send the size. Blaming the file's
+    // size there sent a mentor with a small file chasing the wrong cause.
+    if (isHtml && fileSize === undefined) {
+      throw new BadRequestException(
+        "الصفحة المفتوحة نسخة قديمة — حدّث الصفحة ثم ارفع ملف HTML مجدداً",
+      );
+    }
+    if (isHtml && (!Number.isInteger(fileSize) || fileSize! < 1 || fileSize! > HTML_ATTACHMENT_MAX_BYTES)) {
       throw new BadRequestException("اختر ملف HTML بحجم لا يتجاوز ٥ ميغابايت");
     }
     // Public lesson files must stay inert even if opened directly on the file domain.
