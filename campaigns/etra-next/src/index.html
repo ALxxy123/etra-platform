@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ETRA — The Next Experience</title>
+<style>
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-regular.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-medium.woff2') format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-bold.woff2') format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'Thmanyah'; src: url('assets/thmanyah-sans-black.woff2') format('woff2'); font-weight: 900; }
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; overflow: hidden; width: 1080px; height: 1920px; font-family: 'Thmanyah', sans-serif; color: #fff; background: #0C0914; }
+  #stage canvas { position: absolute; inset: 0; }
+  #dom, #d3 { position: absolute; inset: 0; }
+  #d3 { perspective: 2400px; perspective-origin: 50% 45%; }
+  #grain { mix-blend-mode: overlay; opacity: .05; }
+  .hl { position: absolute; direction: rtl; white-space: nowrap; line-height: 1.14; }
+  .hl .line { display: block; }
+  .wm { display: inline-block; overflow: hidden; vertical-align: top; padding: .2em .08em .34em; margin: -.2em 0 -.34em; }
+  .wi { display: inline-block; padding: .14em .04em .26em; margin: -.14em -.04em -.26em; transform-origin: 50% 80%; }
+  .grad-d { background: linear-gradient(180deg, #fff 0%, #D9C4F5 55%, #B682D9 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .grad-l { background: linear-gradient(180deg, #5234B7, #9E59CD); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .chip { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 700; border-radius: 999px; direction: rtl; display: flex; align-items: center; gap: .45em; }
+
+  /* ---------- 3D phone (real etra.sa screens inside) ---------- */
+  .p3d { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+  .p3d .layer { position: absolute; inset: 0; border-radius: 74px; }
+  .p3d .back { background: #1B1430; }
+  .p3d .body { background: linear-gradient(135deg, #3a2f57 0%, #17111f 22%, #0d0a14 60%, #2e2448 100%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.12), inset 0 0 0 8px #0b0812; }
+  .p3d .screen { position: absolute; left: 18px; top: 18px; right: 18px; bottom: 18px; border-radius: 58px; overflow: hidden; background: #fbfaf8; }
+  .p3d .vp { position: absolute; left: 0; top: 0; width: 390px; height: 844px; transform-origin: 0 0; overflow: hidden; direction: rtl; font-family: 'Thmanyah', sans-serif; color: #17141F; }
+  .vp .v { position: absolute; inset: 0; opacity: 0; }
+  .vp img.full { position: absolute; left: 0; top: 0; width: 390px; }
+  .p3d .glare { position: absolute; inset: 0; border-radius: 58px; pointer-events: none;
+    background: linear-gradient(115deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.16) 44%, rgba(255,255,255,0) 58%); background-size: 260% 100%; mix-blend-mode: screen; }
+  .p3d .cam { position: absolute; left: 50%; top: 32px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #07050b; box-shadow: inset 0 0 0 3px #1c1628; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font: 600 13px/1 'Thmanyah'; direction: ltr; z-index: 5; }
+  .status i { display: inline-block; width: 22px; height: 10px; border-radius: 3px; border: 1.5px solid currentColor; position: relative; opacity: .85 }
+  .status i::after { content: ''; position: absolute; left: 1.5px; top: 1.5px; bottom: 1.5px; width: 60%; background: currentColor; border-radius: 1px }
+  .urlbar { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 44px; border-radius: 22px; background: rgba(245,243,248,.94); box-shadow: 0 6px 18px rgba(23,20,31,.18);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px; direction: ltr; font: 600 15px 'Thmanyah'; color: #17141F; z-index: 6 }
+  .tap { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(82,52,183,.28); border: 2px solid rgba(82,52,183,.55); z-index: 9; opacity: 0; }
+
+  /* recreated seat-order form — exact strings & styles from BootcampSeatOrders.tsx / bootcamp-seat-orders.css */
+  .so { position: absolute; inset: 0; background: #fbfaf8; padding: 100px 16px 0; box-sizing: border-box; font-size: 15px; }
+  .so .hdr { position: absolute; left: 0; right: 0; top: 30px; height: 58px; background: url(assets/ui/site-header.png) 0 0/390px auto no-repeat; }
+  .so .hero { padding: 16px; margin-bottom: 14px; border: 1px solid #ded2f3; border-radius: 16px; background: #f5eeff; color: #281c43 }
+  .so .hero p { margin: 0 } .so .hero .k { display: flex; align-items: center; gap: 8px; color: #492aa1; font-weight: 700; margin-bottom: 4px }
+  .so .hero h1 { margin: 4px 0 6px; font-size: 25px }
+  .so .card { display: grid; gap: 12px; padding: 16px; border: 1px solid #e5dfef; border-radius: 14px; background: #fff; }
+  .so .card h2 { margin: 0; font-size: 18px }
+  .so label { display: grid; gap: 6px; font-weight: 600 }
+  .so .in { padding: 8px 10px; border-radius: 8px; border: 1px solid #beb0cf; background: #fff; min-height: 22px; font-weight: 400; direction: ltr; text-align: left }
+  .so .gift { display: grid; gap: 12px; padding: 12px; border: 1px solid #ded1f3; border-radius: 8px; position: relative }
+  .so .gift .lg { position: absolute; top: -11px; right: 10px; padding: 0 5px; background: #fff; font-weight: 700 }
+  .so .toggle { display: flex; align-items: center; gap: 8px; font-weight: 600 }
+  .so .box { width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid #8b7fa3; display: grid; place-items: center; background: #fff }
+  .so .box.on { background: #5234b7; border-color: #5234b7 }
+  .so .ta { min-height: 64px; padding: 8px; border: 1px solid #beb0cf; border-radius: 8px; font-weight: 400 }
+  .so .note { margin: 0; color: #4a4258; font-size: 14px; line-height: 1.6 }
+  .so .btn { display: block; text-align: center; padding: 12px; border-radius: 12px; background: #5234b7; color: #fff; font-weight: 800; }
+  .so .badge { padding: 3px 10px; border-radius: 999px; background: #e6f6ef; color: #17734d; font-weight: 700; font-size: 13px }
+  .caret { display: inline-block; width: 1.5px; height: 1em; background: #5234b7; vertical-align: -.15em; margin-left: 1px }
+
+  /* neutral system sheet: only the real option name from /install-app */
+  .sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; border-radius: 26px; background: #f4f2f7; box-shadow: 0 -10px 40px rgba(23,20,31,.25); padding: 12px 16px 22px; z-index: 7; direction: rtl; }
+  .sheet .grab { width: 40px; height: 5px; border-radius: 3px; background: #c9c2d4; margin: 0 auto 12px }
+  .sheet .site { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #e3dfe9; direction: ltr; font: 700 15px 'Thmanyah' }
+  .sheet .site img { width: 38px; height: 38px; border-radius: 10px }
+  .sheet .row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: #fff; font: 700 16px 'Thmanyah'; color: #17141F }
+  .sheet .row.hi { background: #efe8fd; box-shadow: inset 0 0 0 2px #5234b7 }
+
+  /* neutral home screen */
+  .home { position: absolute; inset: 0; background: radial-gradient(120% 80% at 30% 10%, #5234B7 0%, #2a1866 45%, #0b0817 100%); }
+  .home .grid { position: absolute; left: 26px; right: 26px; top: 86px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px 22px; direction: ltr }
+  .home .app { display: grid; justify-items: center; gap: 7px }
+  .home .tile { width: 62px; height: 62px; border-radius: 16px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) }
+  .home .lbl { width: 38px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.28) }
+  .home .dock { position: absolute; left: 14px; right: 14px; bottom: 18px; height: 92px; border-radius: 30px; background: rgba(255,255,255,.12); display: flex; justify-content: space-around; align-items: center; direction: ltr }
+  .home .etra-lbl { font: 600 12px 'Thmanyah'; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .splash { position: absolute; inset: 0; background: #0b0817; display: grid; place-items: center }
+  .splash img { width: 120px; height: 120px; border-radius: 28px }
+
+  /* ---------- extruded app icon ---------- */
+  .icon3d { position: absolute; left: 0; top: 0; width: 300px; height: 300px; transform-style: preserve-3d; }
+  .icon3d img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 66px; backface-visibility: visible; }
+
+  /* ---------- gift ticket (the site's GiftTicket: «مقعد هدية · دعوة خاصة») ---------- */
+  .ticket { position: absolute; left: 0; top: 0; width: 520px; height: 300px; transform-style: preserve-3d; }
+  .ticket .face, .ticket .rear { position: absolute; inset: 0; border-radius: 26px; backface-visibility: hidden; overflow: hidden; }
+  .ticket .face { background: linear-gradient(160deg, #FFFDF8, #F4EEE2); box-shadow: inset 0 0 0 2px rgba(82,52,183,.12);
+    -webkit-mask: radial-gradient(circle 26px at 0 50%, transparent 98%, #000) , radial-gradient(circle 26px at 100% 50%, transparent 98%, #000); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .ticket .face img { position: absolute; left: 50%; top: 68px; width: 280px; transform: translateX(-50%); }
+  .ticket .face .t1 { position: absolute; left: 0; right: 0; top: 168px; text-align: center; font: 900 38px 'Thmanyah'; color: #2a1d55 }
+  .ticket .face .t2 { position: absolute; left: 0; right: 0; top: 222px; text-align: center; font: 500 26px 'Thmanyah'; color: #6b5f86 }
+  .ticket .face .perf { position: absolute; top: 28px; bottom: 28px; left: 50%; border-left: 3px dashed rgba(82,52,183,.0) }
+  .ticket .rear { transform: rotateY(180deg); background: linear-gradient(160deg, #5234B7, #2a1866); }
+  .ticket .rear img { position: absolute; left: 50%; top: 50%; width: 260px; transform: translate(-50%, -50%); opacity: .95 }
+
+  /* real bootcamp names — the "learning universe" */
+  .camp { position: absolute; left: 0; top: 0; width: 360px; padding: 22px 24px; box-sizing: border-box; border-radius: 26px; background: rgba(255,255,255,.96); color: #17141F; direction: rtl;
+    box-shadow: 0 30px 60px -28px rgba(10,6,30,.7); transform-style: preserve-3d; }
+  .camp small { display: block; font: 700 22px 'Thmanyah'; color: #5234B7; margin-bottom: 4px }
+  .camp b { display: block; font: 900 30px/1.3 'Thmanyah' }
+  .camp .ic { position: absolute; left: 22px; top: 22px; width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(160deg, #5234B7, #9E59CD); display: grid; place-items: center }
+
+  /* receiver's email — real strings from lifecycle.templates.ts (seat_gift) */
+  .mail { position: absolute; left: 0; top: 0; width: 600px; border-radius: 30px; background: #fff; color: #17141F; overflow: hidden; direction: rtl; box-shadow: 0 40px 90px -40px rgba(10,6,30,.85); }
+  .mail .top { display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-bottom: 1px solid #eee8f6 }
+  .mail .top img { width: 46px; height: 46px; border-radius: 12px } .mail .top b { font: 900 24px 'Thmanyah' } .mail .top span { display: block; font: 500 18px 'Thmanyah'; color: #6b5f86 }
+  .mail .pic { width: 100%; height: 250px; object-fit: cover; display: block }
+  .mail h3 { margin: 18px 22px 8px; font: 900 28px/1.35 'Thmanyah' }
+  .mail .open { margin: 8px 22px 24px; padding: 14px; border-radius: 14px; background: #5234B7; color: #fff; text-align: center; font: 800 24px 'Thmanyah' }
+  .logo { position: absolute; } .logo img { display: block; width: 100%; }
+  .logo .sheen { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; background: linear-gradient(105deg, transparent 0 38%, rgba(255,255,255,.95) 50%, transparent 62%); background-size: 300% 100%; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg"></canvas>
+  <canvas id="world"></canvas>
+  <div id="d3"></div>
+  <div id="dom"></div>
+  <canvas id="fg"></canvas>
+  <canvas id="grain"></canvas>
+</div>
+<script src="timeline.js"></script>
+<script>
+'use strict'
+const Q = new URLSearchParams(location.search)
+const FORMAT = 'v', V = true, H = false, S = false
+const W = 1080, HT = 1920, CX = 540, CY = 960, DIAG = Math.hypot(W, HT)
+const CUT = Q.get('cut') || '50'
+const TL = window.ETRA_TIMELINE.TIMELINES[CUT]
+const stage = document.getElementById('stage')
+const ctxs = {}
+for (const id of ['bg', 'world', 'fg', 'grain']) { const c = document.getElementById(id); c.width = W; c.height = HT; ctxs[id] = c.getContext('2d') }
+const DOM = document.getElementById('dom'), D3 = document.getElementById('d3')
+const ST = { ox: 540, oy: 1000, k: 1 }
+const TXT = { x: 540, y: 300, align: 'center', s: 1 }
+const P = { primary: '#5234B7', secondary: '#9E59CD', tint: '#B682D9', lav: '#EDE7F8', lav2: '#DCCDF3', ink: '#17141F', paper: '#F8F7FB', dark: '#0C0914', dark2: '#120C21' }
+
+/* =================================================================
+   Math & easing
+   ================================================================= */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, t) => a + (b - a) * t
+const seg = (t, a, b) => clamp((t - a) / (b - a))
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by
+  const sx = t => ((ax * t + bx) * t + cx) * t, sy = t => ((ay * t + by) * t + cy) * t, dx = t => (3 * ax * t + 2 * bx) * t + cx
+  return x => { if (x <= 0) return 0; if (x >= 1) return 1; let t = x; for (let i = 0; i < 8; i++) { const e = sx(t) - x, d = dx(t); if (Math.abs(e) < 1e-6 || Math.abs(d) < 1e-6) break; t -= e / d } return sy(clamp(t)) }
+}
+const E = {
+  brand: bezier(0.22, 1, 0.36, 1), inOut: bezier(0.65, 0, 0.35, 1), out: bezier(0.16, 1, 0.3, 1), in: bezier(0.55, 0, 0.9, 0.3),
+  inExpo: bezier(0.7, 0, 0.84, 0), soft: bezier(0.33, 0, 0.2, 1), lin: x => x,
+  back: t => { const s = 1.45; t = clamp(t) - 1; return Math.max(0, t * t * ((s + 1) * t + s) + 1) },
+  elastic: t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-6.5 * t) * Math.cos(t * Math.PI * 3.2),
+}
+const ease = (t, a, b, f = E.brand) => f(seg(t, a, b))
+function rnd(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+/** keyframe track: [[t, v, ease?], ...] — ease belongs to the segment arriving at that key */
+function track(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1]
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1, f] = keys[i]
+    if (t <= t1) { const [t0, v0] = keys[i - 1]; const p = (f || E.inOut)((t - t0) / (t1 - t0)); return Array.isArray(v0) ? v0.map((a, j) => lerp(a, v1[j], p)) : lerp(v0, v1, p) }
+  }
+  return keys[keys.length - 1][1]
+}
+
+/* =================================================================
+   Camera / world transform
+   ================================================================= */
+function camT(cam) { const s = ST.k * cam.z; return { s, tx: ST.ox - cam.x * s, ty: ST.oy - cam.y * s } }
+function applyCam(ctx, cam) { const { s, tx, ty } = camT(cam); ctx.setTransform(s, 0, 0, s, tx, ty) }
+function w2s(cam, x, y) { const { s, tx, ty } = camT(cam); return [x * s + tx, y * s + ty] }
+
+/* =================================================================
+   DOM helpers
+   ================================================================= */
+function el(tag, cls, parent, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; (parent || DOM).appendChild(e); return e }
+function css(e, o) { for (const k in o) e.style[k] = o[k] }
+const px = v => v.toFixed(2) + 'px'
+function headline(parent, lines, o) {
+  const box = el('div', 'hl', parent)
+  css(box, { fontSize: (o.size * TXT.s) + 'px', fontWeight: o.weight || 900, color: o.color || '#fff', textAlign: o.align || TXT.align })
+  const words = []
+  lines.forEach((ln, li) => {
+    const line = el('div', 'line', box)
+    if (o.lineSizes) line.style.fontSize = (o.lineSizes[li] * TXT.s) + 'px'
+    ln.forEach((w, wi) => {
+      const word = typeof w === 'string' ? { t: w } : w
+      const m = el('span', 'wm', line); const i = el('span', 'wi' + (word.c ? ' ' + word.c : ''), m, word.t)
+      if (wi < ln.length - 1) m.style.marginLeft = '.24em'
+      words.push(i)
+    })
+  })
+  return { box, words, place(x = TXT.x, y = TXT.y, anchor = TXT.align) {
+    const tx = anchor === 'right' ? '-100%' : anchor === 'left' ? '0' : '-50%'
+    box.style.left = px(x); box.style.top = px(y); box.style.transform = `translate(${tx}, -50%)`
+  } }
+}
+/** word in from below its mask (p), out upward (q), optional pop scale */
+function wordState(w, p, q = 0, pop = 0) {
+  const y = (1 - p) * 108 - q * 108, blur = (1 - p) * 9 + q * 6
+  w.style.transform = `translateY(${y.toFixed(2)}%)` + (pop ? ` scale(${(1 + pop).toFixed(3)})` : '')
+  w.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none'
+  w.style.opacity = clamp(p * 1.6) * (1 - q)
+}
+const popOf = (t, t0) => { const u = seg(t, t0, t0 + 0.55); return u <= 0 || u >= 1 ? 0 : Math.sin(u * Math.PI) * Math.exp(-2.4 * u) * 0.22 }
+function chip(parent, html, o = {}) {
+  const c = el('div', 'chip', parent, html)
+  css(c, { fontSize: px((o.size || 38) * TXT.s), padding: '.42em 1.05em', color: o.color || P.primary, background: o.bg || '#fff', border: o.border || '1.5px solid #E2D9F3' })
+  return c
+}
+function chipState(c, x, y, p, q = 0) {
+  const s = E.back(clamp(p)) * (1 - q * 0.3)
+  css(c, { left: px(x), top: px(y), opacity: clamp(p * 3) * (1 - q), transform: `translate(-50%,-50%) scale(${(0.5 + 0.5 * s).toFixed(4)})` })
+}
+
+/* =================================================================
+   Canvas primitives (world units)
+   ================================================================= */
+function rr(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath() }
+function fillRR(ctx, x, y, w, h, r, fill) { rr(ctx, x, y, w, h, r); ctx.fillStyle = fill; ctx.fill() }
+function shadowRR(ctx, x, y, w, h, r, a = 0.18, blur = 40, dy = 18) {
+  ctx.save(); ctx.shadowColor = `rgba(23,12,60,${a})`; ctx.shadowBlur = blur; ctx.shadowOffsetY = dy; fillRR(ctx, x, y, w, h, r, '#fff'); ctx.restore()
+}
+const easePop = (t, t0, d = 0.42) => E.back(seg(t, t0, t0 + d))
+function dotGrid(ctx, rgb, a, step = 54) {
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(${rgb},${a})`
+  for (let y = step / 2; y < HT; y += step) for (let x = step / 2; x < W; x += step) ctx.fillRect(x - 1.2, y - 1.2, 2.4, 2.4)
+  ctx.restore()
+}
+function bgPaper(t) { const c = ctxs.bg; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = P.paper; c.fillRect(0, 0, W, HT); dotGrid(c, '82,52,183', 0.09) }
+function bgDark(t, a = 1) {
+  const c = ctxs.bg; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a
+  c.fillStyle = P.dark; c.fillRect(0, 0, W, HT)
+  for (const b of [{ x: W * .3 + Math.sin(t * .2) * 120, y: HT * .25, r: DIAG * .45, c: '82,52,183', a: .45 }, { x: W * .75, y: HT * .8 + Math.cos(t * .17) * 80, r: DIAG * .38, c: '158,89,205', a: .22 }]) {
+    const g = c.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r); g.addColorStop(0, `rgba(${b.c},${b.a})`); g.addColorStop(1, `rgba(${b.c},0)`); c.fillStyle = g; c.fillRect(0, 0, W, HT)
+  }
+  dotGrid(c, '255,255,255', 0.06); c.globalAlpha = 1
+}
+function bgBrand(t) {
+  const c = ctxs.bg; c.setTransform(1, 0, 0, 1, 0, 0)
+  const g = c.createLinearGradient(0, 0, W * .35, HT); g.addColorStop(0, P.primary); g.addColorStop(1, P.secondary); c.fillStyle = g; c.fillRect(0, 0, W, HT)
+  const v = c.createRadialGradient(CX, CY, DIAG * .2, CX, CY, DIAG * .62); v.addColorStop(0, 'rgba(18,12,33,0)'); v.addColorStop(1, 'rgba(18,12,33,.5)'); c.fillStyle = v; c.fillRect(0, 0, W, HT)
+  dotGrid(c, '255,255,255', 0.08)
+}
+
+/** darkens the text zone (top band in 9:16 / 1:1, right column in 16:9) so type never fights the world */
+function scrim(ctx, a) {
+  if (a <= 0) return
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0)
+  let g
+  if (H) { g = ctx.createLinearGradient(W, 0, 0, 0); g.addColorStop(0, `rgba(12,9,20,${a})`); g.addColorStop(0.4, `rgba(12,9,20,${a})`); g.addColorStop(0.58, 'rgba(12,9,20,0)') }
+  else { g = ctx.createLinearGradient(0, 0, 0, HT); const e = V ? 0.3 : 0.27; g.addColorStop(0, `rgba(12,9,20,${a})`); g.addColorStop(e, `rgba(12,9,20,${a * 0.92})`); g.addColorStop(e + (V ? 0.09 : 0.12), 'rgba(12,9,20,0)') }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, HT); ctx.restore()
+}
+
+/* =================================================================
+   THE CHARACTER — a living dot
+   ================================================================= */
+const BODY0 = ['#C9A3EF', '#8150D6', '#4B2CA9']
+const BODY_RECEIVER = ['#F1E8FD', '#BE9CF0', '#7F5CCB']
+function charDefaults(o) {
+  return Object.assign({ x: 0, y: 0, r: 46, sx: 1, sy: 1, rot: 0, eyes: 1, blink: 0, lx: 0, ly: 0, brow: 0, tilt: 0, smile: 0.35, mouth: 0,
+    happy: 0, arms: 0, aL: 0.3, aR: 0.3, bL: 0.3, bR: 0.3, ground: null, shadow: 1, alpha: 1, pen: 0 }, o)
+}
+function drawArm(ctx, c, side, a, bend) {
+  const BODY = c.body || BODY0
+  const r = c.r, len = 0.78 * r * c.arms
+  if (len <= 0.5) return
+  const sx = side * 0.84 * r, sy = 0.14 * r
+  const ex = sx + Math.sin(a) * len * side, ey = sy + Math.cos(a) * len
+  const mx = (sx + ex) / 2, my = (sy + ey) / 2
+  const nx = -(ey - sy), ny = (ex - sx), nl = Math.hypot(nx, ny) || 1
+  const cx = mx + nx / nl * bend * len * 0.45 * side, cy = my + ny / nl * bend * len * 0.45 * side
+  ctx.strokeStyle = BODY[2]; ctx.lineWidth = 0.12 * r; ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke()
+  ctx.fillStyle = BODY[1]; ctx.beginPath(); ctx.arc(ex, ey, 0.115 * r, 0, Math.PI * 2); ctx.fill()
+  return [ex, ey]
+}
+function drawChar(ctx, cIn) {
+  const c = charDefaults(cIn)
+  const BODY = c.body || BODY0
+  const r = c.r
+  ctx.save(); ctx.globalAlpha = c.alpha
+  if (c.ground != null && c.shadow > 0) {
+    const h = Math.max(0, c.ground - (c.y + r)), f = 1 / (1 + h / (r * 2.2))
+    ctx.fillStyle = `rgba(23,12,60,${0.16 * c.shadow * f})`; ctx.beginPath(); ctx.ellipse(c.x, c.ground + 2, r * 0.95 * f * c.sx, r * 0.2 * f, 0, 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.translate(c.x, c.y + r); ctx.rotate(c.rot); ctx.scale(c.sx, c.sy); ctx.translate(0, -r)
+  let hand = null
+  if (c.arms > 0) { drawArm(ctx, c, -1, c.aR, c.bR); hand = drawArm(ctx, c, 1, c.aL, c.bL) }
+  // body: 2.5D shading
+  const g = ctx.createRadialGradient(-0.38 * r, -0.45 * r, 0.05 * r, -0.08 * r, -0.04 * r, 1.12 * r)
+  g.addColorStop(0, BODY[0]); g.addColorStop(0.5, BODY[1]); g.addColorStop(1, BODY[2])
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 0.05 * r; ctx.beginPath(); ctx.arc(0, 0, r * 0.93, 0.15 * Math.PI, 0.55 * Math.PI); ctx.stroke()
+  ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.beginPath(); ctx.ellipse(-0.4 * r, -0.52 * r, 0.2 * r, 0.11 * r, -0.65, 0, Math.PI * 2); ctx.fill()
+  // face
+  const open = c.eyes * (1 - c.blink)
+  const ey = -0.1 * r
+  for (const side of [-1, 1]) {
+    const ex = side * 0.29 * r
+    if (c.happy > 0.5 && c.eyes > 0.5) {
+      ctx.strokeStyle = P.ink; ctx.lineWidth = 0.07 * r; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.arc(ex, ey + 0.06 * r, 0.13 * r, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke(); continue
+    }
+    if (open > 0.04) {
+      ctx.save(); ctx.beginPath(); ctx.ellipse(ex, ey, 0.17 * r, 0.215 * r * open, 0, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.clip()
+      const pxp = ex + c.lx * 0.065 * r, pyp = ey + c.ly * 0.08 * r
+      ctx.fillStyle = P.ink; ctx.beginPath(); ctx.arc(pxp, pyp, 0.1 * r, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pxp - 0.035 * r, pyp - 0.04 * r, 0.032 * r, 0, Math.PI * 2); ctx.fill()
+      ctx.restore()
+    } else if (c.eyes > 0.5) {
+      ctx.strokeStyle = P.ink; ctx.lineWidth = 0.06 * r; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(ex - 0.13 * r, ey + 0.02 * r); ctx.quadraticCurveTo(ex, ey + 0.1 * r, ex + 0.13 * r, ey + 0.02 * r); ctx.stroke()
+    }
+    if (c.eyes > 0.3) {
+      const by = ey - 0.33 * r - c.brow * 0.07 * r
+      ctx.strokeStyle = '#2A185F'; ctx.globalAlpha = c.alpha * clamp((c.eyes - 0.3) / 0.4); ctx.lineWidth = 0.055 * r; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(ex - 0.11 * r, by + side * c.tilt * 0.05 * r); ctx.lineTo(ex + 0.11 * r, by - side * c.tilt * 0.05 * r); ctx.stroke()
+      ctx.globalAlpha = c.alpha
+    }
+  }
+  if (c.eyes > 0.3) {
+    const my = 0.25 * r
+    if (c.mouth > 0.05) { ctx.fillStyle = '#2A185F'; ctx.beginPath(); ctx.ellipse(0, my + 0.02 * r, 0.085 * r, 0.11 * r * c.mouth, 0, 0, Math.PI * 2); ctx.fill() }
+    else { ctx.strokeStyle = '#2A185F'; ctx.lineWidth = 0.05 * r; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-0.12 * r, my); ctx.quadraticCurveTo(0, my + c.smile * 0.16 * r, 0.12 * r, my); ctx.stroke() }
+  }
+  ctx.restore()
+  return hand
+}
+/** hop choreography: anticipation → stretch → arc → squash → follow-through wobble */
+function hopper(t, start, moves, base = {}) {
+  let x = start[0], y = start[1], last = -9, vy = 0, dir = 0
+  for (const m of moves) {
+    const ant = m.ant ?? 0.16
+    if (t < m.t - ant) break
+    if (t < m.t) { const p = E.out(seg(t, m.t - ant, m.t)); return Object.assign({}, base, { x, y, sx: 1 + 0.2 * p, sy: 1 - 0.22 * p, rot: 0, vy: 0, phase: 'ant', dir: Math.sign(m.x - x) }) }
+    if (t < m.t + m.d) {
+      const q = (t - m.t) / m.d, h = m.h ?? 120
+      const xx = lerp(x, m.x, m.lin ? q : E.soft(q)), yy = lerp(y, m.y, q) - h * 4 * q * (1 - q)
+      const st = 1 + 0.24 * Math.pow(Math.abs(1 - 2 * q), 1.5)
+      vy = (m.y - y) - h * 4 * (1 - 2 * q)
+      const d = Math.sign(m.x - x)
+      return Object.assign({}, base, { x: xx, y: yy, sx: 1 / Math.sqrt(st), sy: st, rot: d * 0.16 * Math.sin(q * Math.PI) + (m.spin ? m.spin * Math.PI * 2 * E.inOut(q) : 0), vy: vy / m.d, phase: 'air', dir: d, q })
+    }
+    x = m.x; y = m.y; last = m.t + m.d; dir = Math.sign(m.x - x)
+  }
+  const r = (t - last) / 0.5
+  let sy = 1, sx = 1
+  if (r >= 0 && r < 1) { sy = 1 - 0.27 * Math.exp(-4.2 * r) * Math.cos(2.7 * Math.PI * r); sx = 1 + (1 - sy) * 0.85 }
+  sy *= 1 + 0.018 * Math.sin(t * Math.PI * 2 * 0.9)
+  return Object.assign({}, base, { x, y, sx, sy, rot: 0, vy: 0, phase: r < 1 ? 'land' : 'idle', dir })
+}
+/** blinks at given times (0.16 s each) */
+const blinkAt = (t, times) => times.reduce((b, bt) => Math.max(b, Math.sin(clamp((t - bt) / 0.16) * Math.PI)), 0)
+
+
+/* icons (lucide paths, drawn as inline SVG) */
+const ICONS = {
+  link: '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+}
+function icon(name, size, color = '#fff', sw = 2) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`
+}
+function sparkle(ctx, x, y, R, a, rot = 0) {
+  if (a <= 0 || R <= 0) return
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = Math.min(1, a)
+  const g = ctx.createLinearGradient(0, -R, 0, R); g.addColorStop(0, '#fff'); g.addColorStop(1, '#D9C4F5')
+  ctx.fillStyle = g; ctx.beginPath()
+  for (let i = 0; i < 4; i++) { const an = i * Math.PI / 2; ctx.lineTo(Math.cos(an) * R, Math.sin(an) * R); ctx.lineTo(Math.cos(an + Math.PI / 4) * R * .28, Math.sin(an + Math.PI / 4) * R * .28) }
+  ctx.closePath(); ctx.fill(); ctx.restore()
+}
+
+
+ICONS.gift = '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>'
+ICONS.share = '<path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>'
+ICONS.plus = '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>'
+ICONS.code = '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>'
+ICONS.pen = '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/>'
+ICONS.net = '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>'
+ICONS.spark = '<path d="M9.94 14.06 4 20"/><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>'
+ICONS.phone = '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>'
+
+
+/* =================================================================
+   Backgrounds & atmosphere
+   ================================================================= */
+function dotGridS(c, rgb, a, step = 54) { c.fillStyle = `rgba(${rgb},${a})`; for (let y = step / 2; y < HT; y += step) for (let x = step / 2; x < W; x += step) c.fillRect(x - 1.2, y - 1.2, 2.4, 2.4) }
+function bgDark(t, glow = 1) {
+  const c = ctxs.bg; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = P.dark; c.fillRect(0, 0, W, HT)
+  for (const b of [{ x: 540 + Math.sin(t * .2) * 160, y: 520, r: 1300, c: '82,52,183', a: .5 * glow }, { x: 300 - Math.cos(t * .15) * 120, y: 1560, r: 1100, c: '158,89,205', a: .22 * glow }]) {
+    const g = c.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r); g.addColorStop(0, `rgba(${b.c},${b.a})`); g.addColorStop(1, `rgba(${b.c},0)`); c.fillStyle = g; c.fillRect(0, 0, W, HT)
+  }
+  dotGridS(c, '255,255,255', .05)
+}
+function bgPaper(t) {
+  const c = ctxs.bg; c.setTransform(1, 0, 0, 1, 0, 0)
+  const g = c.createLinearGradient(0, 0, 0, HT); g.addColorStop(0, '#F5EEFF'); g.addColorStop(1, '#F8F7FB'); c.fillStyle = g; c.fillRect(0, 0, W, HT)
+  dotGridS(c, '82,52,183', .07)
+}
+function bgBrand(t) {
+  const c = ctxs.bg; c.setTransform(1, 0, 0, 1, 0, 0)
+  const g = c.createLinearGradient(0, 0, W * .35, HT); g.addColorStop(0, P.primary); g.addColorStop(1, P.secondary); c.fillStyle = g; c.fillRect(0, 0, W, HT)
+  const v = c.createRadialGradient(CX, CY, DIAG * .2, CX, CY, DIAG * .62); v.addColorStop(0, 'rgba(18,12,33,0)'); v.addColorStop(1, 'rgba(18,12,33,.5)'); c.fillStyle = v; c.fillRect(0, 0, W, HT)
+  dotGridS(c, '255,255,255', .07)
+}
+function spotlight(c, x, y, r, a) {
+  if (a <= 0) return
+  const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(222,205,255,${.22 * a})`); g.addColorStop(.5, `rgba(158,89,205,${.1 * a})`); g.addColorStop(1, 'rgba(82,52,183,0)')
+  c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2)
+}
+function softGlow(c, x, y, r, a, rgb = '255,240,255') {
+  if (a <= 0) return
+  const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.35, `rgba(214,190,255,${a * .45})`); g.addColorStop(1, 'rgba(158,89,205,0)')
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill()
+}
+function rays(c, x, y, len, a, t, n = 9) {
+  if (a <= 0) return
+  c.save(); c.translate(x, y); c.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < n; i++) {
+    const an = -Math.PI / 2 + (i - (n - 1) / 2) * 0.2 + Math.sin(t * .8 + i) * .03, w = 0.035 + rnd(i) * .04
+    const g = c.createLinearGradient(0, 0, Math.cos(an) * len, Math.sin(an) * len); g.addColorStop(0, `rgba(255,235,255,${.42 * a})`); g.addColorStop(1, 'rgba(158,89,205,0)')
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(an - w) * len, Math.sin(an - w) * len); c.lineTo(Math.cos(an + w) * len, Math.sin(an + w) * len); c.closePath(); c.fill()
+  }
+  c.restore()
+}
+
+/* =================================================================
+   The gift box (2.5D, matches the purple box + lavender ribbon on etra.sa/gifts)
+   ================================================================= */
+function poly(c, pts, fill) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = fill; c.fill() }
+function giftBox(c, o) {
+  const { x, y, w, h, d } = o, dx = d * .55, dy = -d * .45
+  c.save(); c.translate(x, y); c.scale(o.sx ?? 1, o.sy ?? 1)
+  // floor shadow
+  c.fillStyle = 'rgba(5,3,12,.45)'; c.beginPath(); c.ellipse(dx / 2, 6, w * .62, 26, 0, 0, Math.PI * 2); c.fill()
+  const RB = '#D9C6F6', RBd = '#B79DE6', rb = w * .15
+  // side, front, top (open → interior glow)
+  const gS = c.createLinearGradient(w / 2, 0, w / 2 + dx, 0); gS.addColorStop(0, '#2a1766'); gS.addColorStop(1, '#1c0f49')
+  poly(c, [[w / 2, 0], [w / 2, -h], [w / 2 + dx, -h + dy], [w / 2 + dx, dy]], gS)
+  const gF = c.createLinearGradient(0, -h, 0, 0); gF.addColorStop(0, '#5a37c4'); gF.addColorStop(1, '#3a2192')
+  poly(c, [[-w / 2, 0], [-w / 2, -h], [w / 2, -h], [w / 2, 0]], gF)
+  c.fillStyle = 'rgba(255,255,255,.07)'; c.fillRect(-w / 2, -h, w * .18, h)
+  // ribbon: front vertical + side horizontal band
+  const gR = c.createLinearGradient(-rb / 2, 0, rb / 2, 0); gR.addColorStop(0, RBd); gR.addColorStop(.5, RB); gR.addColorStop(1, RBd)
+  poly(c, [[-rb / 2, 0], [-rb / 2, -h], [rb / 2, -h], [rb / 2, 0]], gR)
+  poly(c, [[w / 2, -h * .56], [w / 2, -h * .44], [w / 2 + dx, -h * .44 + dy], [w / 2 + dx, -h * .56 + dy]], RBd)
+  const open = o.open ?? 0
+  const top = [[-w / 2, -h], [w / 2, -h], [w / 2 + dx, -h + dy], [-w / 2 + dx, -h + dy]]
+  if (open > 0) {
+    poly(c, top, '#12082e')
+    c.save(); c.beginPath(); top.forEach(([px, py], i) => i ? c.lineTo(px, py) : c.moveTo(px, py)); c.closePath(); c.clip()
+    softGlow(c, dx / 2, -h + dy / 2, w * .9, .9 * open)
+    c.restore()
+  } else {
+    poly(c, top, '#6a45d6')
+    poly(c, [[-rb / 2, -h], [rb / 2, -h], [rb / 2 + dx, -h + dy], [-rb / 2 + dx, -h + dy]], RB)
+  }
+  // glowing seam while the box "wants" to open
+  if (o.seam > 0) { c.strokeStyle = `rgba(255,236,255,${o.seam})`; c.lineWidth = 4; c.shadowColor = '#f0e2ff'; c.shadowBlur = 24 * o.seam; c.beginPath(); c.moveTo(-w / 2, -h); c.lineTo(w / 2, -h); c.lineTo(w / 2 + dx, -h + dy); c.stroke(); c.shadowBlur = 0 }
+  c.restore()
+  // lid (separate body so it can fly)
+  const L = o.lid || { up: 0, rot: 0, dx: 0 }
+  const lw = w * 1.08, lh = h * .26, ox = -lw / 2
+  c.save(); c.translate(x + L.dx + dx / 2, y - h - L.up); c.rotate(L.rot); c.translate(-dx / 2, 0); c.scale(o.sx ?? 1, o.sy ?? 1)
+  const ldx = d * .55, ldy = -d * .45
+  poly(c, [[ox + lw, 0], [ox + lw, -lh], [ox + lw + ldx, -lh + ldy], [ox + lw + ldx, ldy]], '#2c186d')
+  const gL = c.createLinearGradient(0, -lh, 0, 0); gL.addColorStop(0, '#6e48dc'); gL.addColorStop(1, '#4a2bac')
+  poly(c, [[ox, 0], [ox, -lh], [ox + lw, -lh], [ox + lw, 0]], gL)
+  poly(c, [[ox, -lh], [ox + lw, -lh], [ox + lw + ldx, -lh + ldy], [ox + ldx, -lh + ldy]], '#7a55e4')
+  poly(c, [[-rb / 2, 0], [-rb / 2, -lh], [rb / 2, -lh], [rb / 2, 0]], gR)
+  poly(c, [[-rb / 2, -lh], [rb / 2, -lh], [rb / 2 + ldx, -lh + ldy], [-rb / 2 + ldx, -lh + ldy]], RB)
+  // bow
+  const bx = ldx / 2, by = -lh + ldy / 2
+  c.fillStyle = RB; c.strokeStyle = RBd; c.lineWidth = 5
+  for (const s of [-1, 1]) { c.save(); c.translate(bx, by); c.rotate(s * .55); c.beginPath(); c.ellipse(s * w * .13, -w * .05, w * .14, w * .075, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.restore() }
+  c.fillStyle = RBd; c.beginPath(); c.ellipse(bx, by - 6, w * .05, w * .04, 0, 0, Math.PI * 2); c.fill()
+  c.restore()
+}
+
+/* everyday gifts (story scene) — deliberately plain, brand-neutral */
+function mug(c, x, y, s) { c.save(); c.translate(x, y); c.scale(s, s); c.strokeStyle = '#C9BDE0'; c.lineWidth = 22; c.beginPath(); c.arc(68, -66, 30, -1.3, 1.3); c.stroke(); c.strokeStyle = '#FFFFFF'; c.lineWidth = 14; c.stroke(); rr(c, -60, -130, 120, 130, 18); c.fillStyle = '#FFFFFF'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#C9BDE0'; c.stroke(); fillRR(c, -58, -92, 116, 26, 0, '#DCCDF3'); c.restore() }
+function watch(c, x, y, s) { c.save(); c.translate(x, y); c.scale(s, s); fillRR(c, -26, -150, 52, 150, 16, '#C9C2D6'); c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(0, -75, 54, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#9C93AE'; c.lineWidth = 7; c.stroke(); c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -75); c.lineTo(0, -108); c.moveTo(0, -75); c.lineTo(22, -66); c.stroke(); c.restore() }
+function flowers(c, x, y, s) { c.save(); c.translate(x, y); c.scale(s, s); poly(c, [[-48, 0], [-58, -76], [58, -76], [48, 0]], '#E9E3F2'); c.strokeStyle = '#8FB7A2'; c.lineWidth = 7; for (const a of [-.35, 0, .35]) { c.beginPath(); c.moveTo(0, -76); c.lineTo(Math.sin(a) * 90, -76 - Math.cos(a) * 90); c.stroke() } ;[[-31, -160, '#F3C6D6'], [0, -170, '#E9D9FF'], [31, -160, '#F7E1B8']].forEach(([fx, fy, col]) => { c.fillStyle = col; c.beginPath(); c.arc(fx, fy, 30, 0, Math.PI * 2); c.fill() }); c.restore() }
+
+/* =================================================================
+   DOM objects shared across scenes
+   ================================================================= */
+const ICON = 'assets/favicon-etra.png'
+// phone
+const phone = el('div', 'p3d', D3)
+const PW = 504, PH = 1049, SCR = 468 / 390  // screen 468×1013 for a 390×844 viewport
+css(phone, { width: PW + 'px', height: PH + 'px' })
+for (let i = 0; i < 9; i++) { const l = el('div', 'layer back', phone); l.style.transform = `translateZ(${-(i + 1) * 2.4}px)`; l.style.filter = `brightness(${1 - i * .05})` }
+el('div', 'layer body', phone)
+const screen = el('div', 'screen', phone)
+const vp = el('div', 'vp', screen); vp.style.transform = `scale(${SCR})`
+const glare = el('div', 'glare', screen)
+el('div', 'cam', phone)
+const views = {}
+function view(name, html) { const v = el('div', 'v', vp, html); views[name] = v; return v }
+view('gifts', `<img class="full" src="assets/ui/gifts-full.png">`)
+view('form', `<div class="so"><div class="hdr"></div>
+  <div class="hero"><p class="k">${icon('gift', 18, '#492aa1')} هدية تعلّم أو طلب لفريق</p><h1>شراء مقاعد المعسكر</h1><p>اختر العدد وادفع مرة واحدة.</p></div>
+  <div class="card"><h2>معسكر إترا للتصميم الجرافيكي</h2>
+    <label>عدد المقاعد<div class="in" style="text-align:right;direction:rtl">١</div></label>
+    <div class="gift"><span class="lg">إهداء المقعد</span>
+      <div class="toggle"><span class="box">${'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'}</span>أرسل هدية مباشرة بالبريد</div>
+      <label class="r1">بريد المستفيد الموثّق<div class="in em"></div></label>
+      <label class="r2">رسالتك للمستفيد (اختياري)<div class="ta msg" style="direction:rtl;text-align:right"></div></label>
+      <p class="note r3">بعد تأكيد الدفع، يظهر المعسكر في حساب المستفيد وتُرسل له رسالة إهداء من إترا.</p>
+    </div>
+    <span class="btn">تابع إلى الدفع</span>
+  </div></div>`)
+view('order', `<div class="so"><div class="hdr"></div>
+  <div class="hero"><p class="k">${icon('users', 18, '#492aa1')} الإهداء ومقاعد الفرق</p><h1>طلبات المقاعد</h1></div>
+  <div class="card" style="border-color:#8c70cb"><div style="display:flex;justify-content:space-between;align-items:center"><h2>معسكر إترا للتصميم الجرافيكي</h2><span class="badge">متاح للتوزيع</span></div>
+  <p style="margin:0">تفعّل المقعد في حساب <bdi dir="ltr">friend@example.com</bdi>.</p></div></div>`)
+view('install', `<img class="full" src="assets/ui/install-app.png" style="top:0"><div class="hiStep" style="position:absolute;left:31px;top:419px;width:308px;height:70px;border-radius:12px;background:rgba(82,52,183,.10);box-shadow:inset 0 0 0 2.5px #5234B7;opacity:0"></div>`)
+view('home', `<div class="home"><div class="grid">${Array.from({ length: 16 }, (_, i) => `<div class="app">${i === 6 ? '<div class="tile slot" style="background:none;box-shadow:none"></div><div class="etra-lbl">إترا</div>' : '<div class="tile"></div><div class="lbl"></div>'}</div>`).join('')}</div><div class="dock">${'<div class="tile"></div>'.repeat(4)}</div></div>`)
+view('splash', `<div class="splash"><img src="${ICON}"></div>`)
+view('app', `<img class="full" src="assets/ui/gifts-hero.png">`)
+const statusBar = el('div', 'status', vp, '<span>20:30</span><span><i></i></span>')
+const urlBar = el('div', 'urlbar', vp, `<span style="opacity:.6">${icon('link', 16, '#17141F')}</span><span>etra.sa</span><span>${icon('share', 18, '#5234B7')}</span>`)
+const sheet = el('div', 'sheet', vp, `<div class="grab"></div><div class="site"><img src="${ICON}"><span>etra.sa</span></div><div class="row hi"><span>إضافة إلى الشاشة الرئيسية</span>${icon('plus', 22, '#17141F')}</div>`)
+const tapDot = el('div', 'tap', vp)
+const formEm = views.form.querySelector('.em'), formMsg = views.form.querySelector('.msg'), formBox = views.form.querySelector('.box'), formBtn = views.form.querySelector('.btn')
+
+function setPhone(o) {
+  // o: x, y (center px), s, ry, rx, rz (deg), alpha
+  phone.style.display = o.alpha > 0.001 ? 'block' : 'none'
+  phone.style.opacity = o.alpha ?? 1
+  phone.style.transform = `translate3d(${(o.x - PW / 2).toFixed(2)}px, ${(o.y - PH / 2).toFixed(2)}px, ${(o.z || 0).toFixed(1)}px) rotateY(${(o.ry || 0).toFixed(2)}deg) rotateX(${(o.rx || 0).toFixed(2)}deg) rotateZ(${(o.rz || 0).toFixed(2)}deg) scale(${(o.s ?? 1).toFixed(4)})`
+  glare.style.backgroundPosition = `${(50 + (o.ry || 0) * 2.2 + (o.glare || 0)).toFixed(1)}% 0`
+}
+function showViews(map) { for (const k in views) { const a = map[k] || 0; views[k].style.opacity = a; views[k].style.display = a > 0.001 ? 'block' : 'none' } }
+function tapAt(x, y, p) { const a = Math.sin(clamp(p) * Math.PI); css(tapDot, { left: px(x), top: px(y), opacity: a.toFixed(3), transform: `scale(${(0.5 + 0.8 * clamp(p)).toFixed(3)})` }) }
+
+// extruded icon
+const icon3 = el('div', 'icon3d', D3)
+for (let i = 0; i < 14; i++) { const im = el('img', '', icon3); im.src = ICON; im.style.transform = `translateZ(${(-i * 2.2).toFixed(1)}px)`; if (i) im.style.filter = `brightness(${(.55 - i * .015).toFixed(3)}) saturate(1.2)` }
+function setIcon(o) {
+  icon3.style.display = o.alpha > 0.001 ? 'block' : 'none'; icon3.style.opacity = o.alpha
+  icon3.style.transform = `translate3d(${(o.x - 150).toFixed(2)}px, ${(o.y - 150).toFixed(2)}px, ${(o.z || 0).toFixed(1)}px) rotateY(${(o.ry || 0).toFixed(2)}deg) rotateX(${(o.rx || 0).toFixed(2)}deg) scale(${(o.s ?? 1).toFixed(4)})`
+}
+// gift ticket
+const ticket = el('div', 'ticket', D3, `<div class="face"><img src="assets/etra-logo.png"><div class="t1">مقعد هدية</div><div class="t2">دعوة خاصة</div></div><div class="rear"><img src="assets/etra-logo-white.png"></div>`)
+function setTicket(o) {
+  ticket.style.display = o.alpha > 0.001 ? 'block' : 'none'; ticket.style.opacity = o.alpha
+  ticket.style.transform = `translate3d(${(o.x - 260).toFixed(2)}px, ${(o.y - 150).toFixed(2)}px, ${(o.z || 0).toFixed(1)}px) rotateY(${(o.ry || 0).toFixed(2)}deg) rotateX(${(o.rx || 0).toFixed(2)}deg) rotateZ(${(o.rz || 0).toFixed(2)}deg) scale(${(o.s ?? 1).toFixed(4)})`
+  ticket.style.filter = o.glow ? `drop-shadow(0 0 ${(30 * o.glow).toFixed(1)}px rgba(222,200,255,${(.9 * o.glow).toFixed(2)}))` : 'none'
+}
+// learning universe — real bootcamp names (etra.sa/api/courses/bootcamps, open & giftable)
+const CAMPS = [['code', 'لتطوير البرمجيات<br>باستخدام الذكاء الاصطناعي'], ['pen', 'للتصميم الجرافيكي'], ['net', 'للبنية التحتية<br>والشبكات الاحترافية'], ['chart', 'للتحليل الذكي للبيانات'], ['spark', 'للذكاء الاصطناعي<br>وتعلّم الآلة']]
+const camps = CAMPS.map(([ic, t]) => el('div', 'camp', D3, `<span class="ic">${icon(ic, 26, '#fff')}</span><small>معسكر إترا</small><b>${t}</b>`))
+function setCamp(i, o) {
+  const e = camps[i]; e.style.display = o.alpha > 0.001 ? 'block' : 'none'; e.style.opacity = o.alpha
+  e.style.transform = `translate3d(${(o.x - 180).toFixed(2)}px, ${(o.y - 70).toFixed(2)}px, ${(o.z || 0).toFixed(1)}px) rotateY(${(o.ry || 0).toFixed(2)}deg) rotateX(${(o.rx || 0).toFixed(2)}deg) rotateZ(${(o.rz || 0).toFixed(2)}deg) scale(${(o.s ?? 1).toFixed(4)})`
+}
+// receiver's email
+const mail = el('div', 'mail', D3, `<div class="top"><img src="${ICON}"><div><b>وصلتك هدية</b><span>إترا</span></div></div><img class="pic" src="assets/seat-gift-etra.jpg"><h3>أهداك أحدهم مقعدًا في معسكر من إترا</h3><div class="open">افتح هديتك</div>`)
+function setMail(o) {
+  mail.style.display = o.alpha > 0.001 ? 'block' : 'none'; mail.style.opacity = o.alpha
+  mail.style.transform = `translate3d(${(o.x - 300).toFixed(2)}px, ${(o.y - 300).toFixed(2)}px, 0) rotateY(${(o.ry || 0).toFixed(2)}deg) rotateZ(${(o.rz || 0).toFixed(2)}deg) scale(${(o.s ?? 1).toFixed(4)})`
+}
+function hideAllObjects() { setPhone({ alpha: 0 }); setIcon({ alpha: 0 }); setTicket({ alpha: 0 }); setMail({ alpha: 0 }); camps.forEach((_, i) => setCamp(i, { alpha: 0 })) }
+
+
+/* =================================================================
+   Scenes
+   ================================================================= */
+const SCENES = {}
+const layerOf = () => { const l = el('div', ''); css(l, { position: 'absolute', inset: '0', display: 'none' }); return l }
+const OUT = (t, a, b) => ease(t, a, b, E.in)
+const BOX = { x: 540, y: 1330, w: 380, h: 270, d: 150 }
+
+/* ---------- 1. HOOK 0–4.5 : a box that holds a world ---------- */
+SCENES.hook = (() => {
+  const layer = layerOf()
+  const l1 = headline(layer, [['مو', 'كل', 'هدية…']], { size: 96, weight: 900 })
+  const l2 = headline(layer, [['تنحط', 'في', { t: 'صندوق.', c: 'grad-d' }]], { size: 96, weight: 900 })
+  l1.place(540, 300); l2.place(540, 430)
+  // camp orbit targets
+  const T = [[300, 640, -10], [790, 760, 8], [250, 1030, 6], [820, 1080, -7], [540, 520, 3]]
+  function render(t) {
+    bgDark(t, 0.7 + 0.3 * ease(t, 2.8, 3.6))
+    const w = ctxs.world, f = ctxs.fg
+    w.setTransform(1, 0, 0, 1, 0, 0); f.setTransform(1, 0, 0, 1, 0, 0)
+    const zoom = 1 + 0.32 * ease(t, 3.4, 4.5, E.inExpo)
+    w.translate(540, 1150); w.scale(zoom, zoom); w.translate(-540, -1150)
+    spotlight(w, 540, 1120, 760, 1)
+    // anticipation jiggles → lid launch on «صندوق» (2.76)
+    const j1 = Math.sin(seg(t, 1.05, 1.35) * Math.PI), j2 = Math.sin(seg(t, 1.75, 2.0) * Math.PI)
+    const ant = E.out(seg(t, 2.42, 2.74)) * (1 - seg(t, 2.74, 2.82))
+    const land = t > 2.76 ? Math.exp(-5 * (t - 2.76)) * Math.cos((t - 2.76) * 22) * 0.12 : 0
+    const sy = 1 - 0.07 * (j1 + j2) - 0.16 * ant + land, sx = 1 + 0.06 * (j1 + j2) + 0.12 * ant - land * .6
+    const hop = -26 * (j1 + j2)
+    const launch = seg(t, 2.76, 3.6)
+    const lid = { up: 1300 * E.out(launch) * (launch > 0 ? 1 : 0) + 14 * (j1 + j2), rot: -1.9 * E.out(launch), dx: -260 * E.out(launch) }
+    const open = clamp(launch * 4)
+    // light & rays once open
+    const ra = ease(t, 2.78, 3.2) * (1 - ease(t, 4.1, 4.5) * .6)
+    rays(w, 540 + BOX.d * .27, BOX.y - BOX.h - 30, 1100, ra, t)
+    giftBox(w, { ...BOX, y: BOX.y + hop, sx, sy, open, seam: (t < 2.76 ? 0.25 + 0.75 * seg(t, 0.4, 2.7) : 0), lid })
+    softGlow(w, 540 + BOX.d * .27, BOX.y - BOX.h - 40, 360, ra * .7)
+    // sparkles
+    for (let i = 0; i < 7; i++) { const a = t * .7 + i * .9; sparkle(w, 540 + Math.cos(a) * (300 + i * 14), 1150 + Math.sin(a) * 120 - i * 18, 10 + 6 * Math.sin(t * 3 + i), .5 + .5 * Math.sin(t * 2 + i), a) }
+    // learning universe: real bootcamp cards rise out of the box
+    CAMPS.forEach((_, i) => {
+      const t0 = 2.9 + i * 0.1, p = ease(t, t0, t0 + 0.9, E.out)
+      const fly = ease(t, 3.9 + i * .03, 4.5, E.inExpo)
+      const [tx, ty, rz] = T[i]
+      const x = lerp(540, tx, p), y = lerp(BOX.y - BOX.h, ty, p) - Math.sin(p * Math.PI) * 120
+      setCamp(i, { alpha: clamp(p * 3) * (1 - clamp(fly * 1.4 - .4)), x: lerp(x, x + (x - 540) * 1.6, fly), y: lerp(y, y + (y - 1000) * 1.6, fly), z: 900 * fly,
+        s: lerp(.3, .88, E.back(seg(t, t0, t0 + .7))), ry: (1 - p) * 70 * (i % 2 ? 1 : -1) + Math.sin(t * 1.4 + i) * 6, rx: (1 - p) * 40, rz: rz + Math.sin(t + i) * 2 })
+    })
+    // a white-lavender flash carries us into the story
+    const flash = ease(t, 4.15, 4.5, E.in)
+    if (flash > 0) { w.setTransform(1, 0, 0, 1, 0, 0); w.fillStyle = `rgba(245,238,255,${flash})`; w.fillRect(0, 0, W, HT) }
+    const out = OUT(t, 3.25, 3.6)
+    ;[0.68, 0.9, 1.1].forEach((ts, i) => wordState(l1.words[i], ease(t, ts, ts + .5, E.out), clamp(out * 1.3 - i * .1)))
+    ;[2.2, 2.45, 2.76].forEach((ts, i) => wordState(l2.words[i], ease(t, ts, ts + .45, E.out), clamp(out * 1.3 - i * .1), i === 2 ? popOf(t, ts) : 0))
+  }
+  return { layer, render }
+})()
+
+/* ---------- 2. STORY 4.5–10 : looking for a gift that means something ---------- */
+SCENES.story = (() => {
+  const layer = layerOf()
+  const a = headline(layer, [['مو', 'كل', 'هدية…', { t: 'عادية', c: 'grad-l' }]], { size: 92, color: P.ink })
+  const b = headline(layer, [['أهدِ', { t: 'فرصة', c: 'grad-l' }, 'للتعلّم']], { size: 104, color: P.ink })
+  a.place(540, 330); b.place(540, 330)
+  const GROUND = 1340
+  function render(t) {
+    bgPaper(t)
+    const w = ctxs.world, f = ctxs.fg
+    // the shop is staged close: everything scaled 1.45× around the shelf
+    const K = 1.45, KX = 540, KY = 1180
+    w.setTransform(K, 0, 0, K, KX - KX * K, KY - KY * K); f.setTransform(K, 0, 0, K, KX - KX * K, KY - KY * K)
+    const M = (x, y) => [KX + (x - KX) * K, KY + (y - KY) * K]
+    const fromFlash = 1 - ease(t, 0, 0.35)
+    // shelf
+    fillRR(w, 70, GROUND, 940, 26, 13, '#E3D8F5'); fillRR(w, 70, GROUND + 26, 940, 14, 7, '#D3C4EE')
+    // everyday gifts: each one gets a look… and a polite "no"
+    const items = [[860, mug, 4.45], [600, watch, 5.25], [330, flowers, 9]]
+    items.forEach(([x, fn, tNo], i) => {
+      const bob = Math.sin(seg(t, tNo - .3, tNo + .1) * Math.PI) * 14
+      const fade = 1 - ease(t, 6.1, 6.6) * 0.65
+      w.save(); w.globalAlpha = fade; fn(w, x, GROUND - bob, 1.05); w.restore()
+    })
+    // a door of light opens behind the shelf (on «تفتح أبواب» 6.3)
+    const dp = ease(t, 1.8, 2.6, E.inOut)
+    if (dp > 0) {
+      const dx0 = 330, dy0 = 760, dw = 300, dh = 560
+      softGlow(w, dx0, dy0 + dh / 2, 520 * dp, .85 * dp)
+      w.save(); w.globalAlpha = clamp(dp * 3)
+      fillRR(w, dx0 - dw / 2 - 16, dy0 - 16, dw + 32, dh + 16, 26, '#2a1866')
+      const lg = w.createLinearGradient(0, dy0, 0, dy0 + dh); lg.addColorStop(0, '#FFF7FF'); lg.addColorStop(1, '#E6D4FF'); fillRR(w, dx0 - dw / 2, dy0, dw, dh, 18, lg)
+      const pw = dw / 2 * (1 - dp * .88)
+      fillRR(w, dx0 - dw / 2, dy0, pw, dh, 14, '#5234B7'); fillRR(w, dx0 + dw / 2 - pw, dy0, pw, dh, 14, '#5234B7')
+      w.restore()
+    }
+    // the ETRA gift ticket floats out of the light
+    const tk = ease(t, 2.45, 3.4, E.out)
+    const caught = ease(t, 3.4, 3.9, E.inOut)
+    const tx = lerp(330, 700, caught), ty = lerp(lerp(1040, 900, tk), 1035, caught)
+    const [mtx, mty] = M(tx, ty + Math.sin(t * 2) * 8 * (1 - caught))
+    setTicket({ alpha: clamp(tk * 2), x: mtx, y: mty, s: K * lerp(.35, .62, tk) * lerp(1, .78, caught), ry: (1 - tk) * -160 + Math.sin(t * 1.3) * 10 * (1 - caught), rz: lerp(-8, 6, caught), glow: (1 - caught) * tk })
+    // giver walks in from the right, checks two gifts, finds the door, catches the ticket
+    const hops = [{ t: 0.05, d: .42, x: 860, y: GROUND - 300, h: 120 }, { t: 0.62, d: .36, x: 600, y: GROUND - 210, h: 90 }, { t: 1.45, d: .42, x: 520, y: GROUND - 70, h: 70 }, { t: 3.0, d: .45, x: 700, y: GROUND - 70, h: 140 }]
+    const ch = hopper(t, [1180, GROUND - 70], hops)
+    const no = (t > .9 && t < 1.35) ? Math.sin(seg(t, .9, 1.35) * Math.PI * 3) * .14 : (t > 1.25 && t < 1.42 ? 0 : 0)
+    const no2 = (t > 1.05 && t < 1.4) ? 0 : 0
+    const wow = t > 2.0 && t < 3.0
+    const look = track(t, [[0, [-1, 0]], [.55, [0, .8]], [.95, [0, .8]], [1.4, [-1, .2]], [2.0, [-1, -.3]], [3.0, [-.5, -.6]], [3.5, [0, -.4]], [4.5, [0, 0]]])
+    const arms = E.back(seg(t, 3.2, 3.5))
+    const hold = t > 3.6
+    drawChar(f, { ...ch, r: 70, rot: ch.rot + no, eyes: 1, blink: blinkAt(t, [.4, 1.7, 4.4]), lx: look[0], ly: look[1], brow: wow ? .9 : no ? -.4 : .2, tilt: no ? -.6 : 0,
+      mouth: wow ? .7 : 0, smile: no ? -.2 : .45, happy: t > 3.95 && t < 4.6 ? 1 : 0, arms, aL: hold ? 2.4 : .4, aR: hold ? 2.4 : .4, bL: .2, bR: .2, ground: GROUND })
+    // phone rises to take over (gift is bought on etra.sa)
+    const pr = ease(t, 4.9, 5.5, E.out)
+    setPhone({ alpha: clamp(pr * 3), x: 540, y: lerp(2600, 1100, pr), s: 1, ry: lerp(-25, -8, pr), rx: lerp(20, 4, pr) })
+    showViews({ gifts: 1 }); vp.querySelector('.v img.full').style.transform = 'translateY(0)'
+    statusBar.style.color = '#17141F'; urlBar.style.opacity = 1; sheet.style.display = 'none'
+    if (fromFlash > 0) { w.setTransform(1, 0, 0, 1, 0, 0); w.fillStyle = `rgba(245,238,255,${fromFlash})`; w.fillRect(0, 0, W, HT) }
+    const oa = OUT(t, 2.7, 3.0)
+    ;[.15, .35, .55, .85].forEach((ts, i) => wordState(a.words[i], ease(t, ts, ts + .45, E.out), clamp(oa * 1.3 - i * .1), i === 3 ? popOf(t, ts) : 0))
+    const ob = OUT(t, 5.05, 5.4)
+    ;[3.1, 3.35, 3.6].forEach((ts, i) => wordState(b.words[i], ease(t, ts, ts + .45, E.out), ob, i === 1 ? popOf(t, ts) : 0))
+  }
+  return { layer, render }
+})()
+
+/* ---------- 3. GIFT 10–20.5 : the real flow on etra.sa ---------- */
+const BOXES = { designGift: { x: 251, y: 1208.7, w: 123, h: 44 }, designRow: { y: 1127.8 }, iosStep: { x: 39, y: 427, w: 292, h: 54 } }
+SCENES.gift = (() => {
+  const layer = layerOf()
+  const h1 = headline(layer, [[{ t: 'إهداء', c: 'grad-d' }, 'معسكرات', 'إترا']], { size: 100 })
+  const h2 = headline(layer, [['توصله', 'الهدية…', { t: 'برسالة منك', c: 'grad-d' }]], { size: 88 })
+  h1.place(540, 300); h2.place(540, 300)
+  const EMAIL = 'friend@example.com', MSG = 'بالتوفيق، بداية حلوة لك'
+  function render(t) {
+    bgDark(t + 10)
+    const f = ctxs.fg; f.setTransform(1, 0, 0, 1, 0, 0)
+    // phone: from the story pose to a hero pose, then slides left when the gift leaves
+    const settle = ease(t, 0, .8, E.out), leave = ease(t, 6.8, 7.8, E.inOut)
+    const ph = { alpha: 1 - ease(t, 7.7, 8.3), x: lerp(540, 330, leave), y: lerp(1100, 1120, leave), s: lerp(1, .72, leave), ry: lerp(-8, 0, settle) + leave * 14 + Math.sin(t * .6) * 2, rx: lerp(4, 0, settle) }
+    setPhone(ph)
+    // screen story: hero → scroll to the design camp → «أهدِ مقعدًا» on «معسكر» (12.68) → form → order
+    const scroll = ease(t, 1.1, 2.4, E.inOut) * (BOXES.designRow.y - 360)
+    const toForm = ease(t, 2.95, 3.25, E.inOut), toOrder = ease(t, 6.3, 6.55, E.inOut)
+    views.gifts.querySelector('img').style.transform = `translateY(${(-scroll).toFixed(1)}px)`
+    showViews({ gifts: 1 - toForm, form: toForm * (1 - toOrder), order: toOrder })
+    views.form.style.transform = `translateX(${((1 - toForm) * -60).toFixed(1)}px)`
+    urlBar.style.opacity = 1; statusBar.style.color = '#17141F'; sheet.style.display = 'none'
+    const bx = BOXES.designGift.x + BOXES.designGift.w / 2, by = BOXES.designGift.y + BOXES.designGift.h / 2 - scroll
+    if (t < 3.2) tapAt(bx, by, seg(t, 2.55, 3.0)); else if (t < 6.5) tapAt(330, 572, seg(t, 5.75, 6.2)); else tapAt(0, 0, 0)
+    // form filling
+    const on = t > 3.75
+    formBox.classList.toggle('on', on)
+    formBox.style.transform = `scale(${(1 + .35 * Math.sin(seg(t, 3.75, 4.05) * Math.PI)).toFixed(3)})`
+    const ne = Math.round(clamp(seg(t, 4.0, 4.9)) * EMAIL.length), nm = Math.round(clamp(seg(t, 4.95, 5.6)) * MSG.length)
+    formEm.innerHTML = EMAIL.slice(0, ne) + (t > 3.95 && t < 4.95 ? '<span class="caret"></span>' : '')
+    formMsg.innerHTML = MSG.slice(0, nm) + (t > 4.9 && t < 5.7 ? '<span class="caret"></span>' : '')
+    formBtn.style.transform = `scale(${(1 - .05 * Math.sin(seg(t, 5.8, 6.15) * Math.PI)).toFixed(3)})`
+    // the gift leaves the phone, flies to the receiver
+    const out = ease(t, 6.7, 7.2, E.back), fly = ease(t, 7.0, 8.2, E.inOut), arrive = ease(t, 8.2, 8.5)
+    const RX = 760, RY = 1500
+    const tx = lerp(lerp(330, 470, out), RX, fly), ty = lerp(1000, RY - 230, fly) - Math.sin(fly * Math.PI) * 320
+    setTicket({ alpha: clamp(out * 3) * (1 - ease(t, 8.5, 8.75)), x: tx, y: ty, s: lerp(.3, .5, out) * lerp(1, .7, fly), ry: fly * 360, rz: lerp(-10, 8, fly), glow: .6 })
+    // receiver's email: real subject/title/button from the seat_gift template
+    const m = ease(t, 8.35, 8.85, E.back)
+    setMail({ alpha: clamp(m * 2) * (1 - ease(t, 10.1, 10.5)), x: 540, y: 930, s: .92 * (0.6 + 0.4 * m), rz: (1 - m) * 6 })
+    const openTap = Math.sin(seg(t, 9.55, 9.85) * Math.PI)
+    mail.querySelector('.open').style.transform = `scale(${(1 - .06 * openTap).toFixed(3)})`
+    // receiver (lavender dot) — hops in, reads, opens the gift
+    const enter = [{ t: 6.9, d: .5, x: RX, y: RY, h: 160 }, { t: 9.15, d: .32, x: RX, y: RY, h: 90 }, { t: 9.75, d: .45, x: RX, y: RY, h: 150 }]
+    const rc = hopper(t, [1200, RY], enter)
+    const joy = t > 9.8
+    drawChar(f, { ...rc, r: 66, body: BODY_RECEIVER, alpha: ease(t, 6.85, 7.0), eyes: 1, blink: blinkAt(t, [7.9, 9.4]), lx: t < 8.4 ? -1 : -.4, ly: t < 8.4 ? -.6 : -.8,
+      brow: t > 8.4 ? .8 : .2, mouth: t > 8.45 && t < 9.1 ? .7 : 0, happy: joy ? 1 : 0, smile: .6, arms: E.back(seg(t, 8.6, 8.9)), aL: joy ? 2.7 : 1.2, aR: joy ? 2.7 : .4, ground: RY + 66 })
+    // giver stays beside the phone, waves the gift off
+    const wave = t > 6.9 && t < 8.4 ? Math.sin((t - 6.9) * 9) * .5 : 0
+    drawChar(f, { x: lerp(860, 140, leave), y: 1500 - 70, r: 58, sx: 1, sy: 1 + .02 * Math.sin(t * 5), eyes: 1, blink: blinkAt(t, [1.6, 5.2]), lx: t < 6.8 ? -1 : 1, ly: -.5, arms: 1, aL: 2.5 + wave, aR: .4, smile: .55, happy: t > 7.4 && t < 8.0 ? 1 : 0, alpha: ease(t, .3, .7), ground: 1500 })
+    const o1 = OUT(t, 6.5, 6.85)
+    ;[.45, .7, .62].forEach((ts, i) => wordState(h1.words[i], ease(t, ts, ts + .5, E.out), o1, i === 0 ? popOf(t, ts) : 0))
+    const o2 = OUT(t, 10.0, 10.4)
+    ;[7.0, 7.25, 7.55].forEach((ts, i) => wordState(h2.words[i], ease(t, ts, ts + .5, E.out), o2, i === 2 ? popOf(t, ts) : 0))
+  }
+  return { layer, render }
+})()
+
+/* ---------- 4. MORPH 20.5–24 : the gift card becomes a phone ---------- */
+SCENES.morph = (() => {
+  const layer = layerOf()
+  const h = headline(layer, [['مو', 'المفاجأة', { t: 'الوحيدة!', c: 'grad-d' }]], { size: 96 })
+  h.place(540, 330)
+  function render(t) {
+    bgDark(t + 20.5, 1 + .2 * ease(t, 1.5, 3))
+    const f = ctxs.fg, w = ctxs.world; f.setTransform(1, 0, 0, 1, 0, 0); w.setTransform(1, 0, 0, 1, 0, 0)
+    // ticket rises from the receiver, spins twice, grows to phone proportions
+    const up = ease(t, 0, .9, E.out), spin = ease(t, .6, 2.6, E.inOut)
+    const swap = spin > .62
+    const x = lerp(760, 540, up), y = lerp(1200, 1080, up)
+    const ry = spin * 720   // two full turns: ends screen-forward
+    // ticket until the half-turn where it swaps; phone continues the rotation (rear faces → same silhouette)
+    setTicket({ alpha: swap ? 0 : 1, x, y, s: lerp(.5, 1.25, spin), ry, rz: lerp(8, 0, up), glow: .5 })
+    const pg = ease(t, 2.0, 3.2, E.out)
+    setPhone({ alpha: swap ? 1 : 0, x, y: lerp(y, 1100, pg), s: lerp(.62, 1, ease(t, 1.5, 3.0, E.out)), ry: ry % 360 + (swap ? 0 : 0), rx: lerp(10, 0, pg) })
+    showViews({ install: 1 }); urlBar.style.opacity = 1; statusBar.style.color = '#17141F'; sheet.style.display = 'none'
+    views.install.querySelector('img').style.transform = 'translateY(0)'
+    softGlow(w, x, y, 700, .35 * Math.sin(spin * Math.PI))
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + t * 1.6; sparkle(w, x + Math.cos(a) * 420 * spin, y + Math.sin(a) * 520 * spin, 14 * Math.sin(spin * Math.PI), Math.sin(spin * Math.PI), a) }
+    // receiver watches it go
+    drawChar(f, { x: 760, y: 1430, r: 66, body: BODY_RECEIVER, eyes: 1, lx: -.3, ly: -1, alpha: 1 - ease(t, .6, 1.2), happy: 0, smile: .5, arms: 1, aL: 2.2, aR: .5, ground: 1496 })
+    const o = OUT(t, 3.1, 3.45)
+    ;[1.0, 1.1, 1.65].forEach((ts, i) => wordState(h.words[i], ease(t, ts, ts + .45, E.out), o, i === 2 ? popOf(t, ts) : 0))
+  }
+  return { layer, render }
+})()
+
+/* ---------- 5. INSTALL 24–36 : product shot, the real install path, icon on the home screen ---------- */
+SCENES.install = (() => {
+  const layer = layerOf()
+  const h1 = headline(layer, [['إترا', { t: 'أقرب', c: 'grad-d' }, 'لك']], { size: 104 })
+  const h2 = headline(layer, [['ثبّت', 'إترا', 'على', { t: 'جهازك', c: 'grad-d' }]], { size: 100 })
+  const h3 = headline(layer, [['من', { t: 'أيقونة', c: 'grad-d' }, 'على', 'شاشتك']], { size: 100 })
+  h1.place(540, 300); h2.place(540, 300); h3.place(540, 300)
+  const c1 = chip(layer, `${icon('share', 26, '#fff')} يُثبَّت من المتصفح مباشرة`, { bg: 'rgba(255,255,255,.12)', color: '#fff', border: '1.5px solid rgba(255,255,255,.3)', size: 34 })
+  const c2 = chip(layer, `${icon('phone', 26, '#fff')} آيفون · أندرويد · الكمبيوتر`, { bg: 'rgba(255,255,255,.12)', color: '#fff', border: '1.5px solid rgba(255,255,255,.3)', size: 34 })
+  function render(t) {
+    bgDark(t + 24, 1.15)
+    const w = ctxs.world, f = ctxs.fg; w.setTransform(1, 0, 0, 1, 0, 0); f.setTransform(1, 0, 0, 1, 0, 0)
+    // product cinematography: slow orbit with a rim light sweep
+    const orbit = ease(t, 0, 2.5, E.inOut)
+    const ry = lerp(-32, 16, orbit) * (1 - ease(t, 2.4, 2.9, E.inOut)) + Math.sin(Math.max(0, t - 8.5) * .7) * 8 * ease(t, 8.5, 9.5)
+    softGlow(w, 540 + ry * 6, 980, 680, .38)
+    const zIn = ease(t, 2.4, 2.9, E.inOut) * (1 - ease(t, 4.1, 4.5, E.inOut) * .4)
+    setPhone({ alpha: 1, x: 540, y: 1100 - 40 * zIn, s: 1 + .1 * zIn, ry, rx: lerp(6, 0, orbit), glare: t * 6 })
+    // screens: install page (+ highlight iOS step) → system sheet → home screen → splash → standalone app
+    const sh = ease(t, 3.9, 4.25, E.out) * (1 - ease(t, 4.85, 5.1))
+    const toHome = ease(t, 4.9, 5.2), toSplash = ease(t, 7.75, 7.9), toApp = ease(t, 8.35, 8.6)
+    showViews({ install: 1 - toHome, home: toHome * (1 - toSplash), splash: toSplash * (1 - toApp), app: toApp })
+    sheet.style.display = sh > 0.001 ? 'block' : 'none'; sheet.style.transform = `translateY(${((1 - sh) * 260).toFixed(1)}px)`
+    urlBar.style.opacity = 1 - toHome; statusBar.style.color = toHome > .5 && toApp < .5 ? '#fff' : '#17141F'
+    // tap on the real option name
+    if (t < 4.9) tapAt(195, 844 - 70, seg(t, 4.5, 4.85)); else if (t < 8) tapAt(195 + 47, 86 + 31 + 1 * (62 + 33), seg(t, 7.45, 7.8)); else tapAt(0, 0, 0)
+    // highlight the iOS instruction on the real page (on «ثبّت» 26.7)
+    const hi = Math.sin(seg(t, 2.75, 4.0) * Math.PI)
+    views.install.querySelector('.hiStep').style.opacity = hi.toFixed(3)
+    // the icon pops out in 3D (28.8–30.2), spins, lands in its slot on «أيقونة» (30.22)
+    const pop = ease(t, 4.85, 5.4, E.back), spin = ease(t, 5.0, 6.15, E.inOut), drop = ease(t, 5.75, 6.25, E.inOut)
+    // slot position in screen px: phone at (540, 1100-40zIn) scale 1.1-; slot = grid col 3 (ltr idx 2), row 2
+    const slotV = { x: 26 + (338 / 4) * 2.5, y: 86 + 31 + 1 * (62 + 33) }
+    const ps = (1 + .1 * zIn) * SCR, phX = 540 - PW / 2 * (1 + .1 * zIn) + 18 * (1 + .1 * zIn), phY = 1100 - 40 * zIn - PH / 2 * (1 + .1 * zIn) + 18 * (1 + .1 * zIn)
+    const sx = phX + slotV.x * ps, sy = phY + slotV.y * ps
+    const landed = t > 6.25
+    const iconS = landed ? 0 : lerp(lerp(.25, 1.25, pop), (62 * ps) / 300, drop)
+    setIcon({ alpha: t > 4.85 && !landed ? 1 : 0, x: lerp(540, sx, drop), y: lerp(lerp(1200, 860, pop), sy, drop), z: lerp(260, 0, drop) * pop, s: iconS, ry: spin * 540, rx: Math.sin(spin * Math.PI) * 18 })
+    // the icon lives in the home-screen grid once landed
+    const slot = views.home.querySelector('.slot')
+    slot.style.background = landed ? `url(${ICON}) center/cover` : 'none'; slot.style.borderRadius = '14px'
+    const press = Math.sin(seg(t, 7.45, 7.75) * Math.PI)
+    const sq = landed ? 1 - .12 * press + (t < 6.6 ? .18 * Math.exp(-9 * (t - 6.25)) * Math.cos((t - 6.25) * 30) : 0) : 1
+    slot.style.transform = `scale(${sq.toFixed(3)})`
+    views.splash.querySelector('img').style.transform = `scale(${lerp(.5, 1, ease(t, 7.75, 8.1, E.out)).toFixed(3)})`
+    views.app.querySelector('img').style.transform = `translateY(${(-ease(t, 9, 11.5, E.inOut) * 220).toFixed(1)}px)`
+    // spark trail behind the flying icon
+    if (t > 5.0 && t < 6.3) for (let k = 0; k < 6; k++) { const tt0 = t - k * .05, d0 = ease(tt0, 5.75, 6.25, E.inOut); sparkle(f, lerp(540, sx, d0), lerp(860, sy, d0), 16 - k * 2, .8 - k * .12, t * 3) }
+    // copy (VO 5 at 24.0, VO 6 at 26.6)
+    ;[0.1, .5, .92].forEach((ts, i) => wordState(h1.words[i], ease(t, ts, ts + .45, E.out), OUT(t, 2.35, 2.65), i === 1 ? popOf(t, ts) : 0))
+    ;[2.7, 3.02, 3.3, 3.92].forEach((ts, i) => wordState(h2.words[i], ease(t, ts, ts + .45, E.out), OUT(t, 5.85, 6.15), i === 3 ? popOf(t, ts) : 0))
+    ;[6.05, 6.22, 6.6, 6.94].forEach((ts, i) => wordState(h3.words[i], ease(t, ts, ts + .45, E.out), OUT(t, 11.55, 11.9), i === 1 ? popOf(t, ts) : 0))
+    chipState(c1, 540, 432, seg(t, 8.9, 9.3), OUT(t, 11.5, 11.85))
+    chipState(c2, 540, 512, seg(t, 9.25, 9.65), OUT(t, 11.55, 11.9))
+  }
+  return { layer, render }
+})()
+
+/* ---------- 6. DUO 36–42.5 : both features in one frame ---------- */
+SCENES.duo = (() => {
+  const layer = layerOf()
+  const h = headline(layer, [[{ t: 'ميزتان', c: 'grad-d' }, 'جديدتان']], { size: 112 })
+  const s2 = headline(layer, [['وتجربة', { t: 'أجمل', c: 'grad-d' }]], { size: 76, weight: 700 })
+  h.place(540, 280); s2.place(540, 410)
+  const cA = chip(layer, `${icon('gift', 28, '#5234B7')} إهداء المعسكرات`, { size: 36 })
+  const cB = chip(layer, `${icon('phone', 28, '#5234B7')} تطبيق إترا على جهازك`, { size: 36 })
+  function render(t) {
+    bgDark(t + 36, 1.1)
+    const w = ctxs.world, f = ctxs.fg; w.setTransform(1, 0, 0, 1, 0, 0); f.setTransform(1, 0, 0, 1, 0, 0)
+    const sep = ease(t, 0, 1.0, E.inOut), conv = ease(t, 5.6, 6.5, E.inExpo)
+    softGlow(w, 300, 1050, 520, .35); softGlow(w, 790, 1000, 480, .3)
+    setPhone({ alpha: 1 - clamp(conv * 1.6), x: lerp(540, 330, sep) + (540 - 330) * conv, y: 1080 + Math.sin(t * 1.1) * 12, s: lerp(1.1, .78, sep) * (1 - conv * .6), ry: lerp(0, 18, sep) + Math.sin(t * .7) * 4, rx: 2, rz: -2 * sep })
+    showViews({ app: 1 }); urlBar.style.opacity = 0; statusBar.style.color = '#17141F'; sheet.style.display = 'none'
+    setTicket({ alpha: ease(t, .3, .8) * (1 - clamp(conv * 1.6)), x: lerp(900, 790, sep) + (540 - 790) * conv, y: 900 + Math.sin(t * 1.3 + 1) * 16, s: lerp(.4, .72, ease(t, .3, 1.1, E.back)) * (1 - conv * .6), ry: lerp(-60, -16, sep) + Math.sin(t * .9) * 6, rz: 6, glow: .4 })
+    // the two dots meet in front, side by side
+    drawChar(f, { ...hopper(t, [1180, 1560], [{ t: .55, d: .45, x: 660, y: 1560, h: 120 }]), r: 62, eyes: 1, blink: blinkAt(t, [2.1, 4.6]), lx: .8, ly: -.2, smile: .6, happy: t > 2.4 && t < 3.2 ? 1 : 0, arms: 1, aL: .4, aR: 2.4 + Math.sin(t * 6) * .3 * (t > 3.4 && t < 4.6 ? 1 : 0), alpha: 1 - conv, ground: 1622 })
+    drawChar(f, { ...hopper(t, [1300, 1560], [{ t: .7, d: .45, x: 850, y: 1560, h: 120 }]), r: 58, body: BODY_RECEIVER, eyes: 1, blink: blinkAt(t, [1.6, 3.9]), lx: -.8, ly: -.2, smile: .6, happy: t > 2.5 && t < 3.3 ? 1 : 0, arms: 1, aL: 2.4, aR: .4, alpha: 1 - conv, ground: 1622 })
+    ;[0.1, .62].forEach((ts, i) => wordState(h.words[i], ease(t, ts, ts + .5, E.out), OUT(t, 5.4, 5.8), i === 0 ? popOf(t, ts) : 0))
+    ;[1.62, 2.36].forEach((ts, i) => wordState(s2.words[i], ease(t, ts, ts + .45, E.out), OUT(t, 5.4, 5.8), i === 1 ? popOf(t, ts) : 0))
+    chipState(cA, 790, 1150, seg(t, .7, 1.1), OUT(t, 5.3, 5.6))
+    chipState(cB, 330, 1548, seg(t, 1.2, 1.6), OUT(t, 5.3, 5.6))
+    // iris of brand colour for the end card
+    const ir = ease(t, 5.95, 6.5, E.inOut)
+    if (ir > 0) { w.save(); w.beginPath(); w.arc(540, 1080, ir * DIAG * .62, 0, Math.PI * 2); w.clip(); const g = w.createLinearGradient(0, 0, W * .35, HT); g.addColorStop(0, P.primary); g.addColorStop(1, P.secondary); w.fillStyle = g; w.fillRect(0, 0, W, HT); w.restore() }
+  }
+  return { layer, render }
+})()
+
+/* ---------- 7. END 42.5–50 ---------- */
+SCENES.end = (() => {
+  const layer = layerOf()
+  const logo = el('div', 'logo', layer, '<img src="assets/etra-logo-white.png"><div class="sheen"></div>')
+  logo.querySelector('.sheen').style.webkitMaskImage = logo.querySelector('.sheen').style.maskImage = 'url(assets/etra-logo-white.png)'
+  const l1 = headline(layer, [['إترا', { t: 'أقرب', c: 'grad-d' }, 'لك…']], { size: 116 })
+  const l2 = headline(layer, [['وللي', { t: 'تحبهم.', c: 'grad-d' }]], { size: 116 })
+  l1.place(540, 700); l2.place(540, 845)
+  const url = chip(layer, 'etra.sa', { size: 64, bg: '#fff', color: P.primary, border: 'none' })
+  url.style.direction = 'ltr'; url.style.fontWeight = 900
+  const sub = el('div', 'chip', layer, '<span dir="ltr">etra.sa/gifts</span> · <span dir="ltr">etra.sa/install-app</span>')
+  css(sub, { fontSize: '30px', fontWeight: 500, color: 'rgba(255,255,255,.85)' })
+  function render(t) {
+    bgBrand(t)
+    const f = ctxs.fg; f.setTransform(1, 0, 0, 1, 0, 0)
+    const lw = 400, lh = lw * 232 / 933, lr = ease(t, .1, .9, E.inOut)
+    css(logo, { left: px(540 - lw / 2), top: px(430 - lh / 2), width: px(lw), clipPath: `polygon(-10% -20%, ${lerp(-35, 135, lr) + 18}% -20%, ${lerp(-35, 135, lr) - 18}% 120%, -10% 120%)` })
+    const sh = logo.querySelector('.sheen'); sh.style.backgroundPosition = `${lerp(130, -30, ease(t, 2.4, 3.3, E.inOut))}% 0`; sh.style.opacity = seg(t, 2.35, 2.5) * (1 - seg(t, 3.2, 3.4))
+    ;[0.1, .8, 1.24].forEach((ts, i) => wordState(l1.words[i], ease(t, ts, ts + .5, E.out), 0, i === 1 ? popOf(t, ts) : 0))
+    ;[1.72, 2.08].forEach((ts, i) => wordState(l2.words[i], ease(t, ts, ts + .5, E.out), 0, i === 1 ? popOf(t, ts) : 0))
+    chipState(url, 540, 1300, seg(t, 4.45, 4.85))
+    sub.style.left = '540px'; sub.style.top = '1400px'; sub.style.opacity = ease(t, 4.9, 5.3)
+    // the two dots, together
+    const g1 = hopper(t, [390, 1560], [{ t: 2.1, d: .4, x: 445, y: 1560, h: 70 }])
+    const g2 = hopper(t, [690, 1560], [{ t: 2.15, d: .4, x: 635, y: 1560, h: 70 }])
+    drawChar(f, { ...g1, r: 66, eyes: 1, blink: blinkAt(t, [1.4, 4.2, 6.3]), lx: .7, ly: -.2, smile: .65, happy: t > 2.6 && t < 3.6 ? 1 : 0, arms: 1, aL: .5, aR: t > 2.5 ? 1.2 : .4, ground: 1626 })
+    drawChar(f, { ...g2, r: 60, body: BODY_RECEIVER, eyes: 1, blink: blinkAt(t, [1.9, 4.9]), lx: -.7, ly: -.2, smile: .65, happy: t > 2.6 && t < 3.6 ? 1 : 0, arms: 1, aL: t > 2.5 ? 1.2 : .4, aR: .5, ground: 1620 })
+  }
+  return { layer, render }
+})()
+
+/* =================================================================
+   Master
+   ================================================================= */
+function warpTime(lt, warp) { if (!warp) return lt; for (let i = 1; i < warp.length; i++) { const [a0, b0] = warp[i - 1], [a1, b1] = warp[i]; if (lt <= a1) return lerp(b0, b1, (lt - a0) / (a1 - a0)) } const [a, b] = warp[warp.length - 1]; return b + (lt - a) }
+let lastScene = null
+window.renderAt = function (t) {
+  t = clamp(t, 0, TL.duration - 1e-6)
+  const sg = TL.segments.find(s => t >= s.start && t < s.end) || TL.segments[TL.segments.length - 1]
+  const scene = SCENES[sg.scene]
+  if (lastScene !== scene) { for (const k in SCENES) SCENES[k].layer.style.display = 'none'; scene.layer.style.display = 'block'; lastScene = scene }
+  for (const k of ['world', 'fg']) { ctxs[k].setTransform(1, 0, 0, 1, 0, 0); ctxs[k].clearRect(0, 0, W, HT) }
+  hideAllObjects()
+  scene.render(warpTime(t - sg.start, sg.warp), sg)
+  scene.layer.style.visibility = sg.noText ? 'hidden' : 'visible'   // short cut: no on-screen line the voice doesn't say
+  const g = ctxs.grain; g.clearRect(0, 0, W, HT)
+  const ox = (rnd(Math.round(t * 60)) * 256) | 0, oy = (rnd(Math.round(t * 60) + 9) * 256) | 0
+  g.save(); g.translate(-ox, -oy); g.fillStyle = g.createPattern(NOISE, 'repeat'); g.fillRect(0, 0, W + 256, HT + 256); g.restore()
+  const fadeIn = 0.35 + 0.65 * E.out(seg(t, 0, 0.45))
+  stage.style.filter = fadeIn < 0.999 ? `brightness(${fadeIn.toFixed(3)})` : 'none'
+}
+const NOISE = document.createElement('canvas'); NOISE.width = NOISE.height = 256
+{ const n = NOISE.getContext('2d'), img = n.createImageData(256, 256); for (let i = 0; i < img.data.length; i += 4) { const v = (rnd(i * .37) * 255) | 0; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255 } n.putImageData(img, 0, 0) }
+window.META = { W, H: HT, duration: TL.duration, format: FORMAT }
+window.READY = Promise.all([400, 500, 700, 900].map(w => document.fonts.load(`${w} 40px Thmanyah`, 'إترا ETRA')))
+  .then(() => document.fonts.ready)
+  .then(() => Promise.all([...document.images].map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r }))))
+  .then(() => { renderAt(0); return true })
+</script>
+</body>
+</html>
