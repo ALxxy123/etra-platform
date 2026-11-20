@@ -790,7 +790,8 @@ function LessonResources({
       {pending && uploadedFile ? (
         <div className="mentor-hint-box mentor-upload-result">
           <span role="status">
-            رُفع <strong><bdi>{uploadedFile.name}</bdi></strong>. اضغط «إضافة مرفق» لإظهاره في الدرس.
+            رُفع <bdi>{uploadedFile.name}</bdi> لكن <strong>لم يُضَف المرفق بعد</strong> — اضغط
+            «إضافة مرفق» ليظهر في الدرس. حفظ الدرس وحده لا يضيفه.
           </span>
           {isHtmlAttachmentName(uploadedFile.name) ? (
             <HtmlAttachmentPreviewButton title={uploadedFile.name} source={uploadedFile} />
