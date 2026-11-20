@@ -1,3 +1,9 @@
+.html-attachment-viewer {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
 .html-attachment-frame {
   display: block;
   inline-size: 100%;
@@ -6,4 +12,10 @@
   border-radius: 0.75rem;
   background: #fff;
   color-scheme: light;
+}
+
+.html-attachment-frame:fullscreen {
+  block-size: 100%;
+  border: 0;
+  border-radius: 0;
 }

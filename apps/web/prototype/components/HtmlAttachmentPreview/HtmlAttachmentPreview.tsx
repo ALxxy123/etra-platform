@@ -1,41 +1,68 @@
 import { HTML_ATTACHMENT_MAX_BYTES } from '@etra/validators'
-import { Eye } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Eye, Maximize2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { HtmlAttachmentFormatError, readHtmlFile } from '../../lib/htmlAttachment'
 import { Button } from '../Button/Button'
 import { Modal } from '../Modal/Modal'
 import './HtmlAttachmentPreview.css'
 
+/**
+ * Validates the attachment and returns its HTML unchanged.
+ *
+ * Mentor files are often slide decks whose slides only appear through their own
+ * script. Stripping scripts left an empty card and dead buttons, so the file now
+ * runs in the lab runner instead (see `HtmlAttachmentFrame`).
+ */
 export async function prepareHtmlPreview(blob: Blob): Promise<string> {
-  const html = await readHtmlFile(blob)
-
-  const { default: DOMPurify } = await import('dompurify')
-  const root = DOMPurify.sanitize(html, {
-    WHOLE_DOCUMENT: true,
-    RETURN_DOM: true,
-    FORBID_TAGS: ['base', 'form', 'iframe', 'link', 'meta', 'object', 'embed', 'script'],
-    FORBID_ATTR: ['href', 'xlink:href', 'action', 'formaction', 'ping', 'autofocus'],
-  })
-  if (!(root instanceof HTMLElement) || root.localName !== 'html') throw new HtmlAttachmentFormatError()
-  const head = root.querySelector('head') ?? root.insertBefore(document.createElement('head'), root.firstChild)
-  const policy = document.createElement('meta')
-  policy.httpEquiv = 'Content-Security-Policy'
-  policy.content = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
-  head.prepend(policy)
-
-  if (!root.hasAttribute('dir')) root.dir = 'auto'
-  return '<!doctype html>' + root.outerHTML
+  return readHtmlFile(blob)
 }
 
+function runnerNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Runs the file inside `/labs/runner.html`: its own response with its own CSP
+ * (`runtimeCsp`) plus `sandbox allow-scripts` without same-origin. Scripts run
+ * there with an opaque origin: no LMS cookies, storage or parent DOM, no network
+ * beyond the runtime assets, and no forms, popups or top navigation.
+ * srcdoc/blob would inherit the LMS CSP and block the file's inline scripts.
+ */
 export function HtmlAttachmentFrame({ title, documentHtml }: { title: string; documentHtml: string }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const nonce = useMemo(runnerNonce, [documentHtml])
+  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled
   return (
-    <iframe
-      className="html-attachment-frame"
-      title={title}
-      srcDoc={documentHtml}
-      sandbox=""
-      referrerPolicy="no-referrer"
-    />
+    <div className="html-attachment-viewer">
+      <iframe
+        key={nonce}
+        ref={frame}
+        className="html-attachment-frame"
+        title={title}
+        src="/labs/runner.html"
+        sandbox="allow-scripts"
+        allow="fullscreen"
+        referrerPolicy="no-referrer"
+        onLoad={() =>
+          frame.current?.contentWindow?.postMessage(
+            { nonce, job: { language: 'html', code: documentHtml, files: [] } },
+            '*',
+          )
+        }
+      />
+      {canFullscreen && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => void frame.current?.requestFullscreen().catch(() => undefined)}
+        >
+          <Maximize2 aria-hidden="true" size={16} />
+          ملء الشاشة
+        </Button>
+      )}
+    </div>
   )
 }
 

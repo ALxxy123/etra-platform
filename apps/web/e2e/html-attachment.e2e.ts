@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { buildHtmlDirectives, collectInlineHashes, serializeCsp } from '../../api/src/config/security-headers'
+import { runtimeCsp } from '../../../packages/guidance-labs/src/runtime-policy'
 import { COURSE_ID, expectNoHorizontalOverflow, mockApi, signIn, waitForCall } from './fixtures'
 
 const fileName = 'مقدمة الدرس.htm'
@@ -13,10 +14,19 @@ const html = `<!doctype html><html lang="ar" dir="rtl"><head>
   <h1>دليل المعسكر</h1>
   <a href="https://example.test">مرجع</a>
   <img src="${externalImage}" alt="صورة خارجية">
-  <script>document.querySelector('h1').textContent = 'Script ran'</script>
+  <section id="slide" hidden></section>
+  <script>
+    const slide = document.getElementById('slide')
+    slide.textContent = 'الشريحة الأولى'
+    slide.hidden = false
+  </script>
   </body></html>`
 const attachment = { id: 'html-resource', title: fileName, fileType: 'html', fileUrl }
 const pdf = { id: 'pdf-resource', title: 'ملخص PDF', fileType: 'pdf', fileUrl: 'https://files.etra.sa/summary.pdf' }
+
+// The opaque-origin runner loading its bootstrap from 127.0.0.1 trips Chrome's
+// Local Network Access check (null origin -> loopback). On etra.sa both are public.
+test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks'] } })
 
 test.beforeEach(async ({ page, baseURL }) => {
   const directives = buildHtmlDirectives(
@@ -30,6 +40,14 @@ test.beforeEach(async ({ page, baseURL }) => {
     await route.fulfill({
       response,
       headers: { ...response.headers(), 'Content-Security-Policy': serializeCsp(directives) },
+    })
+  })
+  // Production serves the runner with its own policy (labRuntimeAssets).
+  await page.route(url => url.origin === baseURL && url.pathname === '/labs/runner.html', async route => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'Content-Security-Policy': runtimeCsp(new URL(baseURL!).origin) },
     })
   })
 })
@@ -48,13 +66,18 @@ function course(resources: object[]) {
 async function expectPreview(page: Page, dialog = true) {
   const iframe = page.locator('.html-attachment-frame')
   const content = iframe.contentFrame()
-  await expect(iframe).toHaveAttribute('sandbox', '')
+  await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(iframe).toHaveAttribute('src', '/labs/runner.html')
   const heading = content.getByRole('heading', { name: 'دليل المعسكر' })
   await expect(heading).toBeVisible()
   await expect(heading).toHaveCSS('color', 'rgb(64, 32, 128)')
   await expect(content.locator('html')).toHaveAttribute('dir', 'rtl')
-  await expect(content.locator('script')).toHaveCount(0)
-  await expect(content.locator('a[href]')).toHaveCount(0)
+  // Slide decks reveal their content from script; it must run in the runner.
+  await expect(content.getByText('الشريحة الأولى')).toBeVisible()
+  // The runner is opaque-origin: the file cannot read the LMS session.
+  expect(await content.locator('body').evaluate(() => {
+    try { return document.cookie } catch { return 'blocked' }
+  })).toBe('blocked')
   await expectNoHorizontalOverflow(page)
   await page.getByRole('button', { name: dialog ? 'إغلاق' : 'إغلاق المعاينة', exact: true }).click()
   await expect(iframe).toHaveCount(0)
