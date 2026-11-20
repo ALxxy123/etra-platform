@@ -37,7 +37,7 @@
       // morph — card becomes phone
       ['whoosh_soft', 20.55], ['spin', 21.25, 4], ['sparkle', 22.62], ['riser', 22.6, 1.4],
       // install — the second feature
-      ['impact_soft', 24.0], ['shine', 24.3], ['ui', 26.78], ['sheet', 27.92], ['tap', 28.55], ['reveal', 28.86], ['spin', 29.05, 2],
+      ['impact_soft', 24.0], ['shine', 24.3], ['ui', 26.78], ['sheet', 27.92], ['tap', 28.55], ['sparkle', 28.86], ['spin', 29.9, 1],   // icon pop kept soft: it sits under «وادخل لعالم التعلّم»
       ['icon_land', 30.25], ['tap', 31.5], ['whoosh_soft', 31.76], ['ui', 32.4],
       // duo
       ['impact_soft', 36.0], ['pop', 36.32], ['chip', 36.72], ['chip', 37.22], ['boing', 36.55], ['land', 37.0], ['boing', 36.7], ['land', 37.15],

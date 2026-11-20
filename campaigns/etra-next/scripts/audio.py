@@ -293,5 +293,5 @@ write('mix_novo_raw.wav', soft(filt(music * .5 + sfx * .55, sos('high', 28))))
 if nvo:
     duck = duck_curve(vo)
     write('vo.wav', vo)
-    write('mix_vo_raw.wav', soft(filt(music * .42 * duck + sfx * .5 * duck ** .75 + vo, sos('high', 28))))
+    write('mix_vo_raw.wav', soft(filt(music * .42 * duck + sfx * .5 * duck + vo, sos('high', 28))))
 print(f'audio → {OUT} | VO lines found: {nvo}/{len(TL["vo"])}')
