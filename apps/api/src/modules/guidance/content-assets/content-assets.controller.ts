@@ -42,6 +42,7 @@ export class GuidanceContentAssetsController {
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     res.setHeader('Content-Disposition', contentDisposition(asset.fileName));
     res.setHeader('Content-Length', asset.sizeBytes);
-    res.type(asset.contentType).send(Buffer.from(asset.data));
+    const downloadType = asset.contentType === 'text/html' ? 'application/octet-stream' : asset.contentType;
+    res.type(downloadType).send(Buffer.from(asset.data));
   }
 }

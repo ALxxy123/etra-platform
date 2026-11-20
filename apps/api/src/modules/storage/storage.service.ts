@@ -8,6 +8,11 @@ import {
 } from "@nestjs/common";
 import { ROLES } from "@etra/constants";
 import type { AuthUser } from "@etra/types";
+import {
+  HTML_ATTACHMENT_MAX_BYTES,
+  isHtmlAttachmentName,
+  LESSON_HTML_PREFIX,
+} from "@etra/validators";
 import { CourseAccessService } from "../courses/course-access.service";
 import {
   VIDEO_PROVIDER,
@@ -146,10 +151,19 @@ export class StorageService {
     return this.video.createUpload(title);
   }
 
-  async createFileUpload(fileName: string, contentType: string) {
+  async createFileUpload(fileName: string, contentType: string, fileSize?: number) {
+    const isHtml = isHtmlAttachmentName(fileName);
     const resolvedType = resolveContentType(fileName, contentType);
-    const key = buildObjectKey(fileName);
-    const uploadUrl = await this.files.getUploadUrl(key, resolvedType);
+    if (isHtml && (!fileSize || !Number.isInteger(fileSize) || fileSize < 1 || fileSize > HTML_ATTACHMENT_MAX_BYTES)) {
+      throw new BadRequestException("اختر ملف HTML بحجم لا يتجاوز ٥ ميغابايت");
+    }
+    // Public lesson files must stay inert even if opened directly on the file domain.
+    const key = isHtml
+      ? buildObjectKey(fileName.replace(/\.(?:html|htm)$/i, '-html.txt'), LESSON_HTML_PREFIX)
+      : buildObjectKey(fileName);
+    const uploadUrl = isHtml
+      ? await this.files.getUploadUrl(key, resolvedType, fileSize)
+      : await this.files.getUploadUrl(key, resolvedType);
     return {
       key,
       uploadUrl,
@@ -304,6 +318,7 @@ const EXTENSION_CONTENT_TYPES: Record<string, string> = {
  */
 function resolveContentType(fileName: string, contentType: string): string {
   const normalized = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (isHtmlAttachmentName(fileName)) return "application/octet-stream";
   const canonical = CONTENT_TYPE_ALIASES[normalized] ?? normalized;
   if (ALLOWED_CONTENT_TYPES.has(canonical)) return canonical;
 
@@ -313,7 +328,7 @@ function resolveContentType(fileName: string, contentType: string): string {
     if (inferred) return inferred;
   }
   throw new BadRequestException(
-    `نوع الملف غير مسموح (${contentType || "غير معروف"}) — المقبول: PDF، ZIP، Word، PowerPoint، Excel، نص، صور، صوت وفيديو`,
+    `نوع الملف غير مسموح (${contentType || "غير معروف"}) — المقبول: HTML، PDF، ZIP، Word، PowerPoint، Excel، نص، صور، صوت وفيديو`,
   );
 }
 

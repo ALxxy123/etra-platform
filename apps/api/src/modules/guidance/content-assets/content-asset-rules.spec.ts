@@ -2,11 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { contentAssetName, contentAssetType, validAssetVisibility } from './content-asset-rules';
 
 describe('protected teaching file allowlist', () => {
-  it('ignores extension or browser MIME and rejects executable HTML/SVG', () => {
+  it('keeps HTML out of other formats and rejects SVG and binaries', () => {
     expect(contentAssetType(Buffer.from('<html>payload</html>'))).toBeNull();
+    expect(contentAssetType(Buffer.from('<html>درس</html>'), 'file.pdf')).toBeNull();
     expect(contentAssetType(Buffer.from('<svg onload="x()"/>'))).toBeNull();
     expect(contentAssetType(Buffer.from('MZexecutable'))).toBeNull();
     expect(contentAssetType(Buffer.from('%PDF-1.7\n'))).toBe('application/pdf');
+  });
+  it('accepts UTF-8 HTML with either extension and normalizes its file name', () => {
+    const html = Buffer.from('\uFEFF<!-- درس -->\n<!DOCTYPE html><html lang="ar"><body>الدرس</body></html>');
+    expect(contentAssetType(html, 'مقدمة.HTML')).toBe('text/html');
+    expect(contentAssetType(Buffer.from('<article>درس</article>'), 'مقدمة.htm')).toBe('text/html');
+    expect(contentAssetName('مقدمة.htm', 'text/html')).toBe('مقدمة.html');
+    expect(contentAssetType(Buffer.concat([html, Buffer.from([0xff])]), 'bad.html')).toBeNull();
+    expect(contentAssetType(Buffer.from('plain text'), 'bad.html')).toBeNull();
+    expect(contentAssetType(Buffer.from('<svg/>'), 'bad.html')).toBeNull();
   });
   const box = (type: string, body = Buffer.alloc(0)) => {
     const head = Buffer.alloc(8); head.writeUInt32BE(8 + body.length, 0); head.write(type, 4, 'latin1');

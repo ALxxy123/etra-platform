@@ -22,13 +22,27 @@ describe("StorageService.createFileUpload", () => {
     const { service, files } = build();
 
     await expect(
-      service.createFileUpload("x.html", "text/html"),
+      service.createFileUpload("x.pdf", "text/html"),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       service.createFileUpload("x.svg", "image/svg+xml"),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(files.getUploadUrl).not.toHaveBeenCalled();
   });
+
+  it.each([["دليل.HTML", "text/html"], ["guide.htm", "application/octet-stream"]])(
+    "signs %s as an inert, size-bound object",
+    async (name, contentType) => {
+      const { service, files } = build();
+      const ticket = await service.createFileUpload(name, contentType, 128);
+      expect(ticket.key).toMatch(/^lesson-html\/\d{4}-\d{2}-\d{2}\/[^/]+\.txt$/);
+      expect(ticket.contentType).toBe("application/octet-stream");
+      expect(files.getUploadUrl).toHaveBeenCalledWith(ticket.key, "application/octet-stream", 128);
+      await expect(service.createFileUpload(name, contentType, 5 * 1024 * 1024 + 1))
+        .rejects.toBeInstanceOf(BadRequestException);
+      expect(files.getUploadUrl).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("يقبل النوع مع معاملاته وبأحرف كبيرة", async () => {
     const { service } = build();

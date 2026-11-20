@@ -1,4 +1,6 @@
+import { isHtmlAttachmentName } from "@etra/validators";
 import { backendPost } from "./backendClient";
+import { readHtmlFile } from "./htmlAttachment";
 
 /**
  * رفع ملف إلى التخزين برابط موقّع: الخادم يصدر التذكرة، والمتصفّح يرفع
@@ -11,12 +13,18 @@ import { backendPost } from "./backendClient";
  * @returns الرابط العام الصالح للحفظ في قاعدة البيانات.
  */
 export async function uploadFileToStorage(file: File): Promise<string> {
+  const isHtml = isHtmlAttachmentName(file.name);
+  if (isHtml) await readHtmlFile(file);
   const requestedType = file.type || "application/octet-stream";
   const ticket = await backendPost<{
     uploadUrl: string;
     publicUrl: string;
     contentType?: string;
-  }>("/storage/file/upload", { fileName: file.name, contentType: requestedType });
+  }>("/storage/file/upload", {
+    fileName: file.name,
+    contentType: requestedType,
+    ...(isHtml ? { fileSize: file.size } : {}),
+  });
   const put = await fetch(ticket.uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": ticket.contentType ?? requestedType },

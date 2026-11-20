@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CirclePlay, FileText, FolderOpen, Paperclip } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
+import { HtmlAttachmentPreviewButton } from '../components/HtmlAttachmentPreview/HtmlAttachmentPreview'
 import {
   YouTubeVideo,
   type PlaybackClock,
@@ -26,6 +27,7 @@ import {
   backendPost,
 } from '../lib/backendClient'
 import { formatArNumber, formatArPercent, formatLessonsCount } from '../lib/formatAr'
+import { isStoredLessonHtml } from '../lib/htmlAttachment'
 import { AnalyticsEvent, track } from '../../lib/analytics'
 import './student-dashboard.css'
 import './learn.css'
@@ -934,9 +936,16 @@ function StudentLessonContent({
               <ul>
                 {lesson.resources.map((resource) => (
                   <li key={resource.id}>
-                    <a href={resource.fileUrl} target="_blank" rel="noreferrer">
-                      {resource.title}
-                    </a>
+                    {isStoredLessonHtml(resource.fileUrl) ? (
+                      <div className="learn-html-resource">
+                        <bdi>{resource.title}</bdi>
+                        <HtmlAttachmentPreviewButton title={resource.title} source={resource.fileUrl} />
+                      </div>
+                    ) : (
+                      <a href={resource.fileUrl} target="_blank" rel="noreferrer">
+                        {resource.title}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

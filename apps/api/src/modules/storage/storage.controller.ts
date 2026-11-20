@@ -34,7 +34,7 @@ export class StorageController {
   @Roles(ROLES.ADMIN, ROLES.MENTOR)
   @Post("file/upload")
   fileUpload(@Body() dto: CreateFileUploadDto) {
-    return this.storage.createFileUpload(dto.fileName, dto.contentType);
+    return this.storage.createFileUpload(dto.fileName, dto.contentType, dto.fileSize);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)

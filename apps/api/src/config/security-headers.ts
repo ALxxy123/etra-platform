@@ -208,6 +208,10 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     'https://cloudflareinsights.com',
     // وجهة PUT للرفع المباشر إلى R2 عبر الرابط الموقّع.
     r2Endpoint,
+    // Read inert HTML attachments for their sandboxed lesson preview.
+    'https://files.etra.sa',
+    originOf(env.R2_PUBLIC_URL),
+    originOf(env.R2_PUBLIC_BASE_URL),
     // posthog-js يجلب إعداداته من نطاق الأصول المرافق (eu-assets/us-assets).
     posthog.replace(/:\/\/([a-z]+)\.i\./, '://$1-assets.i.'),
     originOf(env.NEXT_PUBLIC_SENTRY_DSN),

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Upload } from "lucide-react";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
 import { Container } from "../components/Container/Container";
+import { HtmlAttachmentPreviewButton } from "../components/HtmlAttachmentPreview/HtmlAttachmentPreview";
 import {
   InputField,
   SelectField,
@@ -18,7 +20,8 @@ import {
   backendPatch,
   backendPost,
 } from "../lib/backendClient";
-import { lessonVideoUrlProblem } from "@etra/validators";
+import { isHtmlAttachmentName, lessonVideoUrlProblem } from "@etra/validators";
+import { HtmlAttachmentFormatError, isStoredLessonHtml } from "../lib/htmlAttachment";
 import { uploadFileToStorage } from "../lib/storageUpload";
 import { formatArNumber, formatArPercent } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
@@ -620,16 +623,16 @@ function LessonResources({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   /** ملفٌ رُفع في هذه الجلسة — يميّزه عن رابطٍ لُصق يدوياً. */
-  const [uploaded, setUploaded] = useState(false);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
 
   /*
    * ما دام الملف مرفوعاً ولم يُضَف، فإغلاق المحرّر يُضيعه. نُبقي الأب على
    * علمٍ بذلك، ونُطفئ العلم عند إزالة المكوّن فلا يبقى قفلاً بعد رحيله.
    */
-  const pending = uploaded && Boolean(url.trim());
+  const pending = Boolean(uploadedFile && url.trim());
   useEffect(() => {
-    onPendingChange(pending);
-  }, [pending, onPendingChange]);
+    onPendingChange(uploading || pending);
+  }, [uploading, pending, onPendingChange]);
   useEffect(() => () => onPendingChange(false), [onPendingChange]);
 
   /**
@@ -644,9 +647,11 @@ function LessonResources({
       setUrl(await uploadFileToStorage(file));
       if (!title.trim()) setTitle(file.name);
       setTouched(false);
-      setUploaded(true);
+      setUploadedFile(file);
     } catch (error) {
-      setUploadError(backendErrorMessage(error, "تعذّر رفع الملف."));
+      setUploadError(error instanceof HtmlAttachmentFormatError
+        ? error.message
+        : backendErrorMessage(error, "تعذّر رفع الملف."));
     } finally {
       setUploading(false);
     }
@@ -654,8 +659,9 @@ function LessonResources({
 
   const trimmedUrl = url.trim();
   const urlValid = isHttpUrl(trimmedUrl);
+  const fileType = isStoredLessonHtml(trimmedUrl) ? "html" : guessFileType(trimmedUrl);
   const canAdd =
-    Boolean(lessonId) && title.trim().length >= 1 && urlValid && !busy;
+    Boolean(lessonId) && title.trim().length >= 1 && urlValid && !busy && !uploading;
 
   function add() {
     if (!lessonId || !canAdd) {
@@ -667,14 +673,12 @@ function LessonResources({
         lessonId,
         title: title.trim(),
         fileUrl: trimmedUrl,
-        ...(guessFileType(trimmedUrl)
-          ? { fileType: guessFileType(trimmedUrl) }
-          : {}),
+        ...(fileType ? { fileType } : {}),
       });
       setTitle("");
       setUrl("");
       setTouched(false);
-      setUploaded(false);
+      setUploadedFile(null);
     }, "أُضيف المرفق.");
   }
 
@@ -696,10 +700,14 @@ function LessonResources({
           {resources.map((resource) => (
             <li key={resource.id}>
               <div>
-                <strong>{resource.title}</strong>
-                <a href={resource.fileUrl} target="_blank" rel="noreferrer">
-                  {resource.fileUrl}
-                </a>
+                <strong><bdi>{resource.title}</bdi></strong>
+                {isStoredLessonHtml(resource.fileUrl) ? (
+                  <HtmlAttachmentPreviewButton title={resource.title} source={resource.fileUrl} />
+                ) : (
+                  <a href={resource.fileUrl} target="_blank" rel="noreferrer">
+                    {resource.fileUrl}
+                  </a>
+                )}
               </div>
               <button
                 type="button"
@@ -728,17 +736,22 @@ function LessonResources({
         <InputField
           label="اسم المرفق"
           value={title}
-          placeholder="ملخّص الوحدة (PDF)"
+          disabled={busy || uploading}
+          placeholder="ملخّص الوحدة"
           onChange={(e) => setTitle(e.target.value)}
         />
         <InputField
           label="رابط الملف"
           value={url}
+          disabled={busy || uploading}
           placeholder="https://..."
           error={
             touched && !urlValid ? "أدخل رابطاً يبدأ بـ https://" : undefined
           }
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setUploadedFile(null);
+          }}
           onBlur={() => setTouched(true)}
         />
       </div>
@@ -747,6 +760,7 @@ function LessonResources({
           <input
             type="file"
             disabled={busy || uploading}
+            aria-describedby="mentor-resource-upload-help"
             onChange={(e) => {
               const file = e.target.files?.[0];
               // تصفير القيمة يسمح بإعادة اختيار الملف نفسه بعد فشل الرفع.
@@ -754,10 +768,14 @@ function LessonResources({
               if (file) void uploadFile(file);
             }}
           />
+          <Upload size={18} aria-hidden="true" />
           <span>{uploading ? "جارٍ الرفع…" : "اختر ملفاً من جهازك"}</span>
         </label>
-        <span className="mentor-upload-or">أو ألصق رابطاً في الحقل أعلاه</span>
+        <span id="mentor-resource-upload-help" className="mentor-upload-or">
+          يدعم ملفات HTML وHTM حتى ٥ ميغابايت. يمكنك أيضاً لصق رابط الملف أعلاه.
+        </span>
       </div>
+      {uploading ? <p className="mentor-hint-box" role="status">جارٍ رفع المرفق…</p> : null}
 
       {uploadError ? (
         <p className="mentor-error-line" role="alert">
@@ -769,11 +787,15 @@ function LessonResources({
         الرفع يملأ الرابط ولا يُنشئ المرفق. بدون هذا السطر يرى المرشد ملفه
         «مرفوعاً» فيحفظ الدرس ويمضي — والملف لم يُسجَّل في الدرس إطلاقاً.
       */}
-      {pending ? (
-        <p className="mentor-hint-box" role="status">
-          رُفع الملف لكن <strong>لم يُضَف المرفق بعد</strong> — اضغط «إضافة
-          مرفق» ليظهر في الدرس. حفظ الدرس وحده لا يضيفه.
-        </p>
+      {pending && uploadedFile ? (
+        <div className="mentor-hint-box mentor-upload-result">
+          <span role="status">
+            رُفع <strong><bdi>{uploadedFile.name}</bdi></strong>. اضغط «إضافة مرفق» لإظهاره في الدرس.
+          </span>
+          {isHtmlAttachmentName(uploadedFile.name) ? (
+            <HtmlAttachmentPreviewButton title={uploadedFile.name} source={uploadedFile} />
+          ) : null}
+        </div>
       ) : null}
 
       <Button variant="secondary" onClick={add} disabled={!canAdd}>

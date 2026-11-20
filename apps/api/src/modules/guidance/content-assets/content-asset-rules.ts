@@ -1,11 +1,22 @@
+import { TextDecoder } from 'node:util';
+import { hasHtmlAttachmentMarkup, HTML_ATTACHMENT_MAX_BYTES, isHtmlAttachmentName } from '@etra/validators';
 import { sniffEvidenceType, safeEvidenceName } from '../evidence/evidence-file-rules';
 
 export const CONTENT_ASSET_MAX_BYTES = 20 * 1024 * 1024;
 export const CONTENT_ASSET_MAX_PER_VERSION = 100;
-export type ContentAssetType = 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4';
+export type ContentAssetType = 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4' | 'text/html';
 
 /** A bounded format allowlist, not a malware scanner or a media decoder. */
-export function contentAssetType(data: Buffer): ContentAssetType | null {
+export function contentAssetType(data: Buffer, fileName = ''): ContentAssetType | null {
+  if (isHtmlAttachmentName(fileName)) {
+    if (data.length > HTML_ATTACHMENT_MAX_BYTES) return null;
+    try {
+      const html = new TextDecoder('utf-8', { fatal: true }).decode(data);
+      return hasHtmlAttachmentMarkup(html) ? 'text/html' : null;
+    } catch {
+      return null;
+    }
+  }
   const imageOrPdf = sniffEvidenceType(data);
   if (imageOrPdf) return imageOrPdf;
   // ISO BMFF: require a complete ftyp box and an MP4-compatible major brand.
@@ -45,6 +56,7 @@ function mp4Structure(data: Buffer): boolean {
 }
 
 export function contentAssetName(name: string, type: ContentAssetType): string {
+  if (type === 'text/html') return safeEvidenceName(name, 'application/pdf').replace(/\.pdf$/, '.html');
   if (type !== 'video/mp4') return safeEvidenceName(name, type);
   return safeEvidenceName(name, 'application/pdf').replace(/\.pdf$/, '.mp4');
 }

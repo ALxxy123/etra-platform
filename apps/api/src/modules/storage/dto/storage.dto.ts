@@ -8,6 +8,7 @@ export const createVideoUploadSchema = z.object({
 export const createFileUploadSchema = z.object({
   fileName: z.string().min(1).max(255),
   contentType: z.string().min(1).max(120),
+  fileSize: z.number().int().positive().optional(),
 });
 
 const PRODUCT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;

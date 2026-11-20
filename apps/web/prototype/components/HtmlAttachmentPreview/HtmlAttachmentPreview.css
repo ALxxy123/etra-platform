@@ -1,0 +1,9 @@
+.html-attachment-frame {
+  display: block;
+  inline-size: 100%;
+  block-size: clamp(16rem, 62dvh, 48rem);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  background: #fff;
+  color-scheme: light;
+}

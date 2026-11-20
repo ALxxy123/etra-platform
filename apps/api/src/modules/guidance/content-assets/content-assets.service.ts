@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { HTML_ATTACHMENT_MAX_BYTES, isHtmlAttachmentName } from '@etra/validators';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { GuidanceAccessService, type GuidanceActor } from '../core/guidance-access.service';
 import { CONTENT_ASSET_MAX_BYTES, CONTENT_ASSET_MAX_PER_VERSION, contentAssetName, contentAssetType, validAssetVisibility } from './content-asset-rules';
@@ -42,8 +43,9 @@ export class GuidanceContentAssetsService {
   async upload(actor: GuidanceActor, versionId: string, file: Upload | undefined, visibility: unknown, milestoneKey?: string) {
     if (!file?.buffer.length) throw new BadRequestException('أرفق ملف المحتوى');
     if (file.buffer.length > CONTENT_ASSET_MAX_BYTES) throw new PayloadTooLargeException('حد الملف ٢٠ ميغابايت');
-    const contentType = contentAssetType(file.buffer);
-    if (!contentType) throw new BadRequestException('الصيغ المقبولة PDF وPNG وJPG وWEBP وMP4؛ نوع الملف يُتحقق منه من محتواه');
+    if (isHtmlAttachmentName(file.originalname) && file.buffer.length > HTML_ATTACHMENT_MAX_BYTES) throw new PayloadTooLargeException('حد ملف HTML هو ٥ ميغابايت');
+    const contentType = contentAssetType(file.buffer, file.originalname);
+    if (!contentType) throw new BadRequestException('الصيغ المقبولة HTML بترميز UTF-8 وPDF وPNG وJPG وWEBP وMP4؛ نوع الملف يُتحقق منه من محتواه');
     if (!validAssetVisibility(visibility)) throw new BadRequestException('حدد جمهور الملف: LEARNER أو STAFF');
     if (milestoneKey && (milestoneKey.length > 100 || !/^[a-zA-Z0-9_-]+$/.test(milestoneKey))) throw new BadRequestException('مفتاح المرحلة غير صالح');
     const targetVersion = await this.prisma.guidanceTrackVersion.findUnique({ where: { id: versionId }, select: { trackId: true } });
