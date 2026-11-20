@@ -664,7 +664,7 @@ SCENES.skills = (() => {
   const kicker = el('div', 'chip', layer, 'تصمم بنفسك'); css(kicker, { fontSize: px(34 * TXT.s), padding: '.4em 1em', color: '#fff', background: 'rgba(255,255,255,.1)', border: '1.5px solid rgba(255,255,255,.25)' })
   const pf = el('div', 'chip', layer, 'Portfolio · Mockups'); css(pf, { fontSize: px(34 * TXT.s), padding: '.4em 1em', color: P.primary, background: '#fff', border: 'none' })
   const visits = [[0.0, 'info'], [1.75, 'ad'], [3.45, 'soc'], [5.05, 'ai']]
-  const LT = [0.35, 1.95, 3.6, 5.2, 7.35]
+  const LT = [0.35, 1.95, 3.6, 4.6, 7.35]
   const cam = { x: 0, y: 0, z: 1 }
   function camAt(t) {
     const keys = [[0, [-610, 340, V ? 0.651 : 0.63]]]   // exactly where the reveal camera left off
@@ -708,7 +708,7 @@ SCENES.skills = (() => {
       })
       fillRR(w, lx + lw - 40 - 420, ly + 380, 420, 22, 11, '#E3DAF4'); fillRR(w, lx + lw - 40 - 300, ly + 418, 300, 22, 11, '#EFEAF8')
       // shine sweep
-      const sh = seg(t, 9.6, 10.6); if (sh > 0 && sh < 1) { const sx = lerp(lx - 300, lx + lw + 300, E.inOut(sh)); const g = w.createLinearGradient(sx - 160, 0, sx + 160, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); w.fillStyle = g; w.fillRect(lx, ly, lw, lh) }
+      const sh = seg(t, 10.2, 11.2); if (sh > 0 && sh < 1) { const sx = lerp(lx - 300, lx + lw + 300, E.inOut(sh)); const g = w.createLinearGradient(sx - 160, 0, sx + 160, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); w.fillStyle = g; w.fillRect(lx, ly, lw, lh) }
       w.restore(); w.restore()
       // phone with the story
       const s2 = E.back(seg(t, 7.45, 8.0))
@@ -731,7 +731,7 @@ SCENES.skills = (() => {
     const hops = visits.map(([ts, k], i) => { const b = AB[k]; return { t: ts + 0.25, d: 0.5, x: b.x + b.w * (k === 'info' ? .62 : .55), y: b.y - 46 + (k === 'ai' ? 0 : 0) - 2, h: 160 } })
     hops.push({ t: 7.0, d: 0.7, x: -1330, y: 240 - 46 + 210, h: 260 })
     const ch = hopper(t, [-480, 380], hops)
-    const bow = Math.sin(seg(t, 9.55, 10.4) * Math.PI)
+    const bow = Math.sin(seg(t, 10.15, 11.0) * Math.PI)   // on «بثقة»
     const tap = Math.sin(seg(t, 5.55, 5.8) * Math.PI)
     const swipe = t > 3.9 && t < 4.6 ? Math.sin(seg(t, 3.95, 4.55) * Math.PI) : 0
     const arms = 1

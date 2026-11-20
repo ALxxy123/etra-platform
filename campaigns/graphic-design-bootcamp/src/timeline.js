@@ -28,7 +28,7 @@
       { scene: 'hook', start: 0, end: 4 },
       // grow & reveal are time-warped onto the approved take: [voice-local s, choreography-local s]
       { scene: 'grow', start: 4, end: 11, warp: [[0, 0], [1.45, 1.0], [3.05, 2.15], [4.4, 3.45], [4.95, 3.55], [5.35, 3.85], [5.85, 4.35], [7.0, 6.0]] },
-      { scene: 'reveal', start: 11, end: 20, warp: [[0, 0], [2.6, 2.6], [3.6, 4.25], [4.0, 4.85], [5.05, 5.95], [6.7, 7.55], [8.35, 8.95], [9.0, 10.0]] },
+      { scene: 'reveal', start: 11, end: 20, warp: [[0, 0], [2.6, 2.6], [3.6, 4.25], [4.0, 4.85], [5.9, 5.95], [6.7, 7.55], [8.35, 8.95], [9.0, 10.0]] },
       { scene: 'skills', start: 20, end: 32 },
       { scene: 'journey', start: 32, end: 38 },
       { scene: 'cta', start: 38, end: 45 },
@@ -51,14 +51,14 @@
       ['whoosh_soft', 8.35], ['boing', 9.45], ['land', 9.95], ['ui', 9.70], ['pop', 9.85, 1.4], ['tick', 10.23], ['ding', 10.44],
       // reveal
       ['drop', 11.00], ['whoosh', 11.05], ['tick', 12.15], ['pop', 12.35, 1.3], ['boing', 12.60], ['land', 13.30], ['swish', 13.50], ['land', 13.84],
-      ['whoosh', 14.45], ['chip', 14.60], ['chip', 15.00], ['chip', 16.05], ['bloop', 17.24], ['chip', 17.76], ['scribble', 17.70, 0.8],
+      ['whoosh', 14.45], ['chip', 14.60], ['chip', 15.00], ['chip', 16.90], ['bloop', 17.48], ['chip', 17.76], ['scribble', 17.70, 0.8],
       ['sad', 18.70], ['magic', 19.35],
       // skills
       ['tick', 20.35], ['boing', 20.25], ['land', 20.75], ['pops', 20.60, 4], ['zip', 21.00],
       ['tick', 21.95], ['boing', 22.00], ['land', 22.50], ['snap', 22.10], ['snap', 22.30], ['snap', 22.55], ['chip', 22.75],
       ['tick', 23.60], ['boing', 23.70], ['land', 24.20], ['pops', 23.75, 3], ['swish', 24.00],
-      ['tick', 25.20], ['boing', 25.30], ['land', 25.80], ['click', 25.62], ['magic', 25.65], ['whoosh_soft', 25.75],
-      ['whoosh', 26.90], ['tick', 27.35], ['pop', 27.30, 0.9], ['pop', 27.55, 1.05], ['pop', 27.75, 1.2], ['boing', 27.00], ['land', 27.70], ['shimmer', 29.60],
+      ['tick', 24.60], ['boing', 25.30], ['land', 25.80], ['click', 25.62], ['magic', 25.65], ['whoosh_soft', 25.75],
+      ['whoosh', 26.90], ['tick', 27.35], ['pop', 27.30, 0.9], ['pop', 27.55, 1.05], ['pop', 27.75, 1.2], ['boing', 27.00], ['land', 27.70], ['shimmer', 30.20],
       // journey
       ['whip', 32.00], ['boing', 32.10], ['land', 32.55], ['check', 32.67], ['boing', 32.60], ['land', 33.05], ['check', 33.17],
       ['boing', 33.10], ['land', 33.55], ['check', 33.67], ['boing', 33.60], ['land', 34.05], ['check', 34.17], ['boing', 34.10], ['land', 34.55],
