@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
+  dashboardPathForRole,
   ETRA_AUTH_CHANGED,
   hadEtraSession,
+  readEtraRole,
   logoutEtraSession,
   readBackendAccessToken,
   readBackendUser,
@@ -194,6 +196,19 @@ export async function ensureFreshSession(): Promise<boolean> {
   if (token) return accessTokenExpired(token) ? tryRefreshSession() : true
   if (!hadEtraSession()) return false
   return ensureSessionRestored()
+}
+
+/**
+ * وجهة من عاد وجلسته حيّة، أو `null` لمن لا جلسة له.
+ *
+ * التطبيق المثبّت (PWA) يُقلع على `/` بعد كل إغلاق، و`sessionStorage` فارغ
+ * فيه دائماً. فكان يعرض «تسجيل الدخول» ويطلب كلمة المرور وكعكة التجديد صالحة
+ * أسبوعاً — بينما في المتصفّح يبقى التبويب حيّاً فلا يظهر العيب.
+ * يستعملها الإقلاع وصفحة الدخول: «لا تطلب الدخول ممن هو داخل».
+ */
+export async function resumableSessionPath(next?: string | null): Promise<string | null> {
+  if (!(await ensureFreshSession())) return null
+  return next ?? dashboardPathForRole(readEtraRole())
 }
 
 /** انتهت الجلسة نهائياً: تنظيف وتحويل لصفحة الدخول مع حفظ الوجهة. */

@@ -12,6 +12,13 @@ export function subscribeInstallPrompt(listener: () => void) {
   return () => { listeners.delete(listener) }
 }
 
+/** يعمل كتطبيق مثبّت (من الشاشة الرئيسية) لا في تبويب متصفّح. */
+export function isStandaloneApp(): boolean {
+  if (typeof window === 'undefined') return false
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return iosStandalone || window.matchMedia?.('(display-mode: standalone)').matches === true
+}
+
 export function registerPwa() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return () => {}
   const receive = (event: Event) => {

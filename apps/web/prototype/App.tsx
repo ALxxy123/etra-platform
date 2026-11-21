@@ -3,12 +3,14 @@ import {
   createBrowserRouter,
   RouterProvider,
   useLocation,
+  useNavigate,
   useNavigationType,
 } from "react-router-dom";
 import { AppRoutes } from "./AppRoutes";
 import { trackPageview } from "../lib/analytics";
 import { captureReferral } from "./lib/referral";
-import { registerPwa } from "./lib/pwa";
+import { resumableSessionPath } from "./lib/backendClient";
+import { isStandaloneApp, registerPwa } from "./lib/pwa";
 import { LabConfirmProvider } from "./pages/labs/LabConfirm";
 
 export default function App() {
@@ -24,12 +26,37 @@ function AppFrame() {
   useEffect(() => registerPwa(), []);
   return (
     <LabConfirmProvider>
+      <SessionResume />
       <PageviewTracker />
       <ReferralCapture />
       <HashScroller />
       <AppRoutes />
     </LabConfirmProvider>
   );
+}
+
+/**
+ * استعادة الجلسة مرّة عند الإقلاع — لا في اللوحة وحدها.
+ *
+ * `sessionStorage` يموت بإغلاق التطبيق المثبّت (PWA)، وهو يُقلع على `/`:
+ * الرأس العام كان يعرض «تسجيل الدخول» والجلسة حيّة في كعكة التجديد. الاستعادة
+ * تُبلغ الرأس عبر `ETRA_AUTH_CHANGED`. وفي التطبيق المثبّت وحده، إقلاع على
+ * الرئيسية يدخل لوحة صاحبه مباشرة كأي تطبيق — والمتصفّح يبقى على الرئيسية.
+ */
+function SessionResume() {
+  const navigate = useNavigate();
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const launchedAtHome = isStandaloneApp() && window.location.pathname === "/";
+    void resumableSessionPath().then((path) => {
+      // تنقّل المستخدم أثناء الاستعادة يُحترم: لا نسحبه من صفحة اختارها.
+      if (path && launchedAtHome && window.location.pathname === "/")
+        navigate(path, { replace: true });
+    });
+  }, [navigate]);
+  return null;
 }
 
 /** New pages start at their decision header. Hash links wait for lazy content. */

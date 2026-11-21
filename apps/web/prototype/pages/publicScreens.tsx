@@ -71,7 +71,7 @@ import { OtpForm } from '../components/OtpForm/OtpForm'
 import { TotpForm } from '../components/TotpForm/TotpForm'
 import { EnrollmentContext } from '../components/EnrollmentContext/EnrollmentContext'
 import { authPath, bootcampSlugFromReturnPath, clearAuthIntent, readAuthIntent, safeReturnPath, saveAuthIntent } from '../lib/enrollmentIntent'
-import { BackendError, backendErrorMessage, backendPost } from '../lib/backendClient'
+import { BackendError, backendErrorMessage, backendPost, resumableSessionPath } from '../lib/backendClient'
 import {
   discountLines,
   isFullyCovered,
@@ -1458,6 +1458,21 @@ export function LoginPage() {
   const [otpChallenge, setOtpChallenge] = useState<OtpChallenge | null>(null)
   /** الخطوة الأولى اجتيزت والحساب عليه تطبيق مصادقة — ننتظر رمزه. */
   const [totpPending, setTotpPending] = useState(false)
+
+  /*
+   * من وصل هنا وجلسته حيّة (التطبيق المثبّت بعد إغلاقه، أو تبويب جديد) لا
+   * يُطلب منه الدخول: كعكة التجديد تكفي. عودة قوقل لها مسارها أدناه.
+   */
+  useEffect(() => {
+    if (googleResult) return
+    let cancelled = false
+    void resumableSessionPath(nextPath).then((path) => {
+      if (path && !cancelled) navigate(path, { replace: true })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [googleResult, navigate, nextPath])
 
   /**
    * العودة من قوقل: الخادم وضع كوكي التجديد فقط، فنستبدله برمز وصول ونحفظ
