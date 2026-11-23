@@ -11,6 +11,10 @@ export default {
         replacement: require.resolve("react/jsx-runtime"),
       },
       {
+        find: "react/jsx-dev-runtime",
+        replacement: require.resolve("react/jsx-dev-runtime"),
+      },
+      {
         find: "react-dom/client",
         replacement: require.resolve("react-dom/client"),
       },
