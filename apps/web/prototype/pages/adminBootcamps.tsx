@@ -879,6 +879,17 @@ export function AdminBootcamps() {
                     >
                       المسجّلون
                     </Button>
+                    {/*
+                      رفع مقاطع الدروس نيابةً عن المرشد — ظاهرٌ في الصف لا مخبّأ
+                      خلف «المسجّلون»: الأدمن لم يجده هناك (1.90.1).
+                    */}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      to={`/admin/bootcamps/${row.course.id}/videos`}
+                    >
+                      مقاطع الدروس
+                    </Button>
                     <details className="admin-row-options">
                     <summary>المزيد من الإجراءات</summary>
                     <div className="admin-row-options__content">
