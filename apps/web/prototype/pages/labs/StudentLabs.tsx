@@ -249,9 +249,9 @@ export function StudentGuidanceLabs() {
                 className="gl-labcard gl-network"
                 to="/student/network-labs"
               >
-                <small>NETWORKS · محاكاة حالة حقيقية</small>
+                <small>NETWORKS · Cisco IOL</small>
                 <h2>مختبر الشبكات</h2>
-                <p>VLAN وTrunk والمنافذ مع الطرفية والتقييم الخادمي.</p>
+                <p>أجهزة Cisco فعلية ضمن المعسكر أو اشتراك الإرشاد المتاح لك.</p>
                 <strong>فتح المختبر ↗</strong>
               </Link>
             )}

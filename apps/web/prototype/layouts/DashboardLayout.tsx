@@ -97,7 +97,7 @@ export function DashboardLayout() {
   const role = readEtraRole()
   // Server returns admin=false unless the private live switch and allowlist include this admin.
   const live = useLiveAvailability()
-  const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
+  const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor')
   const guidanceLabs = useGuidanceLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const navGroups = useMemo(
     () => filterNavByFeatures(navGroupsForPath(pathname), {

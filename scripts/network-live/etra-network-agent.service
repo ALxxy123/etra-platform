@@ -1,0 +1,16 @@
+[Unit]
+Description=ETRA isolated Cisco pilot agent
+After=docker.service network.target
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/cranl/iol/pilot-code
+EnvironmentFile=/srv/cranl/iol/pilot-agent.env
+ExecStart=/usr/bin/python3 /srv/cranl/iol/pilot-code/agent.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

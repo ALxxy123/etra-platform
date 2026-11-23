@@ -133,12 +133,12 @@ const GuidanceResultPage = lazyNamed(guidancePublic, 'GuidanceResultPage')
 const GuidanceIntroPage = lazyNamed(guidancePublic, 'GuidanceIntroPage')
 const guidanceIntroStaff = () => import('./pages/guidance/guidanceIntroStaff')
 const MentorGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'MentorGuidanceIntroPage')
-const MentorNetworkLabStudio = lazyNamed(() => import('./pages/networkLabStudio'), 'MentorNetworkLabStudio')
+const MentorNetworkLabStudio = lazyNamed(() => import('./pages/networkLiveLabs'), 'MentorNetworkLiveLabs')
 const MentorGuidanceLabs = lazyNamed(() => import('./pages/labs/MentorLabs'), 'MentorGuidanceLabs')
 const AdminGuidanceLabs = lazyNamed(() => import('./pages/labs/MentorLabs'), 'AdminGuidanceLabs')
 const StudentGuidanceLabs = lazyNamed(() => import('./pages/labs/StudentLabs'), 'StudentGuidanceLabs')
 const IntegratedPlayground = lazyNamed(() => import('./pages/labs/IntegratedPlayground'), 'IntegratedPlayground')
-const AdminNetworkLabStudio = lazyNamed(() => import('./pages/networkLabStudio'), 'AdminNetworkLabStudio')
+const AdminNetworkLabStudio = lazyNamed(() => import('./pages/networkLiveLabs'), 'AdminNetworkLiveLabs')
 const AdminGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'AdminGuidanceIntroPage')
 const guidancePlans = () => import('./pages/guidance/guidancePlans')
 const GuidancePlansPage = lazyNamed(guidancePlans, 'GuidancePlansPage')
@@ -476,9 +476,10 @@ export function AppRoutes() {
             <Route path="guidance/inquiries/:inquiryId" element={<MentorGuidanceInquiryPage />} />
             <Route path="guidance/reviews" element={<MentorGuidanceReviewsPage />} />
             <Route path="guidance/reviews/:submissionId" element={<MentorGuidanceReviewPage />} />
-            <Route path="guidance/network-labs" element={<MentorNetworkLabStudio />} />
             <Route path="guidance/labs" element={<MentorGuidanceLabs />} />
           </Route>
+          <Route path="guidance/network-labs" element={<MentorNetworkLabStudio />} />
+          <Route path="network-labs" element={<MentorNetworkLabStudio />} />
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
@@ -605,6 +606,8 @@ export function AppRoutes() {
             بلا سبيل لاستدعائها.
           */}
           <Route path="certificates" element={<AdminCertificates />} />
+          <Route path="network-labs" element={<AdminNetworkLabStudio />} />
+          <Route path="guidance/network-labs" element={<AdminNetworkLabStudio />} />
           <Route path="bootcamp-feedback" element={<AdminBootcampFeedback />} />
           <Route path="alumni-projects" element={<AlumniProjectsAdminPage />} />
           <Route path="referrals" element={<AdminReferrals />} />
@@ -631,7 +634,6 @@ export function AppRoutes() {
             <Route path="guidance/risk" element={<AdminGuidanceRiskPage />} />
             <Route path="guidance/inquiries" element={<AdminGuidanceInquiriesPage />} />
             <Route path="guidance/inquiries/:inquiryId" element={<AdminGuidanceInquiryPage />} />
-            <Route path="guidance/network-labs" element={<AdminNetworkLabStudio />} />
             <Route path="guidance/labs" element={<AdminGuidanceLabs />} />
           </Route>
         </Route>

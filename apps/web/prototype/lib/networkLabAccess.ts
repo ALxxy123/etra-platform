@@ -9,7 +9,7 @@ export function useNetworkLabAuthoringAccess(enabled: boolean): boolean {
     }
     let alive = true;
     const refresh = () =>
-      backendGet<{ allowed: boolean }>("/network-labs/studio/access")
+      backendGet<{ allowed: boolean }>("/network-labs/live/access")
         .then((value) => {
           if (alive) setAllowed(value.allowed);
         })

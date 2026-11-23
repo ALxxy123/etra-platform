@@ -59,7 +59,7 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
     const guidance = ADMIN_NAV_GROUPS.filter((g) => g.title.startsWith("إرشاد إترا")).flatMap((g) => g.items);
     expect(new Set(guidance.map((i) => i.to)).size).toBe(guidance.length);
     expect(new Set(guidance.map((i) => i.icon)).size).toBe(guidance.length);
-    expect(guidance).toHaveLength(16);
+    expect(guidance).toHaveLength(15);
   });
 
   it("ويظهر حين يكون متاحاً", () => {
@@ -119,7 +119,7 @@ describe("mentor workspace navigation", () => {
     expect(visible({ guidance: true, guidanceLabs: true })).toBe(true);
   });
   it("shows lab authoring only for an assigned network mentor", () => {
-    const path = "/mentor/guidance/network-labs";
+    const path = "/mentor/network-labs";
     const visible = (features: Parameters<typeof filterNavByFeatures>[1]) =>
       filterNavByFeatures(MENTOR_NAV_GROUPS, features)
         .flatMap((g) => g.items)
@@ -127,6 +127,7 @@ describe("mentor workspace navigation", () => {
     expect(visible({ guidance: true })).toBe(false);
     expect(visible({ guidance: true, networkLabs: false })).toBe(false);
     expect(visible({ guidance: true, networkLabs: true })).toBe(true);
+    expect(visible({ guidance: false, networkLabs: true })).toBe(true);
   });
   it("highlights the deepest mentor section and builds the page trail", () => {
     expect(activeWorkspacePath("/mentor", MENTOR_NAV_GROUPS, "/mentor")).toBe(

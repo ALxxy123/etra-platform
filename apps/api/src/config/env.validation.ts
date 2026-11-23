@@ -10,6 +10,12 @@ export const envSchema = z.object({
     .enum(['development', 'production', 'test'])
     .default('development'),
   PORT: z.coerce.number().default(4000),
+  NETWORK_LIVE_ENABLED: z.enum(['true', 'false']).default('false'),
+  NETWORK_LIVE_AGENT_URL: z.string().url().refine(value => {
+    const url = new URL(value);
+    return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  }, 'Cisco agent must use loopback or an SSH tunnel').default('http://127.0.0.1:5081'),
+  NETWORK_LIVE_AGENT_TOKEN: z.string().min(32).optional(),
   LIVE_CLASSROOM_ENABLED: z.enum(['true', 'false']).default('false'),
   BOOTCAMP_SEAT_ORDERS_ENABLED: z.enum(['true', 'false']).default('false'),
   LIVE_CLASSROOM_ACCESS_MODE: z.enum(['allowlist', 'staff']).default('allowlist'),
@@ -403,6 +409,8 @@ export function validateEnv(config: Record<string, unknown>): Env {
     );
   }
 
+  if (parsed.data.NETWORK_LIVE_ENABLED === 'true' && !parsed.data.NETWORK_LIVE_AGENT_TOKEN)
+    throw new Error('NETWORK_LIVE_AGENT_TOKEN is required when NETWORK_LIVE_ENABLED=true');
   return parsed.data;
 }
 

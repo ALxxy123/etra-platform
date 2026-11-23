@@ -10,6 +10,12 @@ export type DashboardContract = {
 };
 
 export const DASHBOARD_CONTRACTS: DashboardContract[] = [
+  ...(["mentor", "admin"] as const).map(role => ({
+    route: `/${role}/network-labs`, role: role.toUpperCase() as DashboardRole,
+    source: "apps/web/prototype/pages/networkLiveLabs.tsx",
+    reads: ["/network-labs/live/labs", "/network-labs/live/labs/:id/attempts"],
+    writes: ["/network-labs/live/labs/:id", "/network-labs/live/labs/:id/start", "/network-labs/live/attempts/:id/action"],
+  })),
   { route: "/admin/mail", role: "ADMIN", source: "apps/web/prototype/pages/admin/mail/MailWorkspace.tsx", reads: ["/mail-workspace", "/mail-workspace/settings", "/mail-workspace/:id"], writes: ["/mail-workspace", "/mail-workspace/:id", "/mail-workspace/:id/send", "/mail-workspace/preview", "/mail-workspace/test"] },
   { route: "/admin/live", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminLiveCenter.tsx", reads: ["/live-admin/overview"], writes: ["/live-classroom/:id/end", "/live-meetings/:id/end"] },
   { route: "/admin/live/:kind/:id", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminLiveRoom.tsx", reads: ["/live-admin/rooms/classroom/:id", "/live-admin/rooms/meeting/:id", "/live-meetings/:id"], writes: ["/live-classroom/:id/end", "/live-classroom/:id/participants/remove", "/live-classroom/:id/participants/mute", "/live-classroom/:id/blocks/:userId", "/live-meetings/:id/end", "/live-meetings/:id/participants/remove", "/live-meetings/:id/participants/mute", "/live-meetings/:id/seats/:seatId/block"] },
@@ -53,12 +59,11 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   {
     route: "/student/network-labs",
     role: "STUDENT",
-    source: "apps/web/prototype/pages/networkLabs.tsx",
-    reads: ["/network-labs/catalog", "/network-labs/attempts"],
+    source: "apps/web/prototype/pages/networkLiveLabs.tsx",
+    reads: ["/network-labs/live/labs"],
     writes: [
-      "/network-labs/attempts",
-      "/network-labs/attempts/:id/commands",
-      "/network-labs/attempts/:id/submit",
+      "/network-labs/live/labs/:id/start",
+      "/network-labs/live/attempts/:id/action",
     ],
   },
   {
@@ -85,16 +90,16 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     {
       route: `/${role}/guidance/network-labs`,
       role: role.toUpperCase() as DashboardRole,
-      source: "apps/web/prototype/pages/networkLabStudio.tsx",
+      source: "apps/web/prototype/pages/networkLiveLabs.tsx",
       reads: [
-        "/network-labs/studio/access",
-        "/network-labs/studio/templates",
-        "/network-labs/studio/tracks/:id/labs",
+        "/network-labs/live/access",
+        "/network-labs/live/labs",
       ],
       writes: [
-        "/network-labs/studio/tracks/:id/labs",
-        "/network-labs/studio/labs/:id",
-        "/network-labs/studio/labs/:id/publish",
+        "/network-labs/live/labs",
+        "/network-labs/live/labs/:id",
+        "/network-labs/live/labs/:id/start",
+        "/network-labs/live/attempts/:id/action",
       ],
     },
     {

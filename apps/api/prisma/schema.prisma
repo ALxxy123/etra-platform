@@ -7,6 +7,40 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// Cisco pilot: scope is immutable; mentor access is explicitly granted per lab.
+model NetworkLiveLab {
+  id          String @id @default(uuid()) @db.Uuid
+  title       String
+  description String
+  courseId    String? @db.Uuid
+  trackId     String? @db.Uuid
+  mentorIds   String[] @db.Uuid
+  published   Boolean @default(false)
+  revision    Int @default(0)
+  createdById String @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  attempts    NetworkLiveAttempt[]
+  @@map("network_live_labs")
+}
+
+model NetworkLiveAttempt {
+  id        String @id @default(uuid()) @db.Uuid
+  labId     String @db.Uuid
+  userId    String @db.Uuid
+  preview   Boolean @default(false)
+  state     String @default("starting")
+  score     Int?
+  passed    Boolean?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  lab       NetworkLiveLab @relation(fields: [labId], references: [id], onDelete: Restrict)
+  @@index([userId, state])
+  @@index([labId, createdAt])
+  @@map("network_live_attempts")
+}
+
 /// Network simulator state and grading are writable only by the API service.
 /// userId/courseId reference platform IDs; the service validates access before use.
 model NetworkLabAttempt {
