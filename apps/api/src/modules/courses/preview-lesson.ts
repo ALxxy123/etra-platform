@@ -32,11 +32,17 @@ export interface PreviewCandidate {
   videoUrl: string | null;
 }
 
-/** صفحة المعاينة تشغّل الفيديو وتعرض النص؛ درس الملفات لا معاينة له. */
+/**
+ * صفحة المعاينة تشغّل الفيديو وتعرض النص. درس «ملف» أو PDF لا معاينة له
+ * **إلا إن رُفع له مقطع** (CranL أو Bunny): منذ 1.90.2 يُعرض المقطع فوق ملف
+ * الدرس، فمعسكر كل دروسه ملفات يصير له معاينة حين يُرفع مقطع يومه الأول.
+ * الرابط الخارجي لا يكفي لدرس الملفات، لأن صفحة الدرس لا تعرضه فيه.
+ */
 function isWatchable(lesson: PreviewCandidate): boolean {
   if (lesson.type === 'TEXT') return true;
-  if (lesson.type !== 'VIDEO') return false;
-  return Boolean(lesson.videoUploadId || lesson.bunnyVideoId || lesson.videoUrl);
+  const uploaded = Boolean(lesson.videoUploadId || lesson.bunnyVideoId);
+  if (lesson.type !== 'VIDEO') return uploaded;
+  return uploaded || Boolean(lesson.videoUrl);
 }
 
 /**

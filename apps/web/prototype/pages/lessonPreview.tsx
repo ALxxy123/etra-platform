@@ -96,24 +96,41 @@ function BunnyPreview({
   );
 }
 
+/**
+ * جسم المعاينة. درس «نص» فيه مقطع مرفوع يعرض المقطع ثم النص — كصفحة الدرس
+ * للطالب منذ 1.90.2. ودرس «ملف» فيه مقطع مرفوع يعرض المقطع وحده: المرفقات
+ * لا تُعرض في المعاينة.
+ */
 function PreviewBody({ preview }: { preview: LessonPreview }) {
+  const { lesson } = preview;
+  const uploaded = preview.video === "platform" || preview.video === "bunny";
+
+  if (lesson.type === "TEXT") {
+    return (
+      <>
+        {uploaded ? <PreviewVideo preview={preview} /> : null}
+        {lesson.content ? (
+          <div className="learn-text-content">
+            {lesson.content
+              .split("\n")
+              .map((line, index) =>
+                line.trim() ? <p key={index}>{line}</p> : <br key={index} />,
+              )}
+          </div>
+        ) : uploaded ? null : (
+          <p className="lesson-preview__note">لا يوجد نص لهذا الدرس.</p>
+        )}
+      </>
+    );
+  }
+
+  return <PreviewVideo preview={preview} />;
+}
+
+function PreviewVideo({ preview }: { preview: LessonPreview }) {
   const clockRef = useRef<PlaybackClock | null>(null);
   const [fileFailed, setFileFailed] = useState(false);
   const { lesson } = preview;
-
-  if (lesson.type === "TEXT") {
-    return lesson.content ? (
-      <div className="learn-text-content">
-        {lesson.content
-          .split("\n")
-          .map((line, index) =>
-            line.trim() ? <p key={index}>{line}</p> : <br key={index} />,
-          )}
-      </div>
-    ) : (
-      <p className="lesson-preview__note">لا يوجد نص لهذا الدرس.</p>
-    );
-  }
 
   if (preview.video === "platform") {
     return (

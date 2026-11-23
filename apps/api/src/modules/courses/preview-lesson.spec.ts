@@ -34,6 +34,27 @@ describe('autoPreviewLessonId', () => {
     ).toBe('ok');
   });
 
+  it('درس الملفات الذي رُفع له مقطع (CranL أو Bunny) يصلح معاينةً', () => {
+    // معسكر كل دروسه «ملف» ورُفع مقطع اليوم الأول (1.90.2 يعرضه للطالب).
+    expect(
+      autoPreviewLessonId([
+        { lessons: [lesson('day1', { type: 'FILE', videoUploadId: 'u1' })] },
+        { lessons: [lesson('day2', { type: 'FILE' })] },
+      ]),
+    ).toBe('day1');
+    expect(
+      autoPreviewLessonId([{ lessons: [lesson('pdf', { type: 'PDF', bunnyVideoId: 'v1' })] }]),
+    ).toBe('pdf');
+  });
+
+  it('رابط خارجي في درس ملفات لا يجعله معاينة: صفحة الدرس لا تعرضه', () => {
+    expect(
+      autoPreviewLessonId([
+        { lessons: [lesson('files', { type: 'FILE', videoUrl: 'https://x' })] },
+      ]),
+    ).toBeNull();
+  });
+
   it('الدرس النصي يصلح معاينةً', () => {
     expect(autoPreviewLessonId([{ lessons: [lesson('t', { type: 'TEXT' })] }])).toBe('t');
   });
