@@ -161,7 +161,7 @@ test('تطبيق الويب يسجل عامل الخدمة ويعرض بديلً
   await mockApi(context, () => undefined)
   await page.goto('/install-app')
   await expect(page.getByRole('heading', { name: 'ثبّت تطبيق إترا' })).toBeVisible()
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller?.scriptURL.endsWith('/sw.js')))
+  await page.waitForFunction(() => Boolean(new URL(navigator.serviceWorker?.controller?.scriptURL ?? 'http://x/').pathname === '/sw.js'))
   await expectNoHorizontalOverflow(page)
   await context.setOffline(true)
   await page.reload({ waitUntil: 'domcontentloaded' })

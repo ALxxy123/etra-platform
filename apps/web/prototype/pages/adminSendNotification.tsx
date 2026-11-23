@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { BellRing, Search, X } from 'lucide-react'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -117,10 +116,6 @@ export function AdminSendNotification() {
         title="إرسال إشعار"
         subtitle="يصل الإشعار داخل المنصة، وعلى جوال من فعّل الإشعارات، وبالبريد إن اخترت."
       />
-      <p className="admin-send-notice__aside">
-        للإرسال إلى مجموعة كاملة (كل الطلاب، كل المرشدين…) استخدم <Link to="/admin/announcements">الإعلانات</Link> — تصل
-        هي أيضاً للجوال والبريد. ولتجربة الإشعارات على جوالك افتح <Link to="/install-app">إشعارات الجوال</Link>.
-      </p>
       <form onSubmit={(event) => void submit(event)} className="admin-send-notice__grid">
         <Card className="admin-send-notice__card">
           <h2>المستلمون</h2>

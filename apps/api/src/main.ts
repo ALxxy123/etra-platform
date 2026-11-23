@@ -240,6 +240,13 @@ function serveWebApp(
           return;
         }
 
+        // عامل الخدمة والبيان يتحقّقان من الأصل في كل طلب: نسخةٌ محفوظة في
+        // شبكة التوزيع أبقت إشعارات الجوال بالنص القديم ساعات بعد النشر.
+        if (name === 'sw.js' || name === 'manifest.webmanifest') {
+          res.setHeader('Cache-Control', CACHE_REVALIDATE);
+          return;
+        }
+
         if (path.endsWith('.html')) {
           // The opaque runner keeps its dedicated policy from labRuntimeAssets.
           if (path.endsWith('/labs/runner.html')) return;

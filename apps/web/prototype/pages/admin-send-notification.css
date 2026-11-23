@@ -1,5 +1,4 @@
 .admin-send-notice { padding-block: 24px 48px; }
-.admin-send-notice__aside { margin: 0 0 18px; color: #4f445e; line-height: 1.8; max-inline-size: 75ch; }
 .admin-send-notice__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; align-items: start; }
 .admin-send-notice__card { display: grid; gap: 14px; padding: 20px; }
 .admin-send-notice__card h2 { margin: 0; font-size: 1.1rem; }
