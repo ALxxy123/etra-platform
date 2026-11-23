@@ -12,6 +12,7 @@ model NetworkLiveLab {
   id          String @id @default(uuid()) @db.Uuid
   title       String
   description String
+  template    Json?
   courseId    String? @db.Uuid
   trackId     String? @db.Uuid
   mentorIds   String[] @db.Uuid
@@ -29,6 +30,7 @@ model NetworkLiveAttempt {
   labId     String @db.Uuid
   userId    String @db.Uuid
   preview   Boolean @default(false)
+  template  Json?
   state     String @default("starting")
   score     Int?
   passed    Boolean?

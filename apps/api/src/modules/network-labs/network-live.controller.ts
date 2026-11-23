@@ -27,6 +27,9 @@ export class NetworkLiveController {
   @Get("labs") list(@CurrentUser() user: AuthUser) {
     return this.live.list(user);
   }
+  @Get("attempts") active(@CurrentUser() user: AuthUser) {
+    return this.live.ownActive(user);
+  }
   @Post("labs") @Roles("ADMIN") create(
     @CurrentUser() user: AuthUser,
     @Body() body: unknown,
@@ -43,6 +46,14 @@ export class NetworkLiveController {
         revision: z.number().int().min(0),
         published: z.boolean(),
         mentorIds: z.array(z.string().uuid()).max(10).optional(),
+        templateId: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{1,47}$/)
+          .optional(),
+        templateVersion: z
+          .string()
+          .regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/)
+          .optional(),
       })
       .strict()
       .safeParse(raw);
@@ -53,6 +64,8 @@ export class NetworkLiveController {
       body.data.revision,
       body.data.published,
       body.data.mentorIds,
+      body.data.templateId,
+      body.data.templateVersion,
     );
   }
   @Get("labs/:id/attempts") @Roles("ADMIN", "MENTOR") attempts(
@@ -75,7 +88,10 @@ export class NetworkLiveController {
     const parsed = z
       .object({
         action: z.enum(["command", "reset", "submit", "stop"]),
-        node: z.enum(["r1", "r2", "sw1"]).optional(),
+        node: z
+          .string()
+          .regex(/^[a-z][a-z0-9_]{0,15}$/)
+          .optional(),
         command: z.string().max(180).optional(),
       })
       .strict()

@@ -14,7 +14,11 @@ import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { NetworkLabStudioService } from "./network-lab-studio.service";
 import { GuidanceAvailabilityService } from "../guidance/core/guidance-availability.service";
 import { NetworkLiveRuntime } from "./network-live.runtime";
-import { liveLabInput, pilotCommand } from "./network-live.policy";
+import {
+  liveLabInput,
+  pilotCommand,
+  liveTemplateSchema,
+} from "./network-live.policy";
 
 @Injectable()
 export class NetworkLiveService {
@@ -55,9 +59,14 @@ export class NetworkLiveService {
     )
       throw new ForbiddenException("لم تُسند إليك صلاحية هذا اللاب");
   }
-  private async learn(user: AuthUser, lab: NetworkLiveLab, write = true) {
+  private async learn(
+    user: AuthUser,
+    lab: NetworkLiveLab,
+    write = true,
+    requirePublished = true,
+  ) {
     await this.scope(lab);
-    if (user.role !== "STUDENT" || !lab.published)
+    if (user.role !== "STUDENT" || (requirePublished && !lab.published))
       throw new NotFoundException("اللاب غير متاح");
     if (lab.courseId) {
       if (
@@ -106,7 +115,18 @@ export class NetworkLiveService {
         select: { id: true, fullName: true },
       }),
     ]);
-    return { courses, tracks, mentors };
+    let templates: unknown[] = [];
+    if (this.runtime.ready()) {
+      const response = await this.runtime.call("", "catalog");
+      const parsed = liveTemplateSchema
+        .array()
+        .max(100)
+        .safeParse(response.templates);
+      if (!parsed.success)
+        throw new ServiceUnavailableException("كتالوج اللابات غير صالح");
+      templates = parsed.data;
+    }
+    return { courses, tracks, mentors, templates };
   }
   async create(user: AuthUser, raw: unknown) {
     if (user.role !== "ADMIN") throw new ForbiddenException();
@@ -121,9 +141,27 @@ export class NetworkLiveService {
       trackId: input.trackId ?? null,
     });
     await this.checkMentors(input.mentorIds);
+    const catalog = await this.runtime.call("", "catalog");
+    const templates = liveTemplateSchema
+      .array()
+      .max(100)
+      .safeParse(catalog.templates);
+    if (!templates.success)
+      throw new ServiceUnavailableException("كتالوج اللابات غير صالح");
+    const template = templates.data.find(
+      (t) => t.id === input.templateId && t.version === input.templateVersion,
+    );
+    if (!template)
+      throw new BadRequestException("اختر إصدارًا متاحًا من كتالوج VPS");
+    const {
+      templateId: _templateId,
+      templateVersion: _templateVersion,
+      ...fields
+    } = input;
     return this.db.networkLiveLab.create({
       data: {
-        ...input,
+        ...fields,
+        template,
         mentorIds: [...new Set(input.mentorIds)],
         createdById: user.id,
       },
@@ -167,6 +205,7 @@ export class NetworkLiveService {
                 description: lab.description,
                 courseId: lab.courseId,
                 trackId: lab.trackId,
+                template: lab.template,
               }
             : lab,
         );
@@ -186,6 +225,8 @@ export class NetworkLiveService {
     revision: number,
     published: boolean,
     mentorIds?: string[],
+    templateId?: string,
+    templateVersion?: string,
   ) {
     const lab = await this.lab(id);
     await this.manage(user, lab);
@@ -194,12 +235,35 @@ export class NetworkLiveService {
         throw new ForbiddenException("إسناد المرشدين من صلاحية الإدارة");
       await this.checkMentors(mentorIds);
     }
+    let template;
+    if (templateId || templateVersion) {
+      if (user.role !== "ADMIN")
+        throw new ForbiddenException("تغيير إصدار التمرين من صلاحية الإدارة");
+      if (published)
+        throw new BadRequestException(
+          "احفظ إصدار التمرين كمسودة ثم اختبره وانشره",
+        );
+      const response = await this.runtime.call("", "catalog");
+      const entries = liveTemplateSchema
+        .array()
+        .max(100)
+        .safeParse(response.templates);
+      if (!entries.success)
+        throw new ServiceUnavailableException("كتالوج اللابات غير صالح");
+      template = entries.data.find(
+        (t) => t.id === templateId && t.version === templateVersion,
+      );
+      if (!template) throw new BadRequestException("إصدار التمرين غير متاح");
+    }
     if (published && !this.runtime.ready())
       throw new ServiceUnavailableException("فعّل اتصال مشغّل Cisco قبل النشر");
+    if (published && !liveTemplateSchema.safeParse(lab.template).success)
+      throw new ConflictException("يلزم إنشاء اللاب من إصدار كتالوج صالح");
     const changed = await this.db.networkLiveLab.updateMany({
       where: { id, revision },
       data: {
         published,
+        ...(template ? { template, title: template.title, description: template.description } : {}),
         ...(mentorIds ? { mentorIds: [...new Set(mentorIds)] } : {}),
         revision: { increment: 1 },
       },
@@ -230,6 +294,17 @@ export class NetworkLiveService {
       },
     });
   }
+  async ownActive(user: AuthUser) {
+    return this.db.networkLiveAttempt.findMany({
+      where: {
+        userId: user.id,
+        state: { in: ["starting", "running", "error"] },
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    });
+  }
   async start(user: AuthUser, labId: string) {
     const lab = await this.lab(labId),
       preview = user.role !== "STUDENT";
@@ -237,6 +312,9 @@ export class NetworkLiveService {
     else await this.learn(user, lab);
     if (!this.runtime.ready())
       throw new ServiceUnavailableException("مشغّل Cisco غير متصل");
+    const template = liveTemplateSchema.safeParse(lab.template);
+    if (!template.success)
+      throw new ConflictException("يلزم إنشاء اللاب من كتالوج VPS");
     const attempt = await this.db.$transaction(async (tx) => {
       // Serialize allocation per user across API processes; no duplicate starts.
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
@@ -266,18 +344,26 @@ export class NetworkLiveService {
           labId,
           userId: user.id,
           preview,
+          template: template.data,
           expiresAt: new Date(Date.now() + 45 * 60_000),
         },
       });
     });
     if (attempt.state === "running") return attempt;
     try {
-      await this.runtime.call(attempt.id, "start");
+      const snapshot = liveTemplateSchema.parse(attempt.template);
+      await this.runtime.call(attempt.id, "start", {
+        templateId: snapshot.id,
+        templateVersion: snapshot.version,
+        templateDigest: snapshot.digest,
+      });
       return await this.db.networkLiveAttempt.update({
         where: { id: attempt.id },
         data: { state: "running" },
       });
     } catch (error) {
+      // Best-effort reclamation if a start completed remotely but its reply failed.
+      try { await this.runtime.call(attempt.id, 'stop'); } catch { /* agent TTL remains the final cleanup boundary */ }
       await this.db.networkLiveAttempt.update({
         where: { id: attempt.id },
         data: { state: "error" },
@@ -306,12 +392,17 @@ export class NetworkLiveService {
       });
     }
     if (attempt.preview) await this.manage(user, attempt.lab);
-    else await this.learn(user, attempt.lab);
+    else await this.learn(user, attempt.lab, true, false);
     if (attempt.state !== "running" || attempt.expiresAt <= new Date())
       throw new ConflictException("المحاولة منتهية؛ ابدأ محاولة جديدة");
     if (action === "command") {
       const parsed = pilotCommand.safeParse(command);
-      if (!parsed.success || !["r1", "r2", "sw1"].includes(node ?? ""))
+      const snapshot = liveTemplateSchema.safeParse(attempt.template);
+      if (
+        !parsed.success ||
+        !snapshot.success ||
+        !snapshot.data.nodes.some((n) => n.id === node)
+      )
         throw new BadRequestException("أمر أو جهاز غير متاح لهذا التمرين");
       return this.runtime.call(id, action, { node, command: parsed.data });
     }

@@ -7,6 +7,14 @@ export const liveLabInput = z
     courseId: z.string().uuid().optional(),
     trackId: z.string().uuid().optional(),
     mentorIds: z.array(z.string().uuid()).max(10),
+    templateId: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{1,47}$/)
+      .default("vlan-connectivity"),
+    templateVersion: z
+      .string()
+      .regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/)
+      .default("1.0.0"),
   })
   .strict()
   .refine(
@@ -23,8 +31,34 @@ export const pilotCommand = z
   .refine(
     (v) =>
       /^[a-zA-Z0-9 ./_-]+$/.test(v) &&
-      /^(show (version|ip interface brief|interfaces( status| Ethernet0\/[0-3])?|vlan brief|mac address-table( dynamic)?|running-config|startup-config|spanning-tree( vlan \d+)?)|ping (10\.250\.10\.[12])( repeat [1-5])?|enable|configure terminal|interface Ethernet0\/[12]|switchport mode access|switchport access vlan (10|20)|vlan (10|20)|name [a-zA-Z0-9_-]{1,32}|no shutdown|shutdown|end|exit|write memory)$/i.test(
+      (!/^ping /i.test(v) ||
+        /^ping (10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(v)) &&
+      !/Ethernet0\/0|\b(tclsh|shell|guestshell|bash|reload|copy|delete|erase|username|aaa)\b/i.test(
         v,
       ),
     "هذا الأمر خارج نطاق تمرين VLAN التجريبي",
   );
+
+export const liveTemplateSchema = z
+  .object({
+    id: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/),
+    version: z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/),
+    digest: z.string().regex(/^[a-f0-9]{64}$/),
+    title: z.string().min(3).max(120),
+    description: z.string().min(5).max(2000),
+    objectives: z.array(z.string().max(400)).max(12),
+    nodes: z
+      .array(
+        z
+          .object({
+            id: z.string().regex(/^[a-z][a-z0-9_]{0,15}$/),
+            role: z.enum(["L2", "L3"]),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(8),
+    links: z.array(z.tuple([z.string().max(60), z.string().max(60)])).max(24),
+  })
+  .strict();
+export type LiveTemplate = z.infer<typeof liveTemplateSchema>;

@@ -3,6 +3,16 @@ import { useSearchParams } from "react-router-dom";
 import { backendGet, backendPost, backendPut } from "../lib/backendClient";
 import "./network-live.css";
 
+type Template = {
+  id: string;
+  version: string;
+  digest: string;
+  title: string;
+  description: string;
+  objectives: string[];
+  nodes: { id: string; role: "L2" | "L3" }[];
+  links: [string, string][];
+};
 type Lab = {
   id: string;
   title: string;
@@ -12,6 +22,7 @@ type Lab = {
   mentorIds?: string[];
   published?: boolean;
   revision?: number;
+  template?: Template;
 };
 type Attempt = {
   id: string;
@@ -21,11 +32,13 @@ type Attempt = {
   score?: number | null;
   passed?: boolean | null;
   createdAt: string;
+  template: Template;
 };
 type Options = {
   courses: { id: string; title: string }[];
   tracks: { id: string; title: string }[];
   mentors: { id: string; fullName: string }[];
+  templates: Template[];
 };
 const api = "/network-labs/live";
 const message = (error: unknown) =>
@@ -38,7 +51,22 @@ function Console({
   attempt: Attempt;
   onClose: () => void;
 }) {
-  const [node, setNode] = useState("sw1");
+  const template = attempt.template;
+  const graphNodes = [...template.nodes];
+  if (
+    graphNodes.length === 3 &&
+    graphNodes.filter((n) => n.role === "L2").length === 1
+  ) {
+    const firstRouter = graphNodes.find((n) => n.role === "L3");
+    const rank = (n: Template["nodes"][number]) =>
+      n.role === "L2" ? 1 : n.id === firstRouter?.id ? 0 : 2;
+    graphNodes.sort((a, b) => rank(a) - rank(b));
+  }
+  const [node, setNode] = useState(
+    template.nodes.find((n) => n.role === "L2")?.id ??
+      template.nodes[0]?.id ??
+      "",
+  );
   const [command, setCommand] = useState("show vlan brief");
   const [outputs, setOutputs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -86,38 +114,99 @@ function Console({
   return (
     <section className="nl-console" aria-label="مساحة لاب Cisco">
       <div className="nl-heading">
-        <h2>إصلاح اتصال VLAN 10</h2>
+        <h2>
+          {template.title} <small>v{template.version}</small>
+        </h2>
         <span>
           تنتهي الجلسة {new Date(attempt.expiresAt).toLocaleTimeString("ar-SA")}
         </span>
       </div>
-      <p>
-        الراوتران جاهزان بعنواني 10.250.10.1 و10.250.10.2. افحص السويتش، وضع
-        منفذيه المتصلين بالراوترين في VLAN 10، ثم اختبر الاتصال واحفظ الإعدادات.
-      </p>
-      <div
-        className="nl-topology"
-        aria-label="r1 متصل بالسويتش sw1 المتصل بالراوتر r2"
-      >
-        {["r1", "sw1", "r2"].map((id, index) => (
-          <div className="nl-topology-part" key={id}>
-            {index > 0 && <span className="nl-wire">Ethernet0/{index}</span>}
-            <button
-              className={node === id ? "selected" : ""}
-              disabled={busy}
-              onClick={() => setNode(id)}
-              aria-pressed={node === id}
-            >
-              <span aria-hidden="true">{id === "sw1" ? "▤" : "⬡"}</span>
-              <strong>{id}</strong>
-              <small>{id === "sw1" ? "Cisco IOL L2" : "Cisco IOL L3"}</small>
-            </button>
-          </div>
+      <p>{template.description}</p>
+      <ul>
+        {template.objectives.map((objective, i) => (
+          <li key={i}>{objective}</li>
         ))}
+      </ul>
+      <div className="nl-graph" dir="ltr">
+        <svg
+          viewBox={`0 0 540 ${Math.ceil(template.nodes.length / 3) * 130 + 10}`}
+          aria-label="توبولوجي اللاب"
+        >
+          {template.links.map(([a, b], i) => {
+            const x = graphNodes.findIndex((n) => n.id === a.split(":")[0]);
+            const y = graphNodes.findIndex((n) => n.id === b.split(":")[0]);
+            if (x < 0 || y < 0) return null;
+            return (
+              <line
+                key={i}
+                x1={90 + (x % 3) * 180}
+                y1={65 + Math.floor(x / 3) * 130}
+                x2={90 + (y % 3) * 180}
+                y2={65 + Math.floor(y / 3) * 130}
+                stroke="#5993a7"
+                strokeWidth="2"
+              />
+            );
+          })}
+          {graphNodes.map((item, i) => (
+            <g
+              key={item.id}
+              transform={`translate(${30 + (i % 3) * 180},${25 + Math.floor(i / 3) * 130})`}
+              role="button"
+              tabIndex={busy ? -1 : 0}
+              aria-label={`فتح طرفية ${item.id}`}
+              aria-pressed={node === item.id}
+              onClick={() => {
+                if (!busy) setNode(item.id);
+              }}
+              onKeyDown={(e) => {
+                if (!busy && ["Enter", " "].includes(e.key)) {
+                  e.preventDefault();
+                  setNode(item.id);
+                }
+              }}
+            >
+              <rect
+                width="120"
+                height="80"
+                rx="12"
+                fill={node === item.id ? "#e5f6fb" : "#fff"}
+                stroke={node === item.id ? "#1686a4" : "#9eb5cc"}
+                strokeWidth="2"
+              />
+              <text
+                x="60"
+                y="34"
+                textAnchor="middle"
+                fill="#173a54"
+                fontSize="16"
+                fontWeight="bold"
+              >
+                {item.id}
+              </text>
+              <text
+                x="60"
+                y="59"
+                textAnchor="middle"
+                fill="#466576"
+                fontSize="12"
+              >
+                Cisco IOL {item.role}
+              </text>
+            </g>
+          ))}
+        </svg>
+        <div className="nl-link-list">
+          {template.links.map(([a, b], i) => (
+            <small key={i}>
+              {a} ↔ {b}
+            </small>
+          ))}
+        </div>
       </div>
       <p className="nl-hint">
-        اضغط الجهاز لفتح طرفيته. نطاق التجربة: show، ping، إعداد VLAN ومنافذ
-        Ethernet0/1 وEthernet0/2، وحفظ الإعدادات.
+        اضغط الجهاز لفتح طرفيته. الأوامر المتاحة وشروط التقييم تتبع إصدار هذا
+        التمرين.
       </p>
       <pre
         ref={terminal}
@@ -200,12 +289,15 @@ export function NetworkLiveLabs({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState<Attempt>();
+  const [openAttempts, setOpenAttempts] = useState<Attempt[]>([]);
   const [options, setOptions] = useState<Options>({
     courses: [],
     tracks: [],
     mentors: [],
+    templates: [],
   });
   const [scope, setScope] = useState("");
+  const [templateKey, setTemplateKey] = useState("");
   const [mentors, setMentors] = useState<string[]>([]);
   const [title, setTitle] = useState("تمرين Cisco: إصلاح اتصال VLAN 10");
   const [description, setDescription] = useState(
@@ -218,6 +310,7 @@ export function NetworkLiveLabs({
     );
     setLabs(value.labs);
     setReady(value.ready);
+    setOpenAttempts(await backendGet<Attempt[]>(`${api}/attempts`));
   }
   useEffect(() => {
     let active = true;
@@ -254,13 +347,18 @@ export function NetworkLiveLabs({
       setBusy(false);
     }
   }
+  useEffect(() => {
+    backendGet<Attempt[]>(`${api}/attempts`)
+      .then(setOpenAttempts)
+      .catch(() => {});
+  }, []);
   const filtered = labs.filter(
     (lab) => !params.get("courseId") || lab.courseId === params.get("courseId"),
   );
   return (
     <main className="nl-page" dir="rtl">
       <header>
-        <span className="nl-kicker">CISCO IOL · تمرين تجريبي واحد</span>
+        <span className="nl-kicker">CISCO IOL · مختبرات الشبكات</span>
         <h1>
           {staff ? "إدارة لابات الشبكات الفعلية" : "مختبر الشبكات الفعلي"}
         </h1>
@@ -282,6 +380,36 @@ export function NetworkLiveLabs({
         </p>
       )}
       {loading && <p role="status">جارٍ التحقق من الصلاحيات…</p>}
+      {!!openAttempts.length && !attempt && (
+        <section className="nl-empty">
+          <h2>محاولاتك المفتوحة</h2>
+          {openAttempts.map((item) => (
+            <div key={item.id} className="nl-actions">
+              <span>
+                {item.template?.title ?? "محاولة سابقة"} · {item.state}
+              </span>
+              <button
+                disabled={busy || item.state !== "running" || !item.template}
+                onClick={() => setAttempt(item)}
+              >
+                استئناف المحاولة
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void perform(() =>
+                    backendPost(`${api}/attempts/${item.id}/action`, {
+                      action: "stop",
+                    }),
+                  )
+                }
+              >
+                إنهاء وتحرير الأجهزة
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       {admin && (
         <form
           className="nl-create"
@@ -289,16 +417,49 @@ export function NetworkLiveLabs({
             e.preventDefault();
             void perform(async () => {
               const [kind, id] = scope.split(":");
+              const template = options.templates.find(
+                (t) => `${t.id}@${t.version}` === templateKey,
+              );
+              if (!template) throw new Error("اختر إصدار التمرين من VPS");
               await backendPost(`${api}/labs`, {
                 title,
                 description,
                 ...(kind === "course" ? { courseId: id } : { trackId: id }),
                 mentorIds: mentors,
+                templateId: template.id,
+                templateVersion: template.version,
               });
             });
           }}
         >
           <h2>إتاحة التمرين وإسناد المرشد</h2>
+          <label>
+            التمرين وإصداره من VPS
+            <select
+              required
+              value={templateKey}
+              onChange={(e) => {
+                setTemplateKey(e.target.value);
+                const template = options.templates.find(
+                  (t) => `${t.id}@${t.version}` === e.target.value,
+                );
+                if (template) {
+                  setTitle(template.title);
+                  setDescription(template.description);
+                }
+              }}
+            >
+              <option value="">اختر إصدارًا من الكتالوج</option>
+              {options.templates.map((t) => (
+                <option
+                  key={`${t.id}@${t.version}`}
+                  value={`${t.id}@${t.version}`}
+                >
+                  {t.title} · v{t.version}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             اسم التمرين
             <input
@@ -359,7 +520,7 @@ export function NetworkLiveLabs({
               ))}
             </select>
           </label>
-          <button type="submit" disabled={busy || !scope}>
+          <button type="submit" disabled={busy || !scope || !templateKey}>
             إنشاء مسودة التمرين
           </button>
         </form>
@@ -373,6 +534,49 @@ export function NetworkLiveLabs({
             </small>
             <h2>{lab.title}</h2>
             <p>{lab.description}</p>
+            {lab.template && (
+              <small>
+                الإصدار: v{lab.template.version}
+                {staff && ` · ${lab.template.id}`}
+              </small>
+            )}
+            {admin && (
+              <label>
+                تغيير إصدار التمرين (بعد إلغاء النشر)
+                <select
+                  value={
+                    lab.template
+                      ? `${lab.template.id}@${lab.template.version}`
+                      : ""
+                  }
+                  disabled={busy || lab.published}
+                  onChange={(e) => {
+                    const template = options.templates.find(
+                      (t) => `${t.id}@${t.version}` === e.target.value,
+                    );
+                    if (template)
+                      void perform(() =>
+                        backendPut(`${api}/labs/${lab.id}`, {
+                          revision: lab.revision,
+                          published: false,
+                          templateId: template.id,
+                          templateVersion: template.version,
+                        }),
+                      );
+                  }}
+                >
+                  {!lab.template && <option value="">اختر إصدارًا</option>}
+                  {options.templates.map((t) => (
+                    <option
+                      key={`${t.id}@${t.version}`}
+                      value={`${t.id}@${t.version}`}
+                    >
+                      {t.title} · v{t.version}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {admin && (
               <label>
                 إسناد المرشدين
@@ -498,7 +702,10 @@ export function NetworkLiveLabs({
         <Console
           key={attempt.id}
           attempt={attempt}
-          onClose={() => setAttempt(undefined)}
+          onClose={() => {
+            setAttempt(undefined);
+            void refresh().catch((e) => setError(message(e)));
+          }}
         />
       )}
     </main>

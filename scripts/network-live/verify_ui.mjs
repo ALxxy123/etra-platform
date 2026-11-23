@@ -1,6 +1,21 @@
 // UI fixtures test rendering and interactions, not production authentication.
 import { chromium } from "playwright";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+const source = JSON.parse(
+  await readFile(
+    new URL("./catalog/vlan-connectivity--1.0.0.json", import.meta.url),
+    "utf8",
+  ),
+);
+const template = {
+  ...Object.fromEntries(
+    ["id", "version", "title", "description", "objectives", "links"].map(
+      (key) => [key, source[key]],
+    ),
+  ),
+  digest: "a".repeat(64),
+  nodes: source.nodes.map(({ id, role }) => ({ id, role })),
+};
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.PLAYWRIGHT_CHANNEL
@@ -16,11 +31,13 @@ const lab = {
   mentorIds: ["mentor-1"],
   published: true,
   revision: 0,
+  template,
 };
 const options = {
   courses: [{ id: "course-1", title: "معسكر الشبكات التجريبي" }],
   tracks: [{ id: "track-1", title: "إرشاد الشبكات" }],
   mentors: [{ id: "mentor-1", fullName: "مرشد الاختبار" }],
+  templates: [template],
 };
 await mkdir("artifacts/cisco-pilot", { recursive: true });
 try {
@@ -44,6 +61,7 @@ try {
           ? {
               id: "attempt-1",
               state: "running",
+              template,
               expiresAt: new Date(Date.now() + 45 * 60000).toISOString(),
             }
           : path.endsWith("/action")
