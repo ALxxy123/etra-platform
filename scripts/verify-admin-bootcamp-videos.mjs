@@ -130,10 +130,12 @@ try {
   await page.goto(`${origin}/admin/bootcamps/${courseId}/videos`);
   await page.getByRole("heading", { name: "مقاطع الدروس" }).waitFor({ timeout: 20_000 });
   await page.getByText("المرشد: سارة العتيبي").waitFor();
+  // لا فقرة شرح عند فتح الصفحة (طلب المستخدم 1.90.2).
+  assert.equal(await page.locator(".abv-intro").count(), 0);
   assert.ok(await page.getByText("رفعه أدمن التجربة").first().isVisible());
   assert.ok(await page.getByText("مقطع المرشد بانتظار مراجعتك").isVisible());
-  assert.equal(await page.getByRole("button", { name: "رفع مقطع" }).count(), 3);
-  // درس النص لا يُعرض له زرّ رفع.
+  assert.equal(await page.getByRole("button", { name: "رفع مقطع" }).count(), 4);
+  // كل درس يقبل مقطعاً — ومنها درس النص (1.90.2).
   assert.equal(await page.getByRole("button", { name: "استبدال المقطع" }).count(), 3);
   await shoot("overview");
 
@@ -157,6 +159,11 @@ try {
   await page.getByRole("button", { name: "إغلاق" }).click();
   await page.locator(".abv-lesson", { hasText: "تنظيف البيانات" }).getByRole("button", { name: "رفع مقطع" }).click();
   await page.getByText("للمرشد مقطع لهذا الدرس ينتظر مراجعتك").waitFor();
+  await page.getByRole("button", { name: "إغلاق" }).click();
+  // درس النص: الرافع متاح، ويُقال أين يظهر المقطع.
+  await page.locator(".abv-lesson", { hasText: "ملخص الأسبوع" }).getByRole("button", { name: "رفع مقطع" }).click();
+  await page.getByText("المقطع يظهر للطلاب فوق نص الدرس.").waitFor();
+  await page.getByText("ارفع المقطع نيابةً عن سارة العتيبي").waitFor();
   await page.screenshot({ path: `${outDir}/pending-warning-1440.png`, fullPage: true });
 
   assert.deepEqual(errors, [], `page errors: ${errors.join(" | ")}`);

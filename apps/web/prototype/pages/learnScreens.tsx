@@ -508,28 +508,53 @@ function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number)
   return { seconds, videoRef, clockRef }
 }
 
-function LessonMedia({
-  lesson,
-  videoRef,
-  clockRef,
-  seekRef,
-}: {
+/** مقطع رفعه المرشد أو الأدمن عبر المنصة — يُعرض أيّاً كان نوع الدرس. */
+function hasUploadedVideo(lesson: CourseLesson) {
+  return Boolean(lesson.videoUploadId || lesson.bunnyVideoId)
+}
+
+type LessonMediaProps = {
   lesson: CourseLesson
   videoRef: React.MutableRefObject<HTMLVideoElement | null>
   clockRef: React.MutableRefObject<PlaybackClock | null>
   seekRef: PlaybackSeek
-}) {
+}
+
+/*
+ * درس «ملف» أو «نص» قد يحمل مقطعاً رفعته الإدارة نيابةً عن المرشد (1.90.2).
+ * المقطع يُعرض أولاً ثم الملف أو النص تحته — لا يُخفي أحدهما الآخر.
+ */
+function LessonMedia(props: LessonMediaProps) {
+  if (props.lesson.type !== 'VIDEO' && hasUploadedVideo(props.lesson)) {
+    return (
+      <div className="learn-media-stack">
+        <LessonMediaBody {...props} videoOnly />
+        <LessonMediaBody {...props} />
+      </div>
+    )
+  }
+  return <LessonMediaBody {...props} />
+}
+
+function LessonMediaBody({
+  lesson,
+  videoRef,
+  clockRef,
+  seekRef,
+  videoOnly = false,
+}: LessonMediaProps & { videoOnly?: boolean }) {
   const playback = useAsync(
     () =>
-      lesson.bunnyVideoId
+      // نسخة الملف/النص في درسٍ مكدّس لا تعرض المقطع، فلا تطلب رابطه.
+      lesson.bunnyVideoId && (videoOnly || lesson.type === 'VIDEO')
         ? backendGet<{ url: string }>(`/storage/video/${lesson.bunnyVideoId}/playback`)
         : Promise.resolve(null),
-    [lesson.bunnyVideoId],
+    [lesson.bunnyVideoId, videoOnly, lesson.type],
   )
   const source = lessonVideoSource(lesson.videoUrl)
   const [fileFailed, setFileFailed] = useState(false)
 
-  if (lesson.type === 'TEXT') {
+  if (lesson.type === 'TEXT' && !videoOnly) {
     return lesson.content ? (
       <div className="learn-text-content">
         {lesson.content.split('\n').map((line, index) =>
@@ -541,7 +566,7 @@ function LessonMedia({
     )
   }
 
-  if (lesson.type === 'PDF' || lesson.type === 'FILE') {
+  if ((lesson.type === 'PDF' || lesson.type === 'FILE') && !videoOnly) {
     const file = lesson.resources[0]
     return file ? (
       <div className="learn-file-box">
@@ -900,7 +925,7 @@ function StudentLessonContent({
         <article ref={playerPanelRef} className="student-panel student-player-panel">
           <LessonMedia key={lesson.id} lesson={lesson} videoRef={videoRef} clockRef={clockRef} seekRef={seekRef} />
 
-          {!preview && lesson.type === 'VIDEO' && (lesson.videoUploadId || lesson.bunnyVideoId || lessonVideoSource(lesson.videoUrl)) ? (
+          {!preview && (hasUploadedVideo(lesson) || (lesson.type === 'VIDEO' && lessonVideoSource(lesson.videoUrl))) ? (
             <LessonVideoNotes lessonId={lesson.id} readTime={readVideoTime} seek={seekVideo} />
           ) : null}
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CircleAlert, Clapperboard, Clock, Film, Upload } from "lucide-react";
+import { CircleAlert, Clapperboard, Clock, Film } from "lucide-react";
 import { Badge } from "../components/Badge/Badge";
 import { Button } from "../components/Button/Button";
 import { Container } from "../components/Container/Container";
@@ -145,18 +145,8 @@ function CourseVideosView({
         }
       />
 
-      <div className="abv-intro" role="note">
-        <Upload size={18} aria-hidden />
-        <p>
-          ارفع هنا مقاطع الدروس نيابةً عن {mentorName ?? "المرشد"} حين يتعذّر عليه ذلك. رفعتك
-          تُعالَج بالجودات نفسها ثم <strong>تُعتمد تلقائياً</strong> دون طابور مراجعة، ولا تُحسب
-          على سقف رفعاته، ويصله إشعار بأن الإدارة أضافت المقطع عنه. رفعُ مقطعٍ لدرسٍ فيه مقطع
-          يستبدله فور انتهاء المعالجة.
-        </p>
-      </div>
-
       <div className="admin-stat-grid abv-stats">
-        <StatCard icon={<Film size={20} aria-hidden />} label="دروس الفيديو" value={formatArNumber(summary.videoLessons)} />
+        <StatCard icon={<Film size={20} aria-hidden />} label="كل الدروس" value={formatArNumber(summary.lessons)} />
         <StatCard icon={<Clapperboard size={20} aria-hidden />} label="دروس لها مقطع" value={formatArNumber(summary.withVideo)} />
         <StatCard icon={<CircleAlert size={20} aria-hidden />} label="دروس فيديو بلا مقطع" value={formatArNumber(summary.missing)} />
         <StatCard icon={<Clock size={20} aria-hidden />} label="بانتظار مراجعتك" value={formatArNumber(summary.awaitingReview)} />
@@ -211,6 +201,7 @@ function CourseVideosView({
                   index += 1;
                   const status = lessonVideoStatus(lesson);
                   const expanded = open === lesson.id;
+                  // كل درس يقبل مقطعاً: درس «ملف» أو «نص» يعرضه للطلاب فوق محتواه.
                   const isVideo = lesson.type === "VIDEO";
                   const mentorWaiting = mentorUploadAwaitingReview(lesson) !== null;
                   return (
@@ -232,21 +223,19 @@ function CourseVideosView({
                               راجع مقطع المرشد
                             </Button>
                           ) : null}
-                          {isVideo ? (
-                            <Button
-                              size="sm"
-                              variant={expanded ? "ghost" : "primary"}
-                              aria-expanded={expanded}
-                              aria-controls={`abv-up-${lesson.id}`}
-                              onClick={() => setOpen(expanded ? null : lesson.id)}
-                            >
-                              {expanded
-                                ? "إغلاق"
-                                : lesson.source === "NONE"
-                                  ? "رفع مقطع"
-                                  : "استبدال المقطع"}
-                            </Button>
-                          ) : null}
+                          <Button
+                            size="sm"
+                            variant={expanded ? "ghost" : "primary"}
+                            aria-expanded={expanded}
+                            aria-controls={`abv-up-${lesson.id}`}
+                            onClick={() => setOpen(expanded ? null : lesson.id)}
+                          >
+                            {expanded
+                              ? "إغلاق"
+                              : lesson.source === "NONE"
+                                ? "رفع مقطع"
+                                : "استبدال المقطع"}
+                          </Button>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -258,6 +247,11 @@ function CourseVideosView({
                       </div>
                       {expanded ? (
                         <div id={`abv-up-${lesson.id}`} className="abv-lesson__uploader">
+                          {!isVideo ? (
+                            <p className="abv-muted">
+                              المقطع يظهر للطلاب فوق {lesson.type === "TEXT" ? "نص" : "ملف"} الدرس.
+                            </p>
+                          ) : null}
                           {mentorWaiting ? (
                             <p className="abv-warn">
                               للمرشد مقطع لهذا الدرس ينتظر مراجعتك. إن رفعت مقطعاً الآن فسيُعتمد
