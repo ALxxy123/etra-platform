@@ -8,3 +8,7 @@
 .install-app__card :is(h2, p, ol) { margin: 0; }
 .install-app__card p, .install-app__card ol { color: #4f445e; line-height: 1.7; }
 .install-app__card ol { padding-inline-start: 20px; }
+.install-app__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.install-app__hint { font-size: .9rem; }
+.install-app__card .install-app__notice { padding: 10px 12px; border-radius: 10px; background: #eef9f1; color: #1d5b33; }
+.install-app__card .install-app__notice--error { background: #fdf0f0; color: #8a2424; }

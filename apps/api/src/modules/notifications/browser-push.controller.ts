@@ -1,14 +1,15 @@
 import { Body, Controller, Get, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ROLES } from '@etra/constants';
+import { Throttle } from '@nestjs/throttler';
+import type { AuthUser } from '@etra/types';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
 import { allowedPushEndpoint, BrowserPushService } from './browser-push.service';
 
 const endpoint = z.string().max(1800).refine(allowedPushEndpoint);
 class CheckDeviceDto extends createZodDto(z.strictObject({ endpoint })) {}
+class TestDeviceDto extends createZodDto(z.strictObject({ endpoint: endpoint.optional() })) {}
 class DeviceDto extends createZodDto(z.strictObject({
   endpoint,
   keys: z.strictObject({
@@ -17,9 +18,12 @@ class DeviceDto extends createZodDto(z.strictObject({
   }),
 })) {}
 
+/**
+ * إشعارات الجوال لكل حساب مسجَّل — طالب، مرشد، أدمن، سفير، مالية. كلٌّ يفعّلها
+ * على أجهزته هو، والاشتراك مقيَّد بصاحبه في الخدمة.
+ */
 @ApiTags('browser-push')
 @ApiBearerAuth()
-@Roles(ROLES.STUDENT)
 @Controller('notifications/browser-push')
 export class BrowserPushController {
   constructor(private readonly browserPush: BrowserPushService) {}
@@ -42,5 +46,12 @@ export class BrowserPushController {
   @Post('remove')
   remove(@CurrentUser('id') userId: string, @Body() body: CheckDeviceDto) {
     return this.browserPush.remove(userId, body.endpoint);
+  }
+
+  /** «أرسل إشعاراً تجريبياً» — لأجهزة صاحب الحساب فقط، ومقيَّد العدد. */
+  @Throttle({ default: { ttl: 60_000, limit: 6 } })
+  @Post('test')
+  test(@CurrentUser() user: AuthUser, @Body() body: TestDeviceDto) {
+    return this.browserPush.sendTest(user, body.endpoint);
   }
 }

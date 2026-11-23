@@ -46,6 +46,7 @@ function build() {
     id: "session",
     mentorId: MENTOR.id,
     courseId: "course",
+    delivery: "EXTERNAL" as string,
     status: "SCHEDULED",
     startAt: new Date(Date.now() - 60_000),
     endAt: new Date(Date.now() + 3_600_000),
@@ -265,6 +266,11 @@ describe("Live classroom access and lifecycle", () => {
       }
       await http().get("/live-classroom/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb").set("Authorization", bearer(MENTOR.id)).expect(404);
       await http().post(`/live-classroom/${id}/token`).set("Authorization", bearer(STUDENT.id)).expect(404);
+      // An ETRA_LIVE bootcamp session admits its enrolled students with no UUID allowlist.
+      env.session.delivery = "ETRA_LIVE";
+      const seen = await http().get(`/live-classroom/${id}`).set("Authorization", bearer(STUDENT.id)).expect(200);
+      expect(seen.body).toMatchObject({ myRole: "student", canManage: false });
+      env.session.delivery = "EXTERNAL";
       env.config.set("LIVE_CLASSROOM_TEST_USER_IDS", STUDENT.id);
       env.repository.filterActiveCourseStudents.mockResolvedValue([]);
       await http().post(`/live-classroom/${id}/token`).set("Authorization", bearer(STUDENT.id)).expect(403);
@@ -279,6 +285,61 @@ describe("Live classroom access and lifecycle", () => {
       await env.service.reconcileRooms();
       expect(env.classroom.roomName).not.toBe(room);
     } finally { await app.close(); }
+  });
+
+  /*
+   * Regression (22 Nov 2026 bootcamp session): staff mode let the mentor schedule and
+   * start an ETRA_LIVE classroom, but every enrolled student got 404 «الغرفة غير متاحة»
+   * because students still needed a UUID allowlist entry. The session's own delivery
+   * choice plus participation and current enrollment is the student's authorization.
+   */
+  it("admits enrolled students to an ETRA_LIVE bootcamp classroom without a UUID allowlist", async () => {
+    for (const mode of ["staff", "allowlist"]) {
+      env = build();
+      env.config.set("LIVE_CLASSROOM_ACCESS_MODE", mode);
+      env.config.set("LIVE_CLASSROOM_TEST_USER_IDS", mode === "staff" ? "" : MENTOR.id);
+      env.session.delivery = "ETRA_LIVE";
+      await start();
+      env.health.success(5, 0);
+
+      const status = await env.service.status(STUDENT, "session");
+      expect(status).toMatchObject({ myRole: "student", canManage: false, state: "RUNNING" });
+      const issued = await env.service.token(STUDENT, "session");
+      const claim = await claims(issued.token);
+      expect(claim.video?.room).toBe(env.classroom.roomName);
+      expect(claim.video?.canPublish).toBe(false);
+
+      // The 5-second reconciler must not treat the admitted student as revoked.
+      const room = env.classroom.roomName;
+      await env.service.reconcileRooms();
+      expect(env.classroom.roomName).toBe(room);
+
+      // Enrollment is still enforced, by the same reconciler.
+      env.repository.filterActiveCourseStudents.mockResolvedValue([]);
+      await expect(env.service.status(STUDENT, "session")).rejects.toBeInstanceOf(ForbiddenException);
+      await env.service.reconcileRooms();
+      expect(env.classroom.roomName).not.toBe(room);
+    }
+  });
+
+  it("keeps the student gate closed for non-ETRA_LIVE sessions, strangers and the master switch", async () => {
+    env.config.set("LIVE_CLASSROOM_ACCESS_MODE", "staff");
+    env.config.set("LIVE_CLASSROOM_TEST_USER_IDS", "");
+    env.session.delivery = "ETRA_LIVE";
+    await start();
+    env.health.success(5, 0);
+    const stranger = { ...STUDENT, id: "55555555-5555-4555-8555-555555555555" } as AuthUser;
+    env.users.set(stranger.id, { ...stranger, status: "ACTIVE" });
+    await expect(env.service.token(stranger, "session")).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(env.service.start(STUDENT, "session")).rejects.toBeInstanceOf(ForbiddenException);
+
+    env.session.delivery = "EXTERNAL";
+    await expect(env.service.status(STUDENT, "session")).rejects.toMatchObject({ status: 404 });
+    await expect(env.service.token(STUDENT, "session")).rejects.toMatchObject({ status: 404 });
+
+    env.session.delivery = "ETRA_LIVE";
+    env.config.set("LIVE_CLASSROOM_ENABLED", "false");
+    await expect(env.service.status(STUDENT, "session")).rejects.toMatchObject({ status: 404 });
   });
 
   it("defaults off and rejects users outside the private allowlist, including admins", async () => {

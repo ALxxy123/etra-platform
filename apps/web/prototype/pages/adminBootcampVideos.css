@@ -1,0 +1,185 @@
+/* مقاطع دروس المعسكر — الأدمن يرفع نيابةً عن المرشد. */
+
+.abv-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-block: 16px 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle, #e7dff2);
+  border-inline-start: 4px solid var(--color-primary, #593ab6);
+  border-radius: 12px;
+  background: #faf7fe;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+.abv-intro svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--color-primary, #593ab6);
+}
+
+.abv-intro p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.abv-filters {
+  margin-bottom: 16px;
+}
+
+.abv-muted {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.abv-empty {
+  display: grid;
+  gap: 6px;
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px dashed var(--border-default, #d8d8d8);
+  border-radius: 14px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.abv-empty p {
+  margin: 0;
+}
+
+.abv-module {
+  margin-bottom: 18px;
+  border: 1px solid var(--border-default, #e7dff2);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.abv-module__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle, #efe9f6);
+  background: var(--bg-section-gray, #faf9fc);
+}
+
+.abv-module__head h2 {
+  margin: 0;
+}
+
+.abv-module__empty {
+  margin: 0;
+  padding: 14px 18px;
+}
+
+.abv-lessons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.abv-lesson + .abv-lesson {
+  border-top: 1px solid var(--border-subtle, #efe9f6);
+}
+
+.abv-lesson--open {
+  background: #fcfbfe;
+}
+
+.abv-lesson__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+}
+
+.abv-lesson__num {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 50%;
+  background: #f1ebf8;
+  color: var(--color-primary, #593ab6);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.abv-lesson__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.abv-lesson__title {
+  overflow-wrap: anywhere;
+}
+
+.abv-lesson__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.abv-lesson__status .abv-muted {
+  overflow-wrap: anywhere;
+}
+
+.abv-lesson__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.abv-lesson__uploader {
+  display: grid;
+  gap: 8px;
+  padding: 0 18px 16px;
+}
+
+.abv-lesson__uploader .lesson-video-uploader {
+  margin-top: 0;
+  background: #fff;
+}
+
+.abv-warn {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-tag-amber, #fff7e6);
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  /* أربع بطاقات مكدّسة تدفع الدروس تحت الطيّة — اثنتان في الصف. */
+  .abv-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .abv-lesson__row {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 12px 14px;
+  }
+
+  .abv-lesson__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .abv-lesson__uploader {
+    padding: 0 14px 14px;
+  }
+
+  .abv-module__head {
+    padding: 12px 14px;
+  }
+}

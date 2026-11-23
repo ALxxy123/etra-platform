@@ -27,10 +27,13 @@ The scheduler must stay enabled because it rechecks account, role, enrollment,
 seat and publishing permissions every five seconds. Omission enables it by default;
 the explicit value above makes the requirement visible.
 
-No staff UUIDs are needed. Leave `LIVE_CLASSROOM_TEST_USER_IDS` empty to exclude
-all student test accounts. For private student testing only, set it to a comma-separated
-list of student UUIDs. Each student must also have the existing session participation
-and current bootcamp enrollment. Wildcards and malformed UUIDs fail startup.
+No staff UUIDs are needed. Since 1.87.5 no student UUIDs are needed for bootcamp
+classrooms either: when the mentor chose «فصل إترا المباشر» (`delivery = ETRA_LIVE`)
+for a session, its enrolled participants enter it. Before that, students also had to be
+listed here, so a mentor could start a real bootcamp classroom that every enrolled
+student got 404 on (22 Nov 2026). `LIVE_CLASSROOM_TEST_USER_IDS` now only opens meetings
+(and non-ETRA_LIVE sessions) to listed student test accounts. Wildcards and malformed
+UUIDs fail startup.
 
 Optional limits (digit strings; existing defaults and clamping are preserved):
 
@@ -48,7 +51,7 @@ LIVE_ROOM_RETENTION_DAYS=30
 | Anonymous, suspended, deleted or stale login | Rejected by JWT authentication before authenticated live routes |
 | ACTIVE ADMIN | Existing administrative monitoring, creation, classroom and meeting permissions |
 | ACTIVE MENTOR | Own classrooms; own hosted meetings; invited meetings as a participant; meeting management only as host or explicitly assigned cohost |
-| STUDENT | UUID allowlist remains mandatory; classroom participation and current enrollment remain mandatory; no classroom management or meeting creation |
+| STUDENT | Classroom: admitted to a bootcamp session whose delivery is `ETRA_LIVE` by session participation and current enrollment alone (1.87.5; no UUID needed). Other sessions and meetings still need the UUID allowlist. No classroom management or meeting creation |
 | External guest | Disabled by default; existing explicit guest opt-in policy remains separate |
 
 Mentors may `POST /api/live-meetings` in staff mode only with their own `hostId`.

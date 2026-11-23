@@ -1,5 +1,46 @@
 /*
- * رفع CranL — يكمّل `.lesson-video-uploader` في mentor-authoring.css.
+ * رافع مقاطع الدروس عبر المنصة.
+ *
+ * عند المرشد: كتلة ثانوية تحت حقل يوتيوب — الترتيب البصري نفسه رسالةٌ بأن
+ * يوتيوب هو الأصل. وعند الأدمن: أداة الرفع نيابةً عن المرشد. الأنماط هنا لا في
+ * صفحة بعينها، كي يبدو الرافع واحداً حيثما استُعمل.
+ */
+.lesson-video-uploader {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--border-color, #d8d8d8);
+  border-radius: 8px;
+}
+
+.lesson-video-uploader__progress,
+.lesson-video-uploader__badge {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.lesson-video-uploader__rejected,
+.lesson-video-uploader__error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-error);
+}
+
+/* المقطع العامل في الدرس حين رفعه غيرُ المستخدم (الإدارة نيابةً عن المرشد، أو العكس). */
+.lvu-current {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border-inline-start: 3px solid #7c3aed;
+  background: rgba(124, 58, 237, 0.06);
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+/*
+ * رفع CranL — يكمّل `.lesson-video-uploader` أعلاه.
  * الألوان من رموز الواجهة نفسها؛ لا ألوان جديدة إلا البنفسجي لشريط التقدّم.
  */
 .lesson-video-uploader--cranl {

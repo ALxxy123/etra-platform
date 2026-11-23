@@ -13,24 +13,56 @@ self.addEventListener('fetch', (event) => {
   )))
 })
 
+/* Only a same-origin path may be opened from a notification tap. */
+function safePath(value) {
+  if (typeof value !== 'string' || !value) return null
+  try {
+    const url = new URL(value, self.location.origin)
+    return url.origin === self.location.origin ? url.pathname + url.search + url.hash : null
+  } catch {
+    return null
+  }
+}
+
+function readPayload(event) {
+  try {
+    const value = event.data ? event.data.json() : null
+    return value && typeof value === 'object' ? value : {}
+  } catch {
+    return {}
+  }
+}
+
 self.addEventListener('push', (event) => {
-  event.waitUntil(self.registration.showNotification('إشعار جديد من إترا', {
-    body: 'افتح إترا للاطلاع على إشعارات حسابك.',
+  const payload = readPayload(event)
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : 'إشعار جديد من إترا'
+  const body = typeof payload.body === 'string' && payload.body ? payload.body : 'افتح إترا للاطلاع على إشعارات حسابك.'
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
     icon: '/favicon-etra.png',
-    badge: '/icon-maskable-512.png',
-    tag: 'etra-account-alert',
+    badge: '/favicon-etra-48.png',
+    tag: typeof payload.tag === 'string' && payload.tag ? payload.tag : 'etra-account-alert',
+    renotify: true,
     lang: 'ar',
     dir: 'rtl',
+    data: { url: safePath(payload.url) || '/student/notifications' },
   }))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const destination = new URL('/student/notifications', self.location.origin).href
+  const path = safePath(event.notification.data && event.notification.data.url) || '/student/notifications'
+  const destination = new URL(path, self.location.origin).href
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const current = windows.find((client) => client.url === destination)
-    if (current) return current.focus()
+    const exact = windows.find((client) => client.url === destination)
+    if (exact) return exact.focus()
+    // An open Etra window is reused: navigate it rather than stacking new windows.
+    const open = windows.find((client) => new URL(client.url).origin === self.location.origin)
+    if (open && 'navigate' in open) {
+      await open.focus()
+      return open.navigate(destination).catch(() => self.clients.openWindow(destination))
+    }
     return self.clients.openWindow(destination)
   })())
 })

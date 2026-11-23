@@ -329,7 +329,10 @@ export class LiveMeetingGuestController {
   @Post("preview")
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  // Keyed by address, and behind CranL every visitor shares one (etra-throttler.guard.ts):
+  // preview/join limits are platform-wide ceilings for a 256-bit link secret, sized for
+  // a full meeting arriving together, not per-person brute-force limits.
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   preview(@Body() dto: RedeemInviteDto) {
     return this.meetings.preview(dto.invite);
   }
@@ -338,7 +341,7 @@ export class LiveMeetingGuestController {
   @Post("join")
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   guestJoin(@Body() dto: GuestJoinDto) {
     return this.meetings.guestJoin(dto.invite, dto.displayName);
   }

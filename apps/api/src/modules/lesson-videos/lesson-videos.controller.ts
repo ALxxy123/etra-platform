@@ -79,6 +79,13 @@ export class LessonVideosController {
     return this.admin.health();
   }
 
+  /** مقاطع دروس معسكرٍ واحد — للرفع نيابةً عن مرشده. */
+  @Roles(ROLES.ADMIN)
+  @Get('admin/courses/:courseId')
+  courseLessons(@Param('courseId', ParseUUIDPipe) courseId: string) {
+    return this.admin.courseLessons(courseId);
+  }
+
   @Roles(ROLES.ADMIN)
   @Get('admin/:id/preview')
   preview(
@@ -144,6 +151,16 @@ export class LessonVideosController {
   @Get('mine')
   mine(@CurrentUser() user: AuthUser, @Query('lessonId') lessonId?: string) {
     return this.service.listMine(user, lessonId);
+  }
+
+  /** المقطع المعروض الآن في الدرس ومن رفعه — المرشد يرى ما رفعته الإدارة عنه. */
+  @Roles(ROLES.ADMIN, ROLES.MENTOR)
+  @Get('lessons/:lessonId/current')
+  currentForLesson(
+    @CurrentUser() user: AuthUser,
+    @Param('lessonId', ParseUUIDPipe) lessonId: string,
+  ) {
+    return this.service.currentForLesson(user, lessonId);
   }
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR)

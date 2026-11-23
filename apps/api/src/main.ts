@@ -7,7 +7,6 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { configureDevelopmentSwagger } from './config/development-swagger';
-import { BRAND } from '@etra/constants';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
@@ -43,7 +42,8 @@ import {
 import { isAssetPath } from './config/spa-fallback';
 import { parseTrustProxy } from './config/trust-proxy';
 import { BootcampsService } from './modules/courses/bootcamps.service';
-import { SeoService, jsonLdScript, type PageMeta } from './modules/seo/seo.service';
+import { SeoService } from './modules/seo/seo.service';
+import { injectMeta } from './modules/seo/inject-meta';
 
 async function bootstrap(): Promise<void> {
   // rawBody: true يحفظ الجسم الخام للطلبات — ضروري للتحقق من توقيع HMAC لـ webhook الدفع
@@ -310,59 +310,6 @@ function serveWebApp(
   });
 
   logger.log(`🖥️  الواجهة تُقدَّم من ${webDist}`);
-}
-
-/**
- * يستبدل عنوان الصفحة ووصفها ويضيف وسوم المشاركة الاجتماعية والرابط
- * المعياري. الاستبدال — لا الإضافة — مقصود: وسمان بنفس الاسم يجعلان الزاحف
- * يختار أحدهما عشوائياً.
- */
-function injectMeta(html: string, meta: PageMeta): string {
-  const tags = [
-    `<meta name="description" content="${escapeAttr(meta.description)}">`,
-    `<link rel="canonical" href="${escapeAttr(meta.canonical)}">`,
-    `<meta property="og:type" content="${meta.type}">`,
-    // يطابق `openGraph.siteName` في `apps/web/app/layout.tsx`: هذا الحقن يفوز
-    // لمسارات `STATIC_PAGES` والقشرة تفوز لما عداها، فاختلافهما يعني اسم موقع
-    // متغيّراً بحسب صفحة الوصول.
-    `<meta property="og:site_name" content="${escapeAttr(BRAND.legalName)}">`,
-    `<meta property="og:locale" content="ar_SA">`,
-    `<meta property="og:title" content="${escapeAttr(meta.title)}">`,
-    `<meta property="og:description" content="${escapeAttr(meta.description)}">`,
-    `<meta property="og:url" content="${escapeAttr(meta.canonical)}">`,
-    `<meta name="twitter:card" content="${meta.image ? 'summary_large_image' : 'summary'}">`,
-    `<meta name="twitter:title" content="${escapeAttr(meta.title)}">`,
-    `<meta name="twitter:description" content="${escapeAttr(meta.description)}">`,
-  ];
-  if (meta.image) {
-    tags.push(`<meta property="og:image" content="${escapeAttr(meta.image)}">`);
-    tags.push(
-      `<meta name="twitter:image" content="${escapeAttr(meta.image)}">`,
-    );
-  }
-  if (meta.jsonLd) tags.push(jsonLdScript(meta.jsonLd));
-
-  return html
-    .replace(
-      /<title>[\s\S]*?<\/title>/i,
-      `<title>${escapeHtml(meta.title)}</title>`,
-    )
-    .replace(/<meta\s+name="description"[^>]*>/gi, '')
-    .replace('</head>', `${tags.join('')}</head>`);
-}
-
-function escapeAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;');
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }
 
 void bootstrap();

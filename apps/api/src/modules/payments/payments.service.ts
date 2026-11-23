@@ -3182,10 +3182,36 @@ export class PaymentsService {
         dedupeKey: `payment:${payment.id}:paid`,
       }),
     );
+    // تنبيه الأدمن (داخل المنصة + جواله) — خارج `step` عمداً: فشله لا يجعل
+    // التسوية «تحتاج استكمالاً»، والمفتاح الفريد يمنع تكراره في إعادة المحاولة.
+    if (saleAmount > 0) await this.notifyAdminsOfSale(updated, saleAmount);
     // Independent from notification delivery: a failed notification cannot prevent the invoice.
     await step("الفاتورة والإيصال", () => this.emailReceipt(updated));
     await this.completeSettlementAttempt(payment.id, failed);
     return { ...updated, settlementPending: failed };
+  }
+
+  /** «عملية دفع جديدة» للأدمن: من دفع، كم، ولأي شيء. */
+  private async notifyAdminsOfSale(payment: Payment, amount: number): Promise<void> {
+    try {
+      const buyer = await this.prisma.user.findUnique({
+        where: { id: payment.userId },
+        select: { fullName: true },
+      });
+      const item = payment.description?.trim() ||
+        (payment.type === "SUBSCRIPTION" ? "اشتراك" : "طلب شراء");
+      const via = payment.provider === "OFFLINE" ? " (تحويل بنكي)"
+        : payment.provider === "TABBY" ? " (تابي)" : "";
+      await this.notifications.notifyAdmins({
+        type: "PAYMENT",
+        title: "عملية دفع جديدة",
+        message: `${buyer?.fullName?.trim() || "مستخدم"} دفع ${amount} ${payment.currency}${via} — ${item}`,
+        data: { paymentId: payment.id, link: "/admin/transactions" },
+        dedupeKey: `payment:${payment.id}:admin-sale`,
+      });
+    } catch (error) {
+      this.logger.warn(`تعذّر تنبيه الأدمن بالدفعة ${payment.id}: ${String(error)}`);
+    }
   }
 
   private async completeSettlementAttempt(

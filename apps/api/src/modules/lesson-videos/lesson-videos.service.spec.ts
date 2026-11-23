@@ -689,6 +689,150 @@ describe('LessonVideosService.approve', () => {
   });
 });
 
+describe('الرفع نيابةً عن المرشد', () => {
+  function approvable(
+    uploadedById: string,
+    role: string,
+    course: Record<string, unknown>,
+  ) {
+    const userFindMany = vi.fn(
+      async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.filter((id) => id.startsWith('mentor')).map((id) => ({ id })),
+    );
+    const made = makeService({
+      user: {
+        findUnique: vi.fn().mockResolvedValue({ role }),
+        findMany: userFindMany,
+      },
+      lesson: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'lesson-1',
+          bunnyVideoId: null,
+          module: { courseId: 'course-1' },
+        }),
+        findUnique: vi.fn().mockResolvedValue({
+          title: 'المتغيّرات',
+          module: {
+            course: { id: 'course-1', title: 'معسكر بايثون', ...course },
+          },
+        }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      lessonVideoUpload: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(pendingUpload({ uploadedById, sizeMb: 1 }))
+          .mockResolvedValue(null),
+        update: vi.fn().mockResolvedValue({ id: 'up-1', status: 'APPROVED' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count: vi.fn(),
+        create: vi.fn(),
+      },
+    });
+    return { ...made, userFindMany };
+  }
+
+  it('يُبلغ مرشد المعسكر حين تُعتمد رفعةٌ رفعها الأدمن عنه', async () => {
+    const { service, notifications, userFindMany } = approvable('admin-1', 'ADMIN', {
+      mentorId: 'mentor-1',
+      createdById: 'admin-1',
+    });
+
+    await service.approve(ADMIN, 'up-1');
+
+    // منشئ المعسكر هو الأدمن الرافع نفسه — لا يُسأل عنه.
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: ['mentor-1'] }, role: 'MENTOR' },
+      }),
+    );
+    expect(notifications.create).toHaveBeenCalledTimes(1);
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'mentor-1',
+        title: 'أضافت الإدارة مقطعاً لدرسك',
+        message: expect.stringContaining('نيابةً عنك'),
+        dedupeKey: 'lesson-video-on-behalf:up-1:mentor-1',
+      }),
+    );
+  });
+
+  it('لا يرسل «نيابةً عنك» لرفعة المرشد نفسه', async () => {
+    const { service, notifications } = approvable('mentor-1', 'MENTOR', {
+      mentorId: 'mentor-1',
+      createdById: null,
+    });
+
+    await service.approve(ADMIN, 'up-1');
+
+    // يصله «اعتُمد مقطع درسك» وحده.
+    expect(notifications.create).toHaveBeenCalledTimes(1);
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'mentor-1', title: 'اعتُمد مقطع درسك' }),
+    );
+  });
+
+  it('فشل الإشعار لا يُسقط اعتماداً حُفظ', async () => {
+    const { service, notifications } = approvable('admin-1', 'ADMIN', {
+      mentorId: 'mentor-1',
+      createdById: null,
+    });
+    notifications.create.mockRejectedValue(new Error('db down'));
+
+    await expect(service.approve(ADMIN, 'up-1')).resolves.toMatchObject({
+      status: 'APPROVED',
+    });
+  });
+
+  it('يُري المرشد المقطع الحالي ومن رفعه', async () => {
+    const { service, access } = makeService({
+      lesson: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'lesson-1',
+          videoUploadId: 'up-9',
+          bunnyVideoId: null,
+          module: { courseId: 'course-1' },
+        }),
+      },
+      lessonVideoUpload: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'up-9',
+          fileName: 'شرح.mp4',
+          provider: 'CRANL',
+          reviewedAt: null,
+          uploadedById: 'admin-1',
+          uploadedBy: { fullName: 'مدير', email: 'admin@etra.sa', role: 'ADMIN' },
+        }),
+      },
+    });
+
+    await expect(service.currentForLesson(MENTOR, 'lesson-1')).resolves.toEqual({
+      current: expect.objectContaining({
+        uploadId: 'up-9',
+        uploadedByName: 'مدير',
+        byAdmin: true,
+        mine: false,
+      }),
+    });
+    expect(access.ensureCanManageCourse).toHaveBeenCalledWith(MENTOR, 'course-1');
+  });
+
+  it('درسٌ بلا مقطع مرفوع يعيد null', async () => {
+    const { service } = makeService();
+    await expect(service.currentForLesson(MENTOR, 'lesson-1')).resolves.toEqual({
+      current: null,
+    });
+  });
+
+  it('مرشدٌ لا يملك المعسكر لا يقرأ مقطع درسه', async () => {
+    const { service, access } = makeService();
+    access.ensureCanManageCourse.mockRejectedValue(new ForbiddenException());
+    await expect(service.currentForLesson(MENTOR, 'lesson-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+});
+
 describe('LessonVideosService.reject', () => {
   it('يحذف الملف فوراً ويحفظ السبب ويُخطر المرشد', async () => {
     const update = vi.fn().mockResolvedValue({ id: 'up-1' });

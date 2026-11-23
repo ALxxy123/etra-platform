@@ -217,6 +217,8 @@ export function RoomPage({
       try {
         const fresh = await api.status();
         if (!active) return;
+        // Clear the "temporarily unverified" banner once a check succeeds again.
+        if (apiFailures.current > 0) setNotice("");
         apiFailures.current = 0;
         setError(null);
         setStatus(fresh);
@@ -239,13 +241,16 @@ export function RoomPage({
           setCredentials(null);
           wanted.current = false;
           setError(backend);
-        } else {
-          // Transient API failure: keep media for a bounded window, then fail closed.
+        } else if (credentialsRef.current) {
+          // Transient API failure (network, 5xx, 429) while connected: never drop the
+          // media session for it. Revocation is server-side (the reconciler rotates the
+          // room or removes the identity), so leaving here only hurt honest users: a
+          // throttled status check once dropped every guest of a meeting at once.
           apiFailures.current += 1;
-          if (!credentialsRef.current || apiFailures.current >= 4) {
-            setCredentials(null);
-            setError(backend);
-          } else setNotice("تعذّر التحقق من الغرفة مؤقتاً — يستمر البث ونعيد المحاولة.");
+          setNotice("تعذّر التحقق من الغرفة مؤقتاً — يستمر البث ونعيد المحاولة.");
+        } else {
+          apiFailures.current += 1;
+          setError(backend);
         }
       } finally {
         if (active) timer = setTimeout(() => void refresh(), delay());

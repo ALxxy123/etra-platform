@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SeoService, jsonLdScript } from './seo.service';
 
@@ -210,5 +211,68 @@ describe('SeoService', () => {
 
     expect(await service.metaFor('/pricing')).toBeNull();
     expect(await service.metaFor('/store/subscriptions')).toBeNull();
+  });
+
+  describe('بطاقة البث المباشر عند مشاركة الرابط', () => {
+    const TOKEN = 'k'.repeat(43);
+    const hash = createHash('sha256').update(TOKEN).digest('hex');
+    function live(meeting: Record<string, unknown> | null, invite: Record<string, unknown> = {}, session: unknown = null) {
+      const prisma = {
+        liveMeetingInvite: {
+          findUnique: async ({ where }: { where: { tokenHash: string } }) =>
+            meeting && where.tokenHash === hash
+              ? { revokedAt: null, expiresAt: new Date(Date.now() + 3_600_000), maxUses: null, useCount: 0, ...invite, meeting }
+              : null,
+        },
+        liveSession: { findFirst: async () => session },
+      };
+      return new SeoService(prisma as never, { get: () => 'https://etra.sa' } as never);
+    }
+    const startsAt = new Date('2026-11-23T17:00:00Z');
+
+    it('رابط اجتماع جارٍ: عنوانه وشارة مباشر وصورة البث ولا فهرسة', async () => {
+      const meta = await live({ title: 'لقاء الفريق', status: 'RUNNING', startsAt }).metaFor('/meet/join/' + TOKEN);
+      expect(meta?.title).toBe('🔴 مباشر الآن · لقاء الفريق');
+      expect(meta?.description).toContain('انضم');
+      expect(meta).toMatchObject({
+        image: 'https://etra.sa/og/live.png',
+        imageWidth: 1200,
+        imageHeight: 630,
+        noindex: true,
+        canonical: 'https://etra.sa/meet/join/' + TOKEN,
+      });
+    });
+
+    it('رابط اجتماع مجدول يذكر موعده بتوقيت الرياض', async () => {
+      const meta = await live({ title: 'لقاء الفريق', status: 'SCHEDULED', startsAt }).metaFor('/meet/join/' + TOKEN);
+      expect(meta?.title).toBe('بث مباشر · لقاء الفريق');
+      expect(meta?.description).toMatch(/8:00/);
+    });
+
+    it('رابط منتهٍ أو موقوف لا يَعِد ببث، ولا يكشف عنوانه', async () => {
+      for (const [meeting, invite] of [
+        [{ title: 'سري', status: 'ENDED', startsAt }, {}],
+        [{ title: 'سري', status: 'RUNNING', startsAt }, { revokedAt: new Date() }],
+        [{ title: 'سري', status: 'RUNNING', startsAt }, { expiresAt: new Date(Date.now() - 1) }],
+      ] as const) {
+        const meta = await live(meeting, invite).metaFor('/meet/join/' + TOKEN);
+        expect(meta?.title).not.toContain('سري');
+        expect(meta?.title).not.toContain('مباشر الآن');
+        expect(meta?.noindex).toBe(true);
+      }
+    });
+
+    it('رابط مجهول يحصل على البطاقة العامة للبث دون أي بيانات', async () => {
+      const meta = await live(null).metaFor('/meet/join/' + 'z'.repeat(43));
+      expect(meta).toMatchObject({ title: 'بث مباشر على إترا', noindex: true, image: 'https://etra.sa/og/live.png' });
+    });
+
+    it('رابط فصل المعسكر يُظهر اسم المعسكر لا تفاصيل الطلاب', async () => {
+      const id = '119d45fc-2977-4a28-a71c-d8800d62a63d';
+      const meta = await live(null, {}, { title: 'الفكرة والمتطلبات', startAt: startsAt, course: { title: 'معسكر البرمجة' } })
+        .metaFor('/student/classroom/' + id);
+      expect(meta?.title).toBe('بث مباشر · الفكرة والمتطلبات — معسكر البرمجة');
+      expect(meta).toMatchObject({ noindex: true, image: 'https://etra.sa/og/live.png' });
+    });
   });
 });

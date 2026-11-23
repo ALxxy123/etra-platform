@@ -674,3 +674,34 @@ export function certificateIssuedEmail(params: {
     text: `مبارك ${params.fullName}\nمعسكر: ${params.courseTitle}\nرقم الشهادة: ${params.certificateNumber}\nتحميل PDF: ${params.pdfUrl}\nالتحقق: ${params.verifyUrl}`,
   };
 }
+
+/**
+ * إشعار مباشر من إدارة إترا لشخص بعينه — النسخة البريدية لما يصله داخل
+ * المنصة وعلى جواله. النص من الأدمن فيُهرَّب، والأسطر تبقى كما كُتبت.
+ */
+export function directNotificationEmail(params: {
+  to: string;
+  fullName: string;
+  title: string;
+  message: string;
+  url: string;
+}): MailMessage {
+  const paragraphs = params.message
+    .split(/\n{2,}/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => `<p style="margin:0 0 12px;line-height:1.9">${escapeHtml(part).replace(/\n/g, '<br />')}</p>`)
+    .join('');
+  return {
+    to: params.to,
+    subject: params.title,
+    html: layout(
+      params.title,
+      `<p style="margin:0 0 14px">أهلاً ${escapeHtml(params.fullName)}،</p>
+       ${paragraphs}
+       ${button(params.url, 'افتح إترا')}`,
+      params.message.replace(/\s+/g, ' ').slice(0, 110),
+    ),
+    text: [`أهلاً ${params.fullName}،`, params.message, `افتح إترا: ${params.url}`].join('\n\n'),
+  };
+}

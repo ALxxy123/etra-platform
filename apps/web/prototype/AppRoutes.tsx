@@ -95,6 +95,7 @@ const AdminSupportTickets = lazyNamed(adminOperations, 'AdminSupportTickets')
 const AdminWordFilters = lazyNamed(adminOperations, 'AdminWordFilters')
 const AdminBootcamps = lazyNamed(() => import('./pages/adminBootcamps'), 'AdminBootcamps')
 const AdminBootcampDetail = lazyNamed(() => import('./pages/adminBootcampDetail'), 'AdminBootcampDetail')
+const AdminBootcampVideos = lazyNamed(() => import('./pages/adminBootcampVideos'), 'AdminBootcampVideos')
 const AdminBootcampFunnel = lazyNamed(() => import('./pages/AdminBootcampFunnel'), 'AdminBootcampFunnel')
 const AdminBootcampEnrollments = lazyNamed(() => import('./pages/adminBootcampEnrollments'), 'AdminBootcampEnrollments')
 const AdminBootcampPerformance = lazyNamed(() => import('./pages/adminBootcampPerformance'), 'AdminBootcampPerformance')
@@ -105,6 +106,7 @@ const AdminStudentVerification = lazyNamed(() => import('./pages/adminStudentVer
 const AdminAccessGrantsPage = lazyNamed(() => import('./pages/adminAccessGrants'), 'AdminAccessGrantsPage')
 const AdminMentorRequests = lazyNamed(() => import('./pages/adminMentorRequests'), 'AdminMentorRequests')
 const AdminSuggestions = lazyNamed(() => import('./pages/adminSuggestions'), 'AdminSuggestions')
+const AdminSendNotification = lazyNamed(() => import('./pages/adminSendNotification'), 'AdminSendNotification')
 const AdminCoupons = lazyNamed(() => import('./pages/adminCoupons'), 'AdminCoupons')
 const AdminChat = lazyNamed(() => import('./pages/adminChat'), 'AdminChat')
 const AdminCommunity = lazyNamed(() => import('./pages/adminCommunity'), 'AdminCommunity')
@@ -545,6 +547,7 @@ export function AppRoutes() {
           <Route path="email" element={<AdminEmailBroadcast />} />
           <Route path="lifecycle" element={<AdminLifecyclePage />} />
           <Route path="announcements" element={<AdminAnnouncements />} />
+          <Route path="send-notification" element={<AdminSendNotification />} />
           <Route path="mail" element={<MailWorkspace />} />
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
@@ -564,6 +567,8 @@ export function AppRoutes() {
           <Route path="bootcamps/enrollments" element={<AdminBootcampEnrollments />} />
           <Route path="bootcamps/:courseId" element={<AdminBootcampDetail />} />
           <Route path="bootcamps/:courseId/funnel" element={<AdminBootcampFunnel />} />
+          {/* رفع مقاطع الدروس نيابةً عن المرشد — رفعة الأدمن تُعتمد ذاتياً. */}
+          <Route path="bootcamps/:courseId/videos" element={<AdminBootcampVideos />} />
           <Route path="bootcamps/:courseId/certificate-template" element={<AdminCertificateTemplate />} />
           {/*
             فحص المحتوى قبل النشر: الأدمن يفتح المعسكر — ولو مسودّة — بالشاشة

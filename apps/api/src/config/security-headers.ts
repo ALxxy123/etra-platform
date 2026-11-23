@@ -300,7 +300,8 @@ export type Directives = Record<string, string[]>;
  * الصور مباشرة (لا عبر وسيط مثل Gmail)، وإطار معاينة البريد المعزول في
  * استوديو الإعلانات. الاستثناء بالاسم لا بالنمط: بقية الأصول تبقى محصورة.
  */
-const CROSS_ORIGIN_ASSETS = new Set(['logo-email.png', 'etra-logo.png', 'seat-gift-etra.jpg']);
+// `live.png` (/og/live.png): the live-link share card, which chat apps may load in place.
+const CROSS_ORIGIN_ASSETS = new Set(['logo-email.png', 'etra-logo.png', 'seat-gift-etra.jpg', 'live.png']);
 
 export function isCrossOriginAsset(fileName: string): boolean {
   return CROSS_ORIGIN_ASSETS.has(fileName);

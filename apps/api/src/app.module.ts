@@ -3,7 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { schedulerImports } from './config/scheduler';
 import { SentryModule } from '@sentry/nestjs/setup';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { EtraThrottlerGuard } from './common/guards/etra-throttler.guard';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { AppController } from './app.controller';
 import { validateEnv } from './config/env.validation';
@@ -176,7 +177,9 @@ import { GuidanceLabsModule } from './modules/guidance-labs/guidance-labs.module
   providers: [
     StartupReportService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Keyed by verified user / meeting guest before the address: behind CranL every
+    // visitor shares one req.ip (see etra-throttler.guard.ts).
+    { provide: APP_GUARD, useClass: EtraThrottlerGuard },
     // قبل المصادقة: مسار إرشاد مطفأ يردّ 404 للجميع بلا كشف وجوده بـ401/403
     { provide: APP_GUARD, useExisting: GuidanceKillSwitchGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },

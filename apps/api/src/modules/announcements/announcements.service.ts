@@ -432,8 +432,12 @@ export class AnnouncementsService {
         // createMany بدل الخدمة: البثّ قد يشمل آلاف المستخدمين، وإدراج صف صف
         // مع بثّ لحظي لكلٍّ منهم يخنق القاعدة والسوكِت معاً.
         if (announcement.notifyInApp && recipients.length > 0) {
+          // الإشعار داخل المنصة يصل الجوال أيضاً لمن فعّل إشعاراته — مُرسِل
+          // الجوال يأخذها من الطابور على دفعات، ويُسقط من لا جهاز له فوراً.
+          const browserPushDueAt = new Date();
           await tx.notification.createMany({
             data: recipients.map((user) => ({
+              browserPushDueAt,
               userId: user.id,
               type: "SYSTEM" as const,
               title: announcement.title,

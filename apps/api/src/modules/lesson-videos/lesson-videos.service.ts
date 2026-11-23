@@ -586,6 +586,11 @@ export class LessonVideosService {
     }
     videoEvent(this.logger, 'review.approved', { uploadId: upload.id, provider: upload.provider });
 
+    // الإشعار لا يُسقط اعتماداً حُفظ: فشله يُسجَّل ويمضي.
+    await this.notifyMentorsOfAdminUpload(upload).catch((error: unknown) =>
+      this.logger.error('تعذّر إشعار المرشد بمقطعٍ رفعته الإدارة', error),
+    );
+
     if (upload.uploadedById !== admin.id) {
       await this.notifications
         .create({
@@ -600,6 +605,98 @@ export class LessonVideosService {
         );
     }
     return approved;
+  }
+
+  /**
+   * الإدارة رفعت المقطع نيابةً عن المرشد — والمرشد يعرف ذلك من إترا لا من طلابه.
+   *
+   * المستلمون: مرشد المعسكر المسؤول، ومن أنشأه إن كان مرشداً (كلاهما يملك
+   * المحتوى في `ensureCanManageCourse`). رفعة المرشد نفسه لا تمرّ من هنا: دور
+   * الرافع يُقرأ من القاعدة، لا من دور من ضغط «اعتماد».
+   */
+  private async notifyMentorsOfAdminUpload(upload: {
+    id: string;
+    lessonId: string;
+    uploadedById: string;
+  }): Promise<void> {
+    const [uploader, lesson] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: upload.uploadedById },
+        select: { role: true },
+      }),
+      this.prisma.lesson.findUnique({
+        where: { id: upload.lessonId },
+        select: {
+          title: true,
+          module: {
+            select: {
+              course: {
+                select: { id: true, title: true, mentorId: true, createdById: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    if (uploader?.role !== ROLES.ADMIN || !lesson) return;
+    const course = lesson.module.course;
+    const candidates = [course.mentorId, course.createdById].filter(
+      (id): id is string => Boolean(id) && id !== upload.uploadedById,
+    );
+    if (candidates.length === 0) return;
+    const mentors = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(candidates)] }, role: ROLES.MENTOR },
+      select: { id: true },
+    });
+    for (const mentor of mentors) {
+      await this.notifications.create({
+        userId: mentor.id,
+        type: 'SYSTEM',
+        title: 'أضافت الإدارة مقطعاً لدرسك',
+        message: `رفعت الإدارة مقطع درس «${lesson.title}» في «${course.title}» نيابةً عنك، وصار ظاهراً لطلاب المعسكر.`,
+        data: { uploadId: upload.id, lessonId: upload.lessonId, courseId: course.id },
+        dedupeKey: `lesson-video-on-behalf:${upload.id}:${mentor.id}`,
+      });
+    }
+  }
+
+  /**
+   * المقطع المعروض الآن في الدرس ومن رفعه — لمرشدٍ رفعت الإدارة عنه، أو أدمنٍ
+   * يرفع فوق مقطع المرشد. `mine` وحده لا يكفي: لا يُظهر إلا رفعات صاحبه.
+   */
+  async currentForLesson(user: AuthUser, lessonId: string) {
+    const lesson = await this.ensureManageableLesson(user, lessonId);
+    const select = {
+      id: true,
+      fileName: true,
+      provider: true,
+      reviewedAt: true,
+      uploadedById: true,
+      uploadedBy: { select: { fullName: true, email: true, role: true } },
+    } as const;
+    const active = lesson.videoUploadId
+      ? await this.prisma.lessonVideoUpload.findUnique({
+          where: { id: lesson.videoUploadId },
+          select,
+        })
+      : lesson.bunnyVideoId
+        ? await this.prisma.lessonVideoUpload.findUnique({
+            where: { bunnyVideoId: lesson.bunnyVideoId },
+            select,
+          })
+        : null;
+    if (!active) return { current: null };
+    return {
+      current: {
+        uploadId: active.id,
+        fileName: active.fileName,
+        provider: active.provider,
+        approvedAt: active.reviewedAt,
+        uploadedByName: active.uploadedBy.fullName?.trim() || active.uploadedBy.email,
+        byAdmin: active.uploadedBy.role === ROLES.ADMIN,
+        mine: active.uploadedById === user.id,
+      },
+    };
   }
 
   /**

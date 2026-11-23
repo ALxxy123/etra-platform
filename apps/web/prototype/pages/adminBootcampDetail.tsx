@@ -5,6 +5,7 @@ import {
   Award,
   BadgeCheck,
   CalendarClock,
+  Clapperboard,
   Coins,
   Lock,
   LockOpen,
@@ -297,6 +298,9 @@ export function AdminBootcampDetail() {
                 }
                 actions={
                   <>
+                    <Button size="sm" variant="primary" to={`/admin/bootcamps/${courseId}/videos`}>
+                      <Clapperboard size={16} /> مقاطع الدروس
+                    </Button>
                     <Button size="sm" variant="secondary" to={`/admin/bootcamps/${courseId}/funnel`}>
                       قمع التحويل
                     </Button>

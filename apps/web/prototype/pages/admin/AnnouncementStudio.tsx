@@ -919,8 +919,8 @@ function AnnouncementEditor({
                     />
                     <Bell size={20} aria-hidden />
                     <span>
-                      <strong>داخل المنصة</strong>
-                      <small>إشعار وشريط أعلى لوحة كل مستخدم</small>
+                      <strong>داخل المنصة والجوال</strong>
+                      <small>إشعار وشريط أعلى لوحة كل مستخدم، ويصل جوال من فعّل الإشعارات</small>
                     </span>
                   </label>
                   <label className={`ann-channel${draft.sendEmail ? " is-on" : ""}`}>

@@ -65,6 +65,21 @@ type Upload = {
   subtitles?: { language: string; label: string }[];
 };
 
+/** المقطع المعروض الآن في الدرس ومن رفعه — قد لا يكون من رفعات المستخدم نفسه. */
+type CurrentVideo = {
+  uploadId: string;
+  fileName: string;
+  uploadedByName: string;
+  byAdmin: boolean;
+  mine: boolean;
+};
+
+/**
+ * `mentor`: المرشد يرفع لدرسه ويراجعه الأدمن. `admin`: الأدمن يرفع نيابةً عن
+ * المرشد — رفعته تُعتمد ذاتياً بعد المعالجة ويصل المرشدَ إشعار.
+ */
+export type UploaderMode = "mentor" | "admin";
+
 type Availability = {
   enabled: boolean;
   provider?: "BUNNY" | "CRANL";
@@ -84,19 +99,47 @@ type Availability = {
  * برفعٍ متعدّد الأجزاء قابل للاستكمال ثم معالجة إلى جودات متعددة. في الحالتين
  * الملف يذهب من المتصفّح إلى التخزين مباشرة، ولا يعبره مفتاحٌ.
  */
-export function LessonVideoUploader({ lessonId }: { lessonId: string }) {
+export function LessonVideoUploader({
+  lessonId,
+  mode = "mentor",
+  onBehalfOf = null,
+  onChange,
+}: {
+  lessonId: string;
+  mode?: UploaderMode;
+  /** اسم المرشد الذي يُرفع عنه — في وضع الأدمن وحده. */
+  onBehalfOf?: string | null;
+  /** يُنادى حين تتغيّر حالة رفعات الدرس (اكتمال، اعتماد، إلغاء). */
+  onChange?: () => void;
+}) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [limits, setLimits] = useState<Availability | null>(null);
+  const [current, setCurrent] = useState<CurrentVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const signatureRef = useRef<string | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const refresh = useCallback(async () => {
     try {
-      const [mine, availability] = await Promise.all([
+      const [mine, availability, lessonVideo] = await Promise.all([
         backendGet<Upload[]>(`/lesson-videos/mine?lessonId=${lessonId}`),
         backendGet<Availability>("/lesson-videos/availability"),
+        // معلومة مكمّلة: تعذّرها لا يحجب الرفع.
+        backendGet<{ current: CurrentVideo | null }>(
+          `/lesson-videos/lessons/${lessonId}/current`,
+        ).catch(() => ({ current: null })),
       ]);
       setUploads(mine);
       setLimits(availability);
+      setCurrent(lessonVideo.current);
+      const signature = [
+        lessonVideo.current?.uploadId ?? "",
+        ...mine.map((u) => `${u.id}:${u.status}:${u.processingStatus ?? ""}`),
+      ].join("|");
+      if (signatureRef.current !== null && signatureRef.current !== signature)
+        onChangeRef.current?.();
+      signatureRef.current = signature;
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر جلب حالة المقاطع"));
     }
@@ -113,32 +156,24 @@ export function LessonVideoUploader({ lessonId }: { lessonId: string }) {
   if (limits && !limits.enabled) {
     return (
       <p className="lesson-video-uploader__badge">
-        الرفع عبر المنصة غير مفعَّل — استعمل رابط يوتيوب أعلاه.
+        {mode === "admin"
+          ? "الرفع عبر المنصة غير مفعَّل حالياً — اضبط تخزين المقاطع أولاً."
+          : "الرفع عبر المنصة غير مفعَّل — استعمل رابط يوتيوب أعلاه."}
       </p>
     );
   }
 
-  if (limits?.provider === "CRANL") {
-    return (
-      <CranlUploader
-        lessonId={lessonId}
-        uploads={uploads}
-        limits={limits}
-        refresh={refresh}
-        loadError={error}
-      />
-    );
-  }
-
-  return (
-    <BunnyUploader
-      lessonId={lessonId}
-      uploads={uploads}
-      limits={limits}
-      refresh={refresh}
-      loadError={error}
-    />
-  );
+  const props: UploaderProps = {
+    lessonId,
+    uploads,
+    limits,
+    refresh,
+    loadError: error,
+    mode,
+    onBehalfOf,
+    current,
+  };
+  return limits?.provider === "CRANL" ? <CranlUploader {...props} /> : <BunnyUploader {...props} />;
 }
 
 type UploaderProps = {
@@ -147,9 +182,52 @@ type UploaderProps = {
   limits: Availability | null;
   refresh: () => Promise<void>;
   loadError: string | null;
+  mode: UploaderMode;
+  onBehalfOf: string | null;
+  current: CurrentVideo | null;
 };
 
-function BunnyUploader({ lessonId, uploads, limits, refresh, loadError }: UploaderProps) {
+/** نصّ زرّ الرفع بحسب من يرفع. */
+function uploadLabel(mode: UploaderMode, onBehalfOf: string | null) {
+  if (mode === "admin") return `ارفع المقطع نيابةً عن ${onBehalfOf ?? "المرشد"}`;
+  return "تعذّر عليّ يوتيوب — أرفع المقطع عبر المنصة";
+}
+
+/**
+ * المقطع الذي يعمل في الدرس الآن حين لا يكون من رفعات المستخدم — كي لا يرفع
+ * المرشد فوق ما رفعته الإدارة عنه وهو لا يعلم، ولا يستبدل الأدمن مقطع المرشد صامتاً.
+ */
+function CurrentVideoNote({ current, mode }: { current: CurrentVideo | null; mode: UploaderMode }) {
+  if (!current || current.mine) return null;
+  return (
+    <p className="lvu-current" role="note">
+      {mode === "admin" ? (
+        <>
+          المقطع الحالي «{current.fileName}» رفعه {current.uploadedByName}. رفعك الجديد يستبدله
+          فور انتهاء معالجته.
+        </>
+      ) : current.byAdmin ? (
+        <>
+          المقطع الحالي «{current.fileName}» رفعته الإدارة نيابةً عنك ويعمل في الدرس. رفعُك
+          مقطعاً جديداً يستبدله بعد موافقة الإدارة.
+        </>
+      ) : (
+        <>المقطع الحالي «{current.fileName}» رفعه {current.uploadedByName} ويعمل في الدرس.</>
+      )}
+    </p>
+  );
+}
+
+function BunnyUploader({
+  lessonId,
+  uploads,
+  limits,
+  refresh,
+  loadError,
+  mode,
+  onBehalfOf,
+  current,
+}: UploaderProps) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -242,6 +320,7 @@ function BunnyUploader({ lessonId, uploads, limits, refresh, loadError }: Upload
 
   return (
     <div className="lesson-video-uploader">
+      <CurrentVideoNote current={current} mode={mode} />
       {progress !== null ? (
         <p className="lesson-video-uploader__progress" role="status">
           جارٍ الرفع… {progress}%
@@ -292,7 +371,7 @@ function BunnyUploader({ lessonId, uploads, limits, refresh, loadError }: Upload
       ) : (
         <>
           <label className="etra-btn etra-btn--ghost etra-btn--sm">
-            تعذّر عليّ يوتيوب — أرفع المقطع عبر المنصة
+            {uploadLabel(mode, onBehalfOf)}
             <input
               type="file"
               accept="video/mp4,video/webm,video/quicktime"
@@ -350,7 +429,16 @@ const PROCESSING_TEXT: Record<ProcessingStatus, string> = {
  * والاستكمال (حتى بعد إغلاق الصفحة: اختيار الملف نفسه يكمل من حيث توقّف)،
  * ثم متابعة المعالجة والمراجعة حتى يصير المقطع في الدرس.
  */
-function CranlUploader({ lessonId, uploads, limits, refresh, loadError }: UploaderProps) {
+function CranlUploader({
+  lessonId,
+  uploads,
+  limits,
+  refresh,
+  loadError,
+  mode,
+  onBehalfOf,
+  current,
+}: UploaderProps) {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -498,6 +586,7 @@ function CranlUploader({ lessonId, uploads, limits, refresh, loadError }: Upload
 
   return (
     <div className="lesson-video-uploader lesson-video-uploader--cranl">
+      <CurrentVideoNote current={current} mode={mode} />
       {progress && active ? (
         <div className="lvu-progress" role="status" aria-live="polite">
           <div className="lvu-progress__head">
@@ -575,6 +664,7 @@ function CranlUploader({ lessonId, uploads, limits, refresh, loadError }: Upload
       ) : pending ? (
         <ProcessingStatusCard
           upload={pending}
+          admin={mode === "admin"}
           busy={busy}
           onPreview={() => setPreview(pending.id)}
           onRetry={() => void retry(pending.id)}
@@ -619,11 +709,16 @@ function CranlUploader({ lessonId, uploads, limits, refresh, loadError }: Upload
             </div>
           ) : (
             <label className="lvu-drop__label">
-              <span className="lvu-drop__title">تعذّر عليّ يوتيوب — أرفع المقطع عبر المنصة</span>
+              <span className="lvu-drop__title">{uploadLabel(mode, onBehalfOf)}</span>
               <span className="lvu-drop__hint">
                 اسحب الملف هنا أو اضغط للاختيار · {direct ? "MP4 أو WebM" : "MP4 أو MOV أو WebM أو MKV"} · حتى{" "}
                 {limits?.maxUploadMb ?? 0} م.ب
               </span>
+              {mode === "admin" ? (
+                <span className="lvu-drop__hint">
+                  يُعتمد تلقائياً بعد المعالجة ويُبلَّغ المرشد، ولا يُحسب على سقف رفعاته.
+                </span>
+              ) : null}
               <input
                 ref={inputRef}
                 type="file"
@@ -693,6 +788,7 @@ function CranlUploader({ lessonId, uploads, limits, refresh, loadError }: Upload
 
 function ProcessingStatusCard({
   upload,
+  admin,
   busy,
   onPreview,
   onRetry,
@@ -701,6 +797,8 @@ function ProcessingStatusCard({
   refresh,
 }: {
   upload: Upload;
+  /** رفعة الأدمن لا تنتظر مراجعة: تُعتمد ذاتياً حين تجهز. */
+  admin: boolean;
   busy: boolean;
   onPreview: () => void;
   onRetry: () => void;
@@ -715,7 +813,8 @@ function ProcessingStatusCard({
   return (
     <div className={`lvu-status${failed ? " lvu-status--error" : ready ? " lvu-status--ok" : ""}`} role="status">
       <p>
-        <strong>«{upload.fileName}»</strong> — {PROCESSING_TEXT[status]}
+        <strong>«{upload.fileName}»</strong> —{" "}
+        {admin && ready ? "جاهز — يُنشر في الدرس تلقائياً خلال لحظات" : PROCESSING_TEXT[status]}
         {status === "PROCESSING" && upload.processingProgress != null ? ` (${upload.processingProgress}%)` : ""}
       </p>
       {status === "PROCESSING" || status === "QUEUED" ? (
@@ -725,7 +824,7 @@ function ProcessingStatusCard({
       ) : null}
       {ready ? (
         <p className="lvu-meta">
-          لا يراه الطلاب قبل موافقة الإدارة.
+          {admin ? "رفعتك تُعتمد ذاتياً — لا طابور مراجعة." : "لا يراه الطلاب قبل موافقة الإدارة."}
           {upload.renditions?.length ? ` الجودات: ${upload.renditions.map((r) => r.name).join("، ")}.` : ""}
         </p>
       ) : null}

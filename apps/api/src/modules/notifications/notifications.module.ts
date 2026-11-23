@@ -8,13 +8,16 @@ import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { BrowserPushController } from './browser-push.controller';
 import { BrowserPushService } from './browser-push.service';
+import { AdminNotificationsController } from './admin-notifications.controller';
+import { AdminNotificationsService } from './admin-notifications.service';
 
 @Global()
 @Module({
-  controllers: [NotificationsController, BrowserPushController],
+  controllers: [NotificationsController, BrowserPushController, AdminNotificationsController],
   providers: [
     NotificationsService,
     BrowserPushService,
+    AdminNotificationsService,
     MessagingService,
     NoopMessageChannel,
     WhatsAppCloudChannel,

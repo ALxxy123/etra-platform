@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { sendNotification, WebPushError } from 'web-push';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { webOrigin } from '../mail/mail.templates';
+import { buildPushPayload, type PushPayload, testPushPayload } from './push-payload';
 
 export function allowedPushEndpoint(value: string) {
   try {
@@ -17,13 +19,22 @@ export function allowedPushEndpoint(value: string) {
 }
 
 export type DeviceSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
+type VapidSettings = { publicKey: string; privateKey: string; subject: string };
+type StoredDevice = { id: string; endpoint: string; p256dh: string; auth: string; updatedAt: Date };
+export type PushOutcome = 'sent' | 'gone' | 'failed';
+
+/** ما يُحجز في كل دورة، والمتوازي منه — إعلانٌ لآلاف لا يخنق الخادم. */
+const BATCH = 100;
+const CONCURRENCY = 10;
+/** إشعارٌ لم يُسلَّم خلال ساعة فقد قيمته على شاشة القفل (تذكير جلسة فاتت مثلاً). */
+const STALE_MS = 3_600_000;
 
 @Injectable()
 export class BrowserPushService {
   private readonly logger = new Logger(BrowserPushService.name);
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
-  private settings() {
+  private settings(): VapidSettings | null {
     const publicKey = this.config.get<string>('WEB_PUSH_PUBLIC_KEY')?.trim();
     const privateKey = this.config.get<string>('WEB_PUSH_PRIVATE_KEY')?.trim();
     const subject = this.config.get<string>('WEB_PUSH_SUBJECT')?.trim();
@@ -39,11 +50,12 @@ export class BrowserPushService {
       active: endpoint && settings ? Boolean(await this.prisma.browserPushSubscription.findFirst({
         where: { userId, endpoint }, select: { id: true },
       })) : false,
+      devices: settings ? await this.prisma.browserPushSubscription.count({ where: { userId } }) : 0,
     };
   }
 
   async add(userId: string, subscription: DeviceSubscription) {
-    if (!this.settings()) throw new ServiceUnavailableException('إشعارات المتصفح غير مفعّلة حاليًا.');
+    if (!this.settings()) throw new ServiceUnavailableException('إشعارات الجوال غير مفعّلة على المنصة حاليًا.');
     const { endpoint, keys } = subscription;
     await this.prisma.$transaction(async (tx) => {
       const lock = `etra:browser-push:${userId}`;
@@ -54,7 +66,7 @@ export class BrowserPushService {
         throw new ConflictException('تعذّر ربط هذا المتصفح بالحساب.');
       }
       if (existing?.userId !== userId && await tx.browserPushSubscription.count({ where: { userId } }) >= 5) {
-        throw new ConflictException('يمكن تفعيل التنبيهات على خمسة متصفحات لكل حساب.');
+        throw new ConflictException('يمكن تفعيل التنبيهات على خمسة أجهزة لكل حساب. أوقفها على جهاز قديم أولاً.');
       }
       await tx.browserPushSubscription.upsert({
         where: { endpoint }, create: { userId, endpoint, ...keys },
@@ -69,45 +81,88 @@ export class BrowserPushService {
     return { active: false };
   }
 
-  @Cron('*/15 * * * * *', { name: 'browser-push', waitForCompletion: true })
-  async dispatch(now = new Date()) {
+  /**
+   * إشعار تجريبي فوري لأجهزة المستخدم نفسه فقط — لا يمرّ بالطابور، والنتيجة
+   * تعود للواجهة: «وصل لجهازين، وفشل واحد» بدل انتظارٍ صامت.
+   * إن أُرسل `endpoint` اقتصر على ذلك الجهاز (الجهاز الذي ضغط الزر).
+   */
+  async sendTest(user: { id: string; role: string }, endpoint?: string) {
     const settings = this.settings();
-    if (!settings) return;
-    const recent = new Date(now.getTime() - 3_600_000);
+    if (!settings) throw new ServiceUnavailableException('إشعارات الجوال غير مفعّلة على المنصة حاليًا.');
+    const devices = await this.prisma.browserPushSubscription.findMany({
+      where: { userId: user.id, ...(endpoint ? { endpoint } : {}) }, take: 5,
+    });
+    const payload = testPushPayload(user.role);
+    const outcomes = await Promise.all(devices.map((device) => this.push(device, payload, settings, 60)));
+    return {
+      devices: devices.length,
+      delivered: outcomes.filter((o) => o === 'sent').length,
+      removed: outcomes.filter((o) => o === 'gone').length,
+      failed: outcomes.filter((o) => o === 'failed').length,
+    };
+  }
+
+  /** يسلّم جهازاً واحداً. اشتراكٌ انتهى عند المزوّد (404/410) يُحذف. */
+  private async push(device: StoredDevice, payload: PushPayload, settings: VapidSettings, ttl = 3600): Promise<PushOutcome> {
+    if (!allowedPushEndpoint(device.endpoint)) return 'failed';
+    try {
+      await sendNotification(
+        { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
+        JSON.stringify(payload),
+        { vapidDetails: settings, timeout: 4500, TTL: ttl, urgency: 'high' },
+      );
+      return 'sent';
+    } catch (error) {
+      if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
+        await this.prisma.browserPushSubscription.deleteMany({ where: { id: device.id, updatedAt: device.updatedAt } });
+        return 'gone';
+      }
+      this.logger.warn(`تعذّر تسليم إشعار جوال؛ الإشعار محفوظ داخل الحساب. ${error instanceof WebPushError ? error.statusCode : ''}`);
+      return 'failed';
+    }
+  }
+
+  @Cron('*/5 * * * * *', { name: 'browser-push', waitForCompletion: true })
+  async dispatch(now = new Date()): Promise<number> {
+    const settings = this.settings();
+    if (!settings) return 0;
+    const recent = new Date(now.getTime() - STALE_MS);
+    // ما فات وقته، وما لا جهاز لصاحبه — لا شيء يُسلَّم، فيخرج من الفهرس الجزئي.
     await this.prisma.notification.updateMany({
-      where: { browserPushDueAt: { lt: recent } }, data: { browserPushDueAt: null },
+      where: {
+        browserPushDueAt: { not: null },
+        OR: [{ browserPushDueAt: { lt: recent } }, { user: { browserPushSubscriptions: { none: {} } } }],
+      },
+      data: { browserPushDueAt: null },
     });
     const due = await this.prisma.notification.findMany({
       where: { browserPushDueAt: { gte: recent, lte: now } },
-      orderBy: { browserPushDueAt: 'asc' }, take: 20,
-      select: { id: true, userId: true, browserPushDueAt: true, createdAt: true },
+      orderBy: { browserPushDueAt: 'asc' }, take: BATCH,
+      select: {
+        id: true, userId: true, title: true, message: true, data: true, dedupeKey: true,
+        browserPushDueAt: true, createdAt: true, user: { select: { role: true } },
+      },
     });
-    for (const row of due) {
-      const claimed = await this.prisma.notification.updateMany({
-        where: { id: row.id, browserPushDueAt: row.browserPushDueAt },
-        data: { browserPushDueAt: null },
-      });
-      if (!claimed.count) continue;
-      const devices = await this.prisma.browserPushSubscription.findMany({
-        where: { userId: row.userId, createdAt: { lte: row.createdAt }, user: { status: 'ACTIVE', deletedAt: null } },
-        take: 5,
-      });
-      await Promise.all(devices.filter((device) => allowedPushEndpoint(device.endpoint)).map(async (device) => {
-        try {
-          // The lock screen never receives the learner's identity or notification body.
-          await sendNotification(
-            { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
-            JSON.stringify({ type: 'etra_alert' }),
-            { vapidDetails: settings, timeout: 4500, TTL: 3600, topic: 'etra_alert' },
-          );
-        } catch (error) {
-          if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
-            await this.prisma.browserPushSubscription.deleteMany({ where: { id: device.id, updatedAt: device.updatedAt } });
-          } else {
-            this.logger.warn('تعذّر تسليم تنبيه متصفح؛ الإشعار محفوظ داخل الحساب.');
-          }
-        }
+    const origin = webOrigin();
+    let sent = 0;
+    for (let i = 0; i < due.length; i += CONCURRENCY) {
+      const results = await Promise.all(due.slice(i, i + CONCURRENCY).map(async (row) => {
+        // مطالبة ذرّية: نسختان من الخادم لا تُرسلان الإشعار نفسه مرتين.
+        const claimed = await this.prisma.notification.updateMany({
+          where: { id: row.id, browserPushDueAt: row.browserPushDueAt },
+          data: { browserPushDueAt: null },
+        });
+        if (!claimed.count) return 0;
+        const devices = await this.prisma.browserPushSubscription.findMany({
+          where: { userId: row.userId, createdAt: { lte: row.createdAt }, user: { status: 'ACTIVE', deletedAt: null } },
+          take: 5,
+        });
+        const payload = buildPushPayload(row, row.user?.role, origin);
+        const outcomes = await Promise.all(devices.map((device) => this.push(device, payload, settings)));
+        return outcomes.filter((o) => o === 'sent').length;
       }));
+      sent += results.reduce((a, b) => a + b, 0);
     }
+    return sent;
   }
 }

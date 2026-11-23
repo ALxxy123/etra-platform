@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import {
@@ -8,6 +8,7 @@ import {
 import { VIDEO_OBJECT_STORE, type VideoObjectStore } from '../storage/video-object-store';
 import { processingMode, uploadProvider } from '../video-config';
 import { videoCounters } from '../video-events';
+import { buildCourseVideoOverview } from './course-video-overview';
 
 const PAGE_SIZE = 50;
 /** عاملٌ لم ينبض منذ دقيقة ونصف يُعدّ متوقّفاً (النبض كل ٣٠ ثانية). */
@@ -79,6 +80,93 @@ export class LessonVideoAdminService {
       this.prisma.lessonVideoUpload.count({ where }),
     ]);
     return { rows, total, page: filter.page, pageSize: PAGE_SIZE };
+  }
+
+  /**
+   * مقاطع دروس معسكرٍ واحد — شاشة «الرفع نيابةً عن المرشد».
+   *
+   * الأدمن يرفع عبر المسارات نفسها التي يرفع بها المرشد (`ensureCanManageCourse`
+   * يسمح له بكل معسكر، ورفعته تُعتمد ذاتياً). ما ينقصه نظرةٌ على المعسكر كله:
+   * أي درسٍ بلا مقطع، ومن رفع الحالي، وهل للمرشد رفعةٌ تنتظر مراجعته — كي لا
+   * يرفع فوق مقطعٍ ينتظر بدل أن يعتمده.
+   */
+  async courseLessons(courseId: string) {
+    const course = await this.prisma.course.findFirst({
+      where: { id: courseId, deletedAt: null },
+      select: {
+        id: true,
+        title: true,
+        kind: true,
+        mentor: { select: { id: true, fullName: true, email: true } },
+        modules: {
+          where: { deletedAt: null },
+          orderBy: { order: 'asc' },
+          select: {
+            id: true,
+            title: true,
+            order: true,
+            lessons: {
+              where: { deletedAt: null },
+              orderBy: { order: 'asc' },
+              select: {
+                id: true,
+                title: true,
+                type: true,
+                order: true,
+                videoUrl: true,
+                bunnyVideoId: true,
+                videoUploadId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!course) throw new NotFoundException('المعسكر غير موجود');
+
+    const lessons = course.modules.flatMap((m) => m.lessons);
+    const lessonIds = lessons.map((l) => l.id);
+    const activeIds = lessons.flatMap((l) => (l.videoUploadId ? [l.videoUploadId] : []));
+    const bunnyIds = lessons.flatMap((l) => (l.bunnyVideoId ? [l.bunnyVideoId] : []));
+    const uploads = lessonIds.length
+      ? await this.prisma.lessonVideoUpload.findMany({
+          where: {
+            OR: [
+              { lessonId: { in: lessonIds }, status: 'PENDING' },
+              ...(activeIds.length ? [{ id: { in: activeIds } }] : []),
+              ...(bunnyIds.length
+                ? [{ bunnyVideoId: { in: bunnyIds }, status: 'APPROVED' as const }]
+                : []),
+            ],
+          },
+          select: {
+            id: true,
+            lessonId: true,
+            provider: true,
+            fileName: true,
+            status: true,
+            bunnyVideoId: true,
+            sizeMb: true,
+            processingStatus: true,
+            processingProgress: true,
+            reviewedAt: true,
+            createdAt: true,
+            uploadedBy: { select: { id: true, fullName: true, email: true, role: true } },
+          },
+        })
+      : [];
+
+    return {
+      course: {
+        id: course.id,
+        title: course.title,
+        kind: course.kind,
+        mentor: course.mentor
+          ? { id: course.mentor.id, name: course.mentor.fullName?.trim() || course.mentor.email }
+          : null,
+      },
+      ...buildCourseVideoOverview(course.modules, uploads),
+    };
   }
 
   async stats() {

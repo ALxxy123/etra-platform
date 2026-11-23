@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BRAND } from '@etra/constants';
@@ -10,6 +11,11 @@ export interface PageMeta {
   description: string;
   canonical: string;
   image?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  imageAlt?: string;
+  /** Private pages (meeting links): shared as a card, never indexed. */
+  noindex?: boolean;
   /** `article` للمقالات، `website` لغيرها — تقرأه شبكات التواصل. */
   type: 'website' | 'article';
   /** بيانات منظّمة (schema.org) تُحقن كتلة `application/ld+json`. */
@@ -341,6 +347,9 @@ export class SeoService {
       };
     }
 
+    const live = await this.liveMeta(clean);
+    if (live) return live;
+
     const staticPage = STATIC_PAGES[clean];
     if (staticPage) {
       return {
@@ -352,6 +361,78 @@ export class SeoService {
       };
     }
 
+    return null;
+  }
+
+  /** One branded live card for every live link; private pages are never indexed. */
+  private liveCard(path: string, title: string, description: string): PageMeta {
+    return {
+      title,
+      description,
+      canonical: `${this.origin}${path}`,
+      image: `${this.origin}${LIVE_IMAGE.path}`,
+      imageWidth: LIVE_IMAGE.width,
+      imageHeight: LIVE_IMAGE.height,
+      imageAlt: 'بث مباشر على منصة إترا',
+      type: 'website',
+      noindex: true,
+    };
+  }
+
+  /**
+   * Live links shared on WhatsApp: `/meet/join/<secret>` (meeting invite or share
+   * link), `/meet/<id>` and the bootcamp classroom. Crawlers do not run JavaScript,
+   * so without this they showed the site's generic card.
+   *
+   * A meeting card shows only what the link holder already sees on the join page
+   * (`LiveMeetingService.preview`): title, state and start time. An unknown, ended,
+   * revoked or expired link gets the generic live card with no meeting data.
+   */
+  private async liveMeta(clean: string): Promise<PageMeta | null> {
+    const join = /^\/meet\/join\/([A-Za-z0-9_-]{20,200})$/.exec(clean);
+    if (join) {
+      const invite = await this.prisma.liveMeetingInvite.findUnique({
+        where: { tokenHash: createHash('sha256').update(join[1] ?? '').digest('hex') },
+        select: {
+          revokedAt: true,
+          expiresAt: true,
+          maxUses: true,
+          useCount: true,
+          meeting: { select: { title: true, status: true, startsAt: true } },
+        },
+      });
+      const usable =
+        invite &&
+        !invite.revokedAt &&
+        invite.expiresAt > new Date() &&
+        (invite.maxUses == null || invite.useCount < invite.maxUses) &&
+        (invite.meeting.status === 'RUNNING' || invite.meeting.status === 'SCHEDULED');
+      if (!usable) return this.liveCard(clean, 'بث مباشر على إترا', LIVE_JOIN_LINE);
+      const { title, status, startsAt } = invite.meeting;
+      return status === 'RUNNING'
+        ? this.liveCard(clean, `🔴 مباشر الآن · ${title}`, `الاجتماع جارٍ الآن. ${LIVE_JOIN_LINE}`)
+        : this.liveCard(clean, `بث مباشر · ${title}`, `يبدأ ${riyadhTime(startsAt)}. ${LIVE_JOIN_LINE}`);
+    }
+
+    if (/^\/meet\/[0-9a-f-]{36}$/i.test(clean)) {
+      // A bare meeting id is not a secret: no title for whoever happens to see the URL.
+      return this.liveCard(clean, 'اجتماع مباشر على إترا', `سجّل دخولك بحسابك في إترا لتنضم. ${LIVE_JOIN_LINE}`);
+    }
+
+    const classroom = /^\/(?:student|mentor|admin)\/classroom\/([0-9a-f-]{36})$/i.exec(clean);
+    if (classroom) {
+      const session = await this.prisma.liveSession.findFirst({
+        where: { id: classroom[1] ?? '', deletedAt: null, delivery: 'ETRA_LIVE', courseId: { not: null } },
+        select: { title: true, startAt: true, course: { select: { title: true } } },
+      });
+      if (!session) return this.liveCard(clean, 'فصل إترا المباشر', LIVE_JOIN_LINE);
+      const course = session.course?.title;
+      return this.liveCard(
+        clean,
+        `بث مباشر · ${session.title}${course ? ` — ${course}` : ''}`,
+        `جلسة المعسكر المباشرة ${riyadhTime(session.startAt)}. سجّل دخولك بحسابك في إترا وادخل الفصل من المتصفح مباشرة.`,
+      );
+    }
     return null;
   }
 
@@ -387,6 +468,24 @@ export class SeoService {
       ...(contributors.length ? { contributor: contributors.map(organization) } : {}),
     };
   }
+}
+
+/** apps/web/public/og/live.png, rendered from apps/web/scripts/og/live-card.html. */
+const LIVE_IMAGE = { path: '/og/live.png', width: 1200, height: 630 };
+const LIVE_JOIN_LINE = 'اضغط الرابط وانضم من المتصفح مباشرة على منصة إترا، بلا تطبيق.';
+
+/** «الاثنين 23 نوفمبر، 8:00 م» in Riyadh time, Gregorian, Latin digits. */
+function riyadhTime(date: Date): string {
+  return new Intl.DateTimeFormat('ar-SA', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Riyadh',
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+  }).format(date);
 }
 
 /** وصف يتجاوز ~١٦٠ محرفاً يُبتر في نتائج البحث — نبتره نحن عند حدّ كلمة. */

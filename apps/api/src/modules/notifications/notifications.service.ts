@@ -15,6 +15,19 @@ export interface CreateNotificationParams {
   data?: Prisma.InputJsonValue;
   dedupeKey?: string;
   browserPushDueAt?: Date;
+  /**
+   * إشعار الجوال (Web Push) لمن فعّله على أجهزته. الافتراضي نعم: كل إشعار
+   * داخل المنصة يصل الجوال كما في تطبيقات الجوال. `false` يبقيه داخل الحساب.
+   */
+  push?: boolean;
+}
+
+/** يحوّل خيار `push` إلى موعد التسليم الذي يقرؤه `BrowserPushService`. */
+export function withPushSchedule<T extends { push?: boolean; browserPushDueAt?: Date }>(
+  params: T,
+): Omit<T, 'push'> & { browserPushDueAt: Date | null } {
+  const { push = true, ...rest } = params;
+  return { ...rest, browserPushDueAt: push ? (rest.browserPushDueAt ?? new Date()) : null };
 }
 
 @Injectable()
@@ -30,7 +43,7 @@ export class NotificationsService {
 
   /** يحفظ الإشعار في DB ويبثّه فوراً عبر Socket.io */
   async create(params: CreateNotificationParams): Promise<Notification> {
-    const data = { ...params };
+    const data = withPushSchedule(params);
     const notification = params.dedupeKey
       ? await this.prisma.notification.upsert({
           where: { dedupeKey: params.dedupeKey },
@@ -66,8 +79,9 @@ export class NotificationsService {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return 0;
 
+    const scheduled = withPushSchedule(params);
     const created = await this.prisma.notification.createManyAndReturn({
-      data: unique.map((userId) => ({ ...params, userId })),
+      data: unique.map((userId) => ({ ...scheduled, userId })),
     });
     for (const notification of created) {
       if (await this.canEmit(notification)) this.realtime.emitToUser(

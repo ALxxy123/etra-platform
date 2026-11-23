@@ -93,6 +93,18 @@ export class LiveClassroomService {
       .includes(user.id);
   }
 
+  /**
+   * The classroom gate. Staff and private testers pass `allowed()`. A student's
+   * authorization is the session itself: the mentor chose ETRA_LIVE delivery for this
+   * bootcamp session, and `SessionAccessService` proves participation and current
+   * enrollment (re-checked by the reconciler every few seconds). Requiring a student
+   * UUID allowlist as well let a mentor start a real bootcamp classroom that every
+   * enrolled student was refused (404) — the 22 Nov 2026 incident.
+   */
+  classroomAllowed(user: Pick<AuthUser, "id" | "role">, session: { delivery: string }) {
+    return this.allowed(user) || (user.role === "STUDENT" && session.delivery === "ETRA_LIVE");
+  }
+
   availability(user: AuthUser) {
     const enabled = this.enabled() && this.allowed(user);
     return { enabled, meetings: enabled, admin: enabled && user.role === "ADMIN" };
@@ -120,10 +132,15 @@ export class LiveClassroomService {
   }
 
   private async session(user: AuthUser, id: string, manage = false, tx?: Tx) {
-    this.requireEnabled(user);
+    // Master switch first; non-students outside the gate learn nothing about the session.
+    if (!this.enabled() || (user.role !== "STUDENT" && !this.allowed(user)))
+      throw new NotFoundException("الفصل المباشر غير متاح");
+    this.livekit.settings();
     const session = manage
       ? await this.access.ensureCanManage(user, id, tx)
       : await this.access.ensureCanView(user, id, new Date(), tx);
+    if (!this.classroomAllowed(user, session))
+      throw new NotFoundException("الفصل المباشر غير متاح");
     if (!session.courseId)
       throw new ForbiddenException("التجربة الخاصة متاحة لجلسات المعسكرات فقط");
     return session;
@@ -557,7 +574,7 @@ export class LiveClassroomService {
           const user = await tx.user.findFirst({
             where: { id: admission.userId, status: "ACTIVE", deletedAt: null },
           });
-          if (!user || !this.allowed(user) || classroom.blockedUserIds.includes(user.id)) {
+          if (!user || !this.classroomAllowed(user, session) || classroom.blockedUserIds.includes(user.id)) {
             revoked = true;
             break;
           }

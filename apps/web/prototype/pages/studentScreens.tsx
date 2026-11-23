@@ -119,7 +119,7 @@ type StudentNotification = {
   message: string
   type: string
   createdAt: string
-  data?: { kind?: string; slug?: string; scope?: string; threadId?: string } | null
+  data?: { kind?: string; slug?: string; scope?: string; threadId?: string; link?: string } | null
 }
 
 type StudentCertificate = {
@@ -1584,7 +1584,7 @@ export function StudentNotifications() {
           {actionError}
         </p>
       ) : null}
-      <p><Link to="/install-app">إعدادات إشعارات المتصفح</Link></p>
+      <p><Link to="/install-app">إشعارات الجوال: التفعيل والتجربة</Link></p>
       <DashboardResourceState
         state={notifications}
         emptyTitle="لا توجد إشعارات حالياً"
@@ -1609,6 +1609,11 @@ export function StudentNotifications() {
                       : `/${role === 'MENTOR' ? 'mentor' : 'student'}/ambassador?section=${section}`
                   }
                   actionLabel = data.scope === 'reports' ? 'افتح الإشراف' : 'افتح المحادثة'
+                }
+                // رابط داخلي محفوظ مع الإشعار (إعلان، إشعار من الإدارة، دفعة) — `//host` لا يمرّ.
+                if (!destination && typeof data?.link === 'string' && /^\/(?!\/)/.test(data.link)) {
+                  destination = data.link
+                  actionLabel = 'افتح'
                 }
                 const content = (
                   <>

@@ -1,0 +1,68 @@
+<!doctype html>
+<!--
+  Source of public/og/live.png — the share card of every live link (meeting invites,
+  share links, bootcamp classrooms). Rendered by scripts/render-og-live.mjs in a real
+  browser: Satori (next/og) mis-measures Arabic words and leaves uneven gaps.
+  Re-render after editing:  node apps/web/scripts/render-og-live.mjs
+-->
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Etra; src: url("../../fonts/thmanyah-sans-regular.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: Etra; src: url("../../fonts/thmanyah-sans-bold.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: Etra; src: url("../../fonts/thmanyah-sans-black.woff2") format("woff2"); font-weight: 800; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; background: #0b0817; }
+  .card {
+    position: absolute; inset: 0; width: 1200px; height: 630px; direction: rtl;
+    font-family: Etra, sans-serif;
+    color: #fff;
+    background:
+      radial-gradient(circle at 50% 36%, rgba(239, 68, 68, .20) 0, rgba(11, 8, 23, 0) 30%),
+      radial-gradient(circle at 50% 12%, #2d1568 0, #0b0817 62%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  /* Broadcast rings around the badge: quiet, in brand violet. */
+  .rings { position: absolute; top: 40%; left: 50%; width: 0; height: 0; direction: ltr; }
+  .rings i {
+    position: absolute; left: 0; top: 0; border-radius: 50%; border: 2px solid rgba(134, 59, 255, .16);
+    transform: translate(-50%, -50%);
+  }
+  .rings i:nth-child(1) { width: 560px; height: 560px; }
+  .rings i:nth-child(2) { width: 820px; height: 820px; border-color: rgba(134, 59, 255, .10); }
+  .rings i:nth-child(3) { width: 1100px; height: 1100px; border-color: rgba(134, 59, 255, .06); }
+  .content { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: -10px; }
+  .logo {
+    width: 96px; height: 96px; border-radius: 24px; background: #fff;
+    display: grid; place-items: center; box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  }
+  .logo img { width: 76px; height: 76px; }
+  .badge {
+    margin-top: 30px; display: inline-flex; align-items: center; gap: 14px;
+    padding: 11px 28px 11px 30px; border-radius: 999px; background: #ef4444;
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, .16), 0 12px 30px rgba(239, 68, 68, .30);
+    font-weight: 700; font-size: 30px; line-height: 1;
+  }
+  .badge .dot { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 6px rgba(255, 255, 255, .28); }
+  .badge .latin { font-family: system-ui, sans-serif; letter-spacing: 3px; font-size: 24px; opacity: .92; }
+  h1 { margin-top: 30px; font-weight: 800; font-size: 86px; line-height: 1.1; letter-spacing: 0; }
+  p { margin-top: 14px; font-size: 36px; color: #cbb8ff; }
+  .site { margin-top: 34px; display: flex; align-items: center; gap: 22px; font-size: 26px; color: #a395d6; direction: ltr; font-family: system-ui, sans-serif; letter-spacing: .5px; }
+  .site span { width: 110px; height: 5px; border-radius: 999px; background: #863bff; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="rings"><i></i><i></i><i></i></div>
+  <div class="content">
+    <div class="logo"><img src="../../public/etralogo.png" alt=""></div>
+    <div class="badge"><span class="dot"></span>مباشر <span class="latin">LIVE</span></div>
+    <h1>بث مباشر على إترا</h1>
+    <p>انضم من المتصفح مباشرة، بلا تطبيق</p>
+    <div class="site"><span></span>etra.sa<span></span></div>
+  </div>
+</div>
+</body>
+</html>

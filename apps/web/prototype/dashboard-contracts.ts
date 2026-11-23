@@ -430,6 +430,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       // CranL (1.57.0): الأجزاء الواصلة للاستكمال، ومعاينة المرشد بعد المعالجة.
       "/lesson-videos/:id/parts",
       "/lesson-videos/:id/preview",
+      // 1.89.0: المقطع العامل في الدرس ومن رفعه — يرى المرشد ما رفعته الإدارة عنه.
+      "/lesson-videos/lessons/:lessonId/current",
     ],
     writes: [
       "/courses",
@@ -814,6 +816,13 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     ],
   },
   {
+    route: "/admin/send-notification",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminSendNotification.tsx",
+    reads: ["/users"],
+    writes: ["/notifications/admin/send"],
+  },
+  {
     route: "/admin/support",
     role: "ADMIN",
     source: "apps/web/prototype/pages/admin/SupportWorkspace.tsx",
@@ -1049,6 +1058,35 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/lesson-videos/admin/:id/approve",
       "/lesson-videos/admin/:id/reject",
       "/lesson-videos/admin/:id/retry-processing",
+    ],
+  },
+  /*
+   * الرفع نيابةً عن المرشد (1.89.0): رافع المرشد نفسه بوضع الأدمن، فيكتب في
+   * مسارات المؤلِّف ذاتها — والخادم يعتمد رفعة الأدمن ذاتياً ويُبلغ المرشد.
+   */
+  {
+    route: "/admin/bootcamps/:courseId/videos",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminBootcampVideos.tsx",
+    reads: [
+      "/lesson-videos/admin/courses/:courseId",
+      "/lesson-videos/mine",
+      "/lesson-videos/availability",
+      "/lesson-videos/lessons/:lessonId/current",
+      "/lesson-videos/:id/parts",
+      "/lesson-videos/:id/preview",
+    ],
+    writes: [
+      "/lesson-videos/upload",
+      "/lesson-videos/:id/parts",
+      "/lesson-videos/:id/complete",
+      "/lesson-videos/:id/retry-processing",
+      "/lesson-videos/:id/subtitles/upload",
+      "/lesson-videos/:id/subtitles/finalize",
+      "/lesson-videos/:id/subtitles/:language",
+      "/lesson-videos/:id/thumbnail/upload",
+      "/lesson-videos/:id/thumbnail/finalize",
+      "/lesson-videos/:id",
     ],
   },
   {
