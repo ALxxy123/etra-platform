@@ -211,7 +211,7 @@ export function BootcampDiscordSettings({ courseId }: { courseId: string }) {
         <ul style={{ margin: 0, paddingInlineStart: 0, listStyle: "none", display: "grid", gap: 6 }}>
           {checks.map((check) => (
             <li key={check.key} style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 14 }}>
-              <span aria-hidden style={{ color: check.ok ? "#0f7a4a" : "#a52828", fontWeight: 700 }}>
+              <span aria-hidden style={{ color: check.ok ? "var(--admin-ink-success, #0f7a4a)" : "var(--admin-ink-error, #a52828)", fontWeight: 700 }}>
                 {check.ok ? "✓" : "✗"}
               </span>
               <span>
