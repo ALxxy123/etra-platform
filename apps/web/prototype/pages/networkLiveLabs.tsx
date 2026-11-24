@@ -357,7 +357,7 @@ function Workspace({ initial, onExit }: { initial: Attempt; onExit: () => void }
             ))}
           </div>
           <pre ref={terminal} className="nl-terminal" dir="ltr" aria-label={`مخرجات ${node}`} aria-live="polite">
-            {outputs[node] || `ETRA Network Labs — ${node.toUpperCase()}\nاكتب show version للتحقق من الجهاز، أو اختر أمرًا من القائمة.`}
+            {outputs[node] || `ETRA Network Labs — ${node.toUpperCase()}\nاكتب show ip interface brief لفحص منافذ الجهاز، أو اختر أمرًا من القائمة.`}
           </pre>
           <form className="nl-prompt" onSubmit={submitCommand}>
             <label htmlFor="cisco-command" className="nl-sr">

@@ -21,6 +21,7 @@ import {
   liveLabUpdate,
   liveTemplateSchema,
   pilotCommand,
+  learnerOutput,
   type LiveTemplate,
 } from "./network-live.policy";
 
@@ -542,7 +543,7 @@ export class NetworkLiveService {
     try {
       const reply = await this.runtime.call(attempt.id, "command", { node, command: parsed.data });
       await audit("ok");
-      return { output: typeof reply.output === "string" ? reply.output : "" };
+      return { output: typeof reply.output === "string" ? learnerOutput(reply.output) : "" };
     } catch (error) {
       await audit(error instanceof NetworkAgentError && error.code === "unsupported_command" ? "rejected" : "error");
       throw await this.translateFor(attempt.id, error);

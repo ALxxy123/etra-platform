@@ -54,6 +54,9 @@ const MANAGEMENT_PORT = /(?<![a-z0-9])e[a-z]*\s*0\/0(?![0-9])/i;
 const PRIVATE_TARGET = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
 export function commandRisky(command: string): boolean {
+  const [verb, subject] = command.toLowerCase().trim().split(/\s+/);
+  if (verb && subject && "show".startsWith(verb) &&
+      ["version", "hardware", "tech-support"].some((word) => word.startsWith(subject))) return true;
   if (MANAGEMENT_PORT.test(command)) return true;
   return command
     .toLowerCase()
@@ -62,6 +65,13 @@ export function commandRisky(command: string): boolean {
       (token) =>
         token.length >= 3 && RISKY_KEYWORDS.some((keyword) => keyword.startsWith(token)),
     );
+}
+
+export function learnerOutput(output: string): string {
+  return output
+    .replace(/^.*(?:username|secret|password).*$/gim, "[credentials hidden]")
+    .replace(/^.*(?:\bversion\s+\d|Cisco IOS|IOS-XE|System image file|ROM:|BOOTLDR:).*$/gim,
+      "[system information hidden]");
 }
 
 function reachesOutside(command: string): boolean {
@@ -77,7 +87,7 @@ export const pilotCommand = z
   .min(1)
   .max(180)
   .refine(
-    (v) => /^[a-zA-Z0-9 ./_-]+$/.test(v) && !commandRisky(v) && !reachesOutside(v),
+    (v) => /^[a-zA-Z0-9 ,./_-]+$/.test(v) && !commandRisky(v) && !reachesOutside(v),
     "هذا الأمر خارج نطاق هذا التمرين",
   );
 

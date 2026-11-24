@@ -1,0 +1,71 @@
+{
+  "id": "bootcamp-day1-link",
+  "version": "1.0.0",
+  "title": "اليوم 1 · رابط لا يرد",
+  "description": "أصلح اتصال راوترين على الشبكة 10.250.1.0/24. المطلوب r1=10.250.1.1 وr2=10.250.1.2 على Ethernet0/1. افحص العنوان وحالة المنفذ بدل تغيير إعدادات عشوائية.",
+  "objectives": [
+    "العنوانان بالقناع 255.255.255.0 والمنفذان يعملان.",
+    "نفّذ من r1 الأمر ping 10.250.1.2 بنجاح كامل.",
+    "احفظ الإعدادات على كل جهاز عدّلته، ثم نفّذ ping إلى الوجهات المحددة من الأجهزة المحددة قبل تسليم الحل."
+  ],
+  "hints": [
+    "show ip interface brief",
+    "show running-config",
+    "ping 10.250.1.2"
+  ],
+  "nodes": [
+    {
+      "id": "r1",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - r1^\ninterface Ethernet0/1\n ip address 10.250.1.1 255.255.255.0\n no shutdown\nexit\n"
+    },
+    {
+      "id": "r2",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - r2^\ninterface Ethernet0/1\n ip address 10.250.1.22 255.255.255.0\n shutdown\nexit\n"
+    }
+  ],
+  "links": [
+    [
+      "r1:Ethernet0/1",
+      "r2:Ethernet0/1"
+    ]
+  ],
+  "commands": [
+    "show (ip interface brief|ip route|ip ospf neighbor|interfaces( status| trunk| Ethernet0/[1-3])?|vlan brief|mac address-table( dynamic)?|running-config|startup-config|spanning-tree( vlan (10|20|30))?)",
+    "enable",
+    "configure terminal",
+    "end",
+    "exit",
+    "write memory",
+    "no shutdown",
+    "shutdown",
+    "interface (Ethernet0/[1-3]|Vlan(10|20|30))",
+    "ip address 10\\.250\\.1\\.(1|2) 255\\.255\\.255\\.0",
+    "ping 10\\.250\\.1\\.[12]( repeat [1-5])?"
+  ],
+  "checks": [
+    {
+      "kind": "output-contains",
+      "node": "r1",
+      "command": "show startup-config",
+      "expected": [
+        "ip address 10.250.1.1 255.255.255.0"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "r2",
+      "command": "show startup-config",
+      "expected": [
+        "ip address 10.250.1.2 255.255.255.0"
+      ]
+    },
+    {
+      "kind": "ping",
+      "node": "r1",
+      "address": "10.250.1.2"
+    }
+  ],
+  "requireLearnerPing": true
+}

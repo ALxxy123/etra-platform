@@ -26,8 +26,8 @@ import catalog
 
 ROOT = Path(os.environ.get('NETWORK_LIVE_ROOT', '/srv/cranl/iol/pilot'))
 TOKEN = os.environ.get('NETWORK_LIVE_AGENT_TOKEN', '')
-MAX_SESSIONS = int(os.environ.get('NETWORK_LIVE_MAX_SESSIONS', '2'))
-MAX_NODES = int(os.environ.get('NETWORK_LIVE_MAX_NODES', '6'))
+MAX_SESSIONS = int(os.environ.get('NETWORK_LIVE_MAX_SESSIONS', '10'))
+MAX_NODES = int(os.environ.get('NETWORK_LIVE_MAX_NODES', '10'))
 SESSION_SECONDS = int(os.environ.get('NETWORK_LIVE_SESSION_MINUTES', '45')) * 60
 READY_SECONDS = 150          # device readiness budget after containerlab deploy
 ERROR_RETENTION = 15 * 60    # failed sessions stay visible to status polling
@@ -217,6 +217,7 @@ def deploy(session):
 
 
 def reset_devices(session):
+    session['successful_pings'] = []
     teardown(session)
     # Containerlab keeps NVRAM per lab folder; remove only this session's folder.
     lab_dir = session['path'] / ('clab-' + lab_name(session))
@@ -261,7 +262,7 @@ def snapshot(session):
 
 
 def new_session(id, template):
-    return {'id': id, 'slot': 0, 'password': secrets.token_hex(16), 'expires': time.time() + SESSION_SECONDS,
+    return {'id': id, 'slot': 0, 'password': secrets.token_hex(12), 'expires': time.time() + SESSION_SECONDS,
             'state': 'starting', 'reserved': True, 'network': 'pilot-' + id[:12] + '-mgmt',
             'path': ROOT / id, 'channels': {}, 'lock': threading.RLock(), 'template': template}
 
@@ -292,6 +293,18 @@ def grade(session):
         kind, node = check['kind'], check['node']
         if kind == 'ping':
             passed = 'Success rate is 100 percent' in cli(session, node, 'ping ' + check['address'] + ' repeat 5', fresh=True, timeout=30)
+            if session['template'].get('requireLearnerPing', False):
+                passed = passed and [node, check['address']] in session.get('successful_pings', [])
+        elif kind == 'saved-ip-routing':
+            output = cli(session, node, 'show startup-config', fresh=True)
+            passed = bool(re.search(r'(?m)^version\s+\d', output)) and not re.search(r'(?m)^no ip routing\s*$', output)
+        elif kind == 'saved-interface-up':
+            output = cli(session, node, 'show startup-config', fresh=True)
+            section = re.search(rf'(?ms)^interface {re.escape(check["interface"])}\s*\n(.*?)(?=^!|^interface |^end\b|\Z)', output)
+            passed = bool(section) and not re.search(r'(?m)^\s*shutdown\s*$', section.group(1))
+        elif kind == 'vlan-exists':
+            output = cli(session, node, 'show vlan brief', fresh=True)
+            passed = bool(re.search(rf'^{check["vlan"]}\s+{re.escape(check["name"])}\s+active\b', output, re.M))
         elif kind == 'output-contains':
             output = cli(session, node, check['command'], fresh=True)
             passed = all(expected in output for expected in check['expected'])
@@ -305,7 +318,8 @@ def grade(session):
         results.append(passed)
     passed = all(results)
     return {'passed': passed, 'score': 100 if passed else 0,
-            'output': 'اجتازت إعداداتك جميع شروط التمرين' if passed else 'لم تكتمل شروط التمرين بعد؛ راجع الأهداف والإعدادات المحفوظة'}
+            'output': 'Successful Machine — نجح الاتصال واجتازت إعداداتك جميع شروط التمرين' if passed else
+            'لم تكتمل الشروط؛ راجع الأهداف واحفظ الإعدادات ونفّذ ping ناجحًا إلى الوجهات المطلوبة من الأجهزة المحددة'}
 
 
 def handle(data):
@@ -355,6 +369,7 @@ def handle(data):
         acquire(session, 3)
         try:
             session['state'] = 'starting'
+            session['successful_pings'] = []
             persist(session)
         finally:
             session['lock'].release()
@@ -369,6 +384,20 @@ def handle(data):
             if session['state'] != 'running':
                 raise AgentError('busy', 409)
             output = cli(session, node, command)
+            tokens = command.lower().split()
+            probe = re.fullmatch(r'ping ([0-9.]+)(?: repeat [1-5])?', command, re.I)
+            proofs = session.setdefault('successful_pings', [])
+            if probe:
+                proof = [node, probe.group(1)]
+                if proof in proofs:
+                    proofs.remove(proof)
+                required = any(check.get('kind') == 'ping' and check['node'] == node and
+                               check['address'] == probe.group(1) for check in session['template']['checks'])
+                if required and 'Success rate is 100 percent' in output:
+                    proofs.append(proof)
+            elif tokens[0] not in ('show', 'enable', 'configure', 'end', 'exit', 'write'):
+                # A later configuration change requires a fresh learner test.
+                proofs.clear()
         except AgentError:
             close_channels(session)
             raise
@@ -378,7 +407,7 @@ def handle(data):
         finally:
             session['lock'].release()
         # Devices can echo hashed credentials in show run/start.
-        return {'output': re.sub(r'(?im)^.*(?:username|secret|password).*$', '[credentials hidden]', output)}
+        return {'output': catalog.learner_output(output)}
     acquire(session, LOCK_WAIT)
     try:
         if session['state'] != 'running':

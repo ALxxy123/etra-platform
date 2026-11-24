@@ -11,7 +11,7 @@ ID = re.compile(r'^[a-z][a-z0-9-]{1,47}$')
 VERSION = re.compile(r'^\d{1,3}\.\d{1,3}\.\d{1,3}$')
 NODE = re.compile(r'^[a-z][a-z0-9_]{0,15}$')
 PORT = re.compile(r'^Ethernet(?:0/[1-3]|[1-3]/[0-3])$')
-COMMAND_TEXT = re.compile(r'[a-zA-Z0-9 ./_-]+')
+COMMAND_TEXT = re.compile(r'[a-zA-Z0-9 ,./_-]+')
 # IOS accepts any unambiguous abbreviation ("relo" runs reload), so every token
 # of three or more characters is compared as a prefix of these verbs/keywords.
 # Keep this list identical to RISKY_KEYWORDS in apps/api/.../network-live.policy.ts.
@@ -79,11 +79,23 @@ def validate(value):
     checks = value.get('checks', [])
     if not isinstance(checks, list) or not 1 <= len(checks) <= 32:
         raise ValueError('Missing grading checks')
+    if not isinstance(value.get('requireLearnerPing', False), bool):
+        raise ValueError('Invalid learner ping policy')
+    if value.get('requireLearnerPing') and not any(check.get('kind') == 'ping' for check in checks):
+        raise ValueError('Learner ping policy requires a ping check')
     for check in checks:
         if check.get('node') not in ids:
             raise ValueError('Check references missing node')
         kind = check.get('kind')
-        if kind in ('interface-vlan', 'saved-interface-vlan'):
+        if kind == 'saved-ip-routing':
+            pass
+        elif kind == 'saved-interface-up':
+            if not PORT.fullmatch(check.get('interface', '')) and not re.fullmatch(r'Vlan(10|20|30)', check.get('interface', '')):
+                raise ValueError('Invalid saved interface check')
+        elif kind == 'vlan-exists':
+            if not isinstance(check.get('vlan'), int) or not 1 <= check['vlan'] <= 4094 or not re.fullmatch(r'[a-zA-Z0-9_-]{1,32}', check.get('name', '')):
+                raise ValueError('Invalid VLAN identity check')
+        elif kind in ('interface-vlan', 'saved-interface-vlan'):
             if not PORT.fullmatch(check.get('interface', '')) or not isinstance(check.get('vlan'), int) or not 1 <= check['vlan'] <= 4094:
                 raise ValueError('Invalid VLAN check')
         elif kind == 'ping':
@@ -128,16 +140,36 @@ def listing():
         result.append(public(value))
     if len(result) > 100:
         raise ValueError('Catalog limit exceeded')
+    # Bootcamp candidates are iterated through real-device acceptance tests.
+    # Offer their newest revision while keeping pinned old versions loadable.
+    newest = {}
+    for item in result:
+        if item['id'].startswith('bootcamp-'):
+            current = newest.get(item['id'])
+            if current is None or tuple(map(int, item['version'].split('.'))) > tuple(map(int, current['version'].split('.'))):
+                newest[item['id']] = item
+    result = [item for item in result if not item['id'].startswith('bootcamp-') or newest[item['id']] is item]
     return result
 
 def command_risky(command):
     """True when a command touches management, credentials, files or the host."""
+    tokens = command.lower().split()
+    if len(tokens) >= 2 and 'show'.startswith(tokens[0]) and any(
+            word.startswith(tokens[1]) for word in ('version', 'hardware', 'tech-support')):
+        return True
     if MANAGEMENT_PORT.search(command):
         return True
     for token in command.lower().split():
         if len(token) >= 3 and any(keyword.startswith(token) for keyword in RISKY_KEYWORDS):
             return True
     return False
+
+
+def learner_output(output):
+    """Hide credentials and IOS identity even in otherwise allowed config output."""
+    output = re.sub(r'(?im)^.*(?:username|secret|password).*$', '[credentials hidden]', output)
+    return re.sub(r'(?im)^.*(?:\bversion\s+\d|Cisco IOS|IOS-XE|System image file|ROM:|BOOTLDR:).*$',
+                  '[system information hidden]', output)
 
 def command_allowed(template, command):
     return isinstance(command, str) and 0 < len(command) <= 180 and bool(COMMAND_TEXT.fullmatch(command)) and \

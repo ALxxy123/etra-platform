@@ -1,0 +1,84 @@
+{
+  "id": "bootcamp-day5-ospf",
+  "version": "1.0.0",
+  "title": "اليوم 5 أ · الجار الغائب",
+  "description": "ثلاثة راوترات: d1 ثم core ثم d2. كل وصلات OSPF يجب أن تعمل في Area 0. شبكة IT ممثلة بـLoopback على d1 بعنوان 10.10.10.1/32، وHR على d2 بعنوان 10.10.20.1/32. افحص الجيران والإعلانات دون إضافة مسارات ثابتة.",
+  "objectives": [
+    "الوصلة d1–core هي 10.255.1.0/30، والوصلة core–d2 هي 10.255.2.0/30.",
+    "صحح إعداد Area على core حتى يصبح جار d2 في حالة FULL.",
+    "نفّذ من d1 الأمر ping 10.10.20.1 بنجاح كامل.",
+    "احفظ الإعدادات على كل جهاز عدّلته، ثم نفّذ ping إلى الوجهات المحددة من الأجهزة المحددة قبل تسليم الحل."
+  ],
+  "hints": [
+    "show ip ospf neighbor",
+    "show ip route",
+    "show running-config",
+    "ping 10.10.20.1"
+  ],
+  "nodes": [
+    {
+      "id": "d1",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - d1^\ninterface Ethernet0/1\n ip address 10.255.1.1 255.255.255.252\n no shutdown\nexit\ninterface Loopback0\n ip address 10.10.10.1 255.255.255.255\nexit\nrouter ospf 1\n router-id 1.1.1.1\n network 10.255.1.0 0.0.0.3 area 0\n network 10.10.10.1 0.0.0.0 area 0\nexit\n"
+    },
+    {
+      "id": "core",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - core^\ninterface Ethernet0/1\n ip address 10.255.1.2 255.255.255.252\n no shutdown\nexit\ninterface Ethernet0/2\n ip address 10.255.2.1 255.255.255.252\n no shutdown\nexit\nrouter ospf 1\n router-id 2.2.2.2\n network 10.255.1.0 0.0.0.3 area 0\n network 10.255.2.0 0.0.0.3 area 1\nexit\n"
+    },
+    {
+      "id": "d2",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - d2^\ninterface Ethernet0/1\n ip address 10.255.2.2 255.255.255.252\n no shutdown\nexit\ninterface Loopback0\n ip address 10.10.20.1 255.255.255.255\nexit\nrouter ospf 1\n router-id 3.3.3.3\n network 10.255.2.0 0.0.0.3 area 0\n network 10.10.20.1 0.0.0.0 area 0\nexit\n"
+    }
+  ],
+  "links": [
+    [
+      "d1:Ethernet0/1",
+      "core:Ethernet0/1"
+    ],
+    [
+      "core:Ethernet0/2",
+      "d2:Ethernet0/1"
+    ]
+  ],
+  "commands": [
+    "show (ip interface brief|ip route|ip ospf neighbor|interfaces( status| trunk| Ethernet0/[1-3])?|vlan brief|mac address-table( dynamic)?|running-config|startup-config|spanning-tree( vlan (10|20|30))?)",
+    "enable",
+    "configure terminal",
+    "end",
+    "exit",
+    "write memory",
+    "no shutdown",
+    "shutdown",
+    "interface (Ethernet0/[1-3]|Vlan(10|20|30))",
+    "router ospf 1",
+    "network 10\\.255\\.2\\.0 0\\.0\\.0\\.3 area (0|1)",
+    "no network 10\\.255\\.2\\.0 0\\.0\\.0\\.3 area 1",
+    "ping 10\\.10\\.(10|20)\\.1( repeat [1-5])?"
+  ],
+  "checks": [
+    {
+      "kind": "output-contains",
+      "node": "d2",
+      "command": "show ip ospf neighbor",
+      "expected": [
+        "FULL"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "core",
+      "command": "show startup-config",
+      "expected": [
+        "network 10.255.2.0 0.0.0.3 area 0"
+      ]
+    },
+    {
+      "kind": "ping",
+      "node": "d1",
+      "address": "10.10.20.1"
+    }
+  ],
+  "requireLearnerPing": true
+}
