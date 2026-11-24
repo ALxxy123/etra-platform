@@ -6,6 +6,13 @@ const base = {
   JWT_ACCESS_SECRET: 'a-production-grade-secret',
 };
 
+describe('private Cisco worker configuration', () => {
+  it('requires all SSH credentials when selecting remote transport', () => expect(() => validateEnv({ ...base, NETWORK_LIVE_ENABLED:'true', NETWORK_LIVE_AGENT_TOKEN:'x'.repeat(32), NETWORK_LIVE_SSH_HOST:'lab-host.example.internal' })).toThrow('NETWORK_LIVE_SSH_USER'));
+  it('is disabled by default', () => expect(validateEnv(base).NETWORK_LIVE_ENABLED).toBe('false'));
+  it('requires a private shared token when enabled', () => expect(() => validateEnv({ ...base, NETWORK_LIVE_ENABLED: 'true' })).toThrow('NETWORK_LIVE_AGENT_TOKEN'));
+  it('rejects public worker URLs', () => expect(() => validateEnv({ ...base, NETWORK_LIVE_AGENT_URL: 'http://example.com:5081' })).toThrow());
+});
+
 describe('live numeric environment regression', () => {
   const keys = ['LIVE_CLASSROOM_MAX_PARTICIPANTS', 'LIVE_MEETING_MAX_PARTICIPANTS', 'LIVE_MAX_CONCURRENT_ROOMS', 'LIVE_ROOM_RETENTION_DAYS'] as const;
   it.each(keys)('accepts decimal digit strings for %s', (key) => {

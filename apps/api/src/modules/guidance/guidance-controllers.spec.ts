@@ -12,9 +12,12 @@ const SCOPES = ['guidance', 'guidance-labs', 'network-labs'] as const;
 // Availability must work while disabled. The standalone network simulator has
 // free scenarios; paid/custom scenarios retain their own service-level checks.
 // The paid network studio is deliberately NOT exempt.
+// Cisco labs serve bootcamps too, so the controller cannot sit behind the
+// guidance switch; track-scoped labs are re-checked against it in the service.
 const EXEMPT = new Set([
   'guidance/core/guidance-availability.controller.ts',
   'network-labs/network-labs.controller.ts',
+  'network-labs/network-live.controller.ts',
 ]);
 
 function controllerFiles(dir: string, prefix = ''): string[] {
@@ -42,6 +45,12 @@ describe('controllers الإرشاد خلف مفتاح الإيقاف', () => {
     const freeSimulator = readFileSync(join(ROOT, 'network-labs/network-labs.controller.ts'), 'utf8');
     expect(freeSimulator).toMatch(/@Controller\(['"]network-labs['"]\)/);
     expect(freeSimulator).not.toMatch(/@Controller\(['"]network-labs\/studio['"]\)/);
+  });
+
+  it('keeps guidance-track Cisco labs behind the switch inside the service', () => {
+    const service = readFileSync(join(ROOT, 'network-labs/network-live.service.ts'), 'utf8');
+    expect(service).toMatch(/trackIds\.length && \(await this\.guidance\.isAvailable\(\)\)/);
+    expect(service).toContain('this.studio.studentAccess(');
   });
 
   it('كل controller غير مستثنى موسوم بـ@GuidanceFeature()', () => {

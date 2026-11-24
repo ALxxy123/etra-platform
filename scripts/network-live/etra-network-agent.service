@@ -1,0 +1,37 @@
+[Unit]
+Description=ETRA isolated Cisco lab agent
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/cranl/iol/pilot-code
+EnvironmentFile=/srv/cranl/iol/pilot-agent.env
+ExecStart=/usr/bin/python3 /srv/cranl/iol/pilot-code/agent.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+# Containerlab needs root to create network namespaces and veth pairs, so the
+# agent keeps root but loses everything it does not use. Verify after install:
+#   systemd-analyze security etra-network-agent
+#   python3 /srv/cranl/iol/pilot-code/verify_real.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+ProtectControlGroups=false
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+# The agent and containerlab themselves; lab containers live in Docker's cgroup.
+MemoryMax=1G
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

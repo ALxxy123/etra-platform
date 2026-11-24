@@ -10,6 +10,24 @@ export type DashboardContract = {
 };
 
 export const DASHBOARD_CONTRACTS: DashboardContract[] = [
+  ...(["mentor", "admin"] as const).map(role => ({
+    route: `/${role}/network-labs`, role: role.toUpperCase() as DashboardRole,
+    source: "apps/web/prototype/pages/networkLiveLabs.tsx",
+    reads: [
+      "/network-labs/live/labs",
+      "/network-labs/live/attempts",
+      "/network-labs/live/attempts/:id",
+      "/network-labs/live/labs/:id/attempts",
+      "/network-labs/live/labs/:id/attempts/:attemptId/commands",
+      ...(role === "admin" ? ["/network-labs/live/options"] : []),
+    ],
+    writes: [
+      ...(role === "admin" ? ["/network-labs/live/labs"] : []),
+      "/network-labs/live/labs/:id",
+      "/network-labs/live/labs/:id/start",
+      "/network-labs/live/attempts/:id/action",
+    ],
+  })),
   { route: "/admin/mail", role: "ADMIN", source: "apps/web/prototype/pages/admin/mail/MailWorkspace.tsx", reads: ["/mail-workspace", "/mail-workspace/settings", "/mail-workspace/:id"], writes: ["/mail-workspace", "/mail-workspace/:id", "/mail-workspace/:id/send", "/mail-workspace/preview", "/mail-workspace/test"] },
   { route: "/admin/live", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminLiveCenter.tsx", reads: ["/live-admin/overview"], writes: ["/live-classroom/:id/end", "/live-meetings/:id/end"] },
   { route: "/admin/live/:kind/:id", role: "ADMIN", source: "apps/web/prototype/pages/admin/live/AdminLiveRoom.tsx", reads: ["/live-admin/rooms/classroom/:id", "/live-admin/rooms/meeting/:id", "/live-meetings/:id"], writes: ["/live-classroom/:id/end", "/live-classroom/:id/participants/remove", "/live-classroom/:id/participants/mute", "/live-classroom/:id/blocks/:userId", "/live-meetings/:id/end", "/live-meetings/:id/participants/remove", "/live-meetings/:id/participants/mute", "/live-meetings/:id/seats/:seatId/block"] },
@@ -52,6 +70,16 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
   { route: "/mentor/guidance/students", role: "MENTOR", source: "apps/web/prototype/pages/guidance/guidanceMentoring.tsx", reads: ["/guidance/mentor/students"], writes: [] },
   {
     route: "/student/network-labs",
+    role: "STUDENT",
+    source: "apps/web/prototype/pages/networkLiveLabs.tsx",
+    reads: ["/network-labs/live/labs", "/network-labs/live/attempts", "/network-labs/live/attempts/:id"],
+    writes: [
+      "/network-labs/live/labs/:id/start",
+      "/network-labs/live/attempts/:id/action",
+    ],
+  },
+  {
+    route: "/student/network-labs/simulator",
     role: "STUDENT",
     source: "apps/web/prototype/pages/networkLabs.tsx",
     reads: ["/network-labs/catalog", "/network-labs/attempts"],

@@ -247,7 +247,7 @@ export function StudentGuidanceLabs() {
             {family === "all" && (
               <Link
                 className="gl-labcard gl-network"
-                to="/student/network-labs"
+                to="/student/network-labs/simulator"
               >
                 <small>NETWORKS · محاكاة حالة حقيقية</small>
                 <h2>مختبر الشبكات</h2>

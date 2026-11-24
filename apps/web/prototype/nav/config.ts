@@ -26,6 +26,7 @@ import {
   Megaphone,
   MessageCircle,
   MessagesSquare,
+  Network,
   NotebookPen,
   ReceiptText,
   Rocket,
@@ -55,7 +56,7 @@ export type NavIcon = ComponentType<{
  * `feature`: عنصر يتبع ميزة خلف مفتاح إيقاف — يُخفى حين تكون مطفأة
  * (`filterNavByFeatures`). الإخفاء عرضٌ فقط؛ الحارس الحقيقي في الخادم.
  */
-export type NavFeature = "guidance" | "networkLabs" | "guidanceLabs" | "studentWallet" | "adminWallet" | "liveRooms";
+export type NavFeature = "guidance" | "networkLabs" | "networkStudio" | "guidanceLabs" | "studentWallet" | "adminWallet" | "liveRooms";
 
 export type NavItem = { to: string; label: string; icon: NavIcon; feature?: NavFeature };
 
@@ -70,7 +71,9 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
       // مباشراً كان أو مسجّلاً.
       { to: "/student/bootcamps", label: "معسكراتي", icon: CalendarDays },
       // اللابات المجانية تتبع إتاحة الإرشاد للحساب (منح أو اشتراك أو مسار مفتوح).
-      { to: "/student/network-labs", label: "مختبر الشبكات", icon: Route, feature: "guidance" },
+      // لابات Cisco تظهر لمن عنده لاب منشور في معسكر أو مسار مسجّل فيه.
+      { to: "/student/network-labs", label: "مختبر Cisco للشبكات", icon: Network, feature: "networkLabs" },
+      { to: "/student/network-labs/simulator", label: "محاكي الشبكات", icon: Route, feature: "guidance" },
       { to: "/student/guidance/labs", label: "مختبراتي", icon: Compass, feature: "guidance" },
       { to: "/student/invoices", label: "فواتيري", icon: ReceiptText },
       { to: "/student/wallet", label: "محفظتي", icon: Wallet, feature: "studentWallet" },
@@ -129,7 +132,8 @@ export const MENTOR_NAV_GROUPS: NavGroup[] = [
     title: "التوجيه",
     items: [
       { to: "/mentor", label: "الرئيسية", icon: Home },
-      { to: "/mentor/guidance/network-labs", label: "تعديل اللابات وإضافتها", icon: Route, feature: "networkLabs" },
+      { to: "/mentor/network-labs", label: "لابات Cisco ونتائج الطلاب", icon: Network, feature: "networkLabs" },
+      { to: "/mentor/guidance/network-labs", label: "تعديل اللابات وإضافتها", icon: Route, feature: "networkStudio" },
       { to: "/mentor/guidance/labs", label: "لابات الإرشاد وتسليماتها", icon: Compass, feature: "guidanceLabs" },
       { to: "/mentor/students", label: "طلابي", icon: Users },
       { to: "/mentor/messages", label: "مراسلة طلابي", icon: Mail },
@@ -278,6 +282,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/admin/tracks", label: "إدارة المسارات", icon: Map },
       { to: "/admin/bootcamps", label: "إدارة المعسكرات", icon: Rocket },
+      { to: "/admin/network-labs", label: "لابات Cisco وصلاحياتها", icon: Network },
       { to: "/admin/bootcamps/enrollments", label: "مسجّلو المعسكرات", icon: Users },
       { to: "/admin/bootcamps/performance", label: "أداء المعسكرات", icon: Gauge },
       { to: "/admin/categories", label: "التصنيفات", icon: Tags },
@@ -308,7 +313,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/guidance/access", label: "الوصول الخاص والإطلاق", icon: BadgeCheck, feature: "guidance" },
       { to: "/admin/guidance/questions", label: "أسئلة التقييم", icon: ListChecks, feature: "guidance" },
       { to: "/admin/guidance/labs", label: "استوديو اللابات", icon: Compass, feature: "guidance" },
-      { to: "/admin/guidance/network-labs", label: "مختبرات الشبكات", icon: Route, feature: "guidance" },
+      { to: "/admin/guidance/network-labs", label: "محاكي شبكات الإرشاد", icon: Route, feature: "guidance" },
     ],
   },
   {
@@ -349,7 +354,7 @@ export function filterNavByFeatures(
         if (!item.feature) return true;
         // Authoring access may be cached when the global switch is turned off.
         // Lab links require both the product switch and their assigned access.
-        if (item.feature === "networkLabs" || item.feature === "guidanceLabs") {
+        if (item.feature === "networkStudio" || item.feature === "guidanceLabs") {
           return enabled.guidance === true && enabled[item.feature] === true;
         }
         return enabled[item.feature] === true;

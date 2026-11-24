@@ -52,3 +52,4 @@ tmp/
 apps/network-lab/.local/
 dist-server/
 apps/web/public/labs/runtime/
+artifacts/cisco-pilot/

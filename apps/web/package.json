@@ -1,6 +1,6 @@
 {
   "name": "@etra/web",
-  "version": "1.90.3",
+  "version": "1.93.0",
   "private": true,
   "type": "module",
   "scripts": {

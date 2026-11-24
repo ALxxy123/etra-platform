@@ -134,11 +134,13 @@ const GuidanceIntroPage = lazyNamed(guidancePublic, 'GuidanceIntroPage')
 const guidanceIntroStaff = () => import('./pages/guidance/guidanceIntroStaff')
 const MentorGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'MentorGuidanceIntroPage')
 const MentorNetworkLabStudio = lazyNamed(() => import('./pages/networkLabStudio'), 'MentorNetworkLabStudio')
+const MentorCiscoLabs = lazyNamed(() => import('./pages/networkLiveLabs'), 'MentorNetworkLiveLabs')
 const MentorGuidanceLabs = lazyNamed(() => import('./pages/labs/MentorLabs'), 'MentorGuidanceLabs')
 const AdminGuidanceLabs = lazyNamed(() => import('./pages/labs/MentorLabs'), 'AdminGuidanceLabs')
 const StudentGuidanceLabs = lazyNamed(() => import('./pages/labs/StudentLabs'), 'StudentGuidanceLabs')
 const IntegratedPlayground = lazyNamed(() => import('./pages/labs/IntegratedPlayground'), 'IntegratedPlayground')
 const AdminNetworkLabStudio = lazyNamed(() => import('./pages/networkLabStudio'), 'AdminNetworkLabStudio')
+const AdminCiscoLabs = lazyNamed(() => import('./pages/networkLiveLabs'), 'AdminNetworkLiveLabs')
 const AdminGuidanceIntroPage = lazyNamed(guidanceIntroStaff, 'AdminGuidanceIntroPage')
 const guidancePlans = () => import('./pages/guidance/guidancePlans')
 const GuidancePlansPage = lazyNamed(guidancePlans, 'GuidancePlansPage')
@@ -221,6 +223,7 @@ const StudentWorkHub = lazyNamed(() => import('./pages/studentWorkHub'), 'Studen
 const StudentCertificates = lazyNamed(studentScreens, 'StudentCertificates')
 const StudentHome = lazyNamed(studentScreens, 'StudentHome')
 const StudentNetworkLabs = lazyNamed(() => import('./pages/networkLabs'), 'StudentNetworkLabs')
+const StudentCiscoLabs = lazyNamed(() => import('./pages/networkLiveLabs'), 'StudentNetworkLiveLabs')
 const StudentNotifications = lazyNamed(studentScreens, 'StudentNotifications')
 const StudentProfile = lazyNamed(studentScreens, 'StudentProfile')
 const StudentProgressMap = lazyNamed(studentScreens, 'StudentProgressMap')
@@ -398,7 +401,8 @@ export function AppRoutes() {
 
         <Route path="student" element={<DashboardLayout />}>
           <Route index element={<StudentHome />} />
-          <Route path="network-labs" element={<StudentNetworkLabs />} />
+          <Route path="network-labs" element={<StudentCiscoLabs />} />
+          <Route path="network-labs/simulator" element={<StudentNetworkLabs />} />
           {/* «دوراتي» حُذفت — «معسكراتي» هي قائمة ما اشتراه الطالب كلّه. */}
           <Route path="courses" element={<Navigate to="/student/bootcamps" replace />} />
           <Route path="bootcamps" element={<StudentBootcamps />} />
@@ -479,6 +483,7 @@ export function AppRoutes() {
             <Route path="guidance/network-labs" element={<MentorNetworkLabStudio />} />
             <Route path="guidance/labs" element={<MentorGuidanceLabs />} />
           </Route>
+          <Route path="network-labs" element={<MentorCiscoLabs />} />
           <Route path="chat" element={<MentorChat />} />
           <Route path="chat/:conversationId" element={<MentorChat />} />
           <Route path="content" element={<MentorContentEditor />} />
@@ -605,6 +610,7 @@ export function AppRoutes() {
             بلا سبيل لاستدعائها.
           */}
           <Route path="certificates" element={<AdminCertificates />} />
+          <Route path="network-labs" element={<AdminCiscoLabs />} />
           <Route path="bootcamp-feedback" element={<AdminBootcampFeedback />} />
           <Route path="alumni-projects" element={<AlumniProjectsAdminPage />} />
           <Route path="referrals" element={<AdminReferrals />} />

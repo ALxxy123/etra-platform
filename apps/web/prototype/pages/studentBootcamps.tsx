@@ -11,6 +11,7 @@ import {
 import { BootcampNextStep } from "../components/BootcampNextStep/BootcampNextStep";
 import { BootcampRoadmap } from "../components/BootcampRoadmap/BootcampRoadmap";
 import { DiscordLiveAccess } from "../components/DiscordLiveAccess/DiscordLiveAccess";
+import { BootcampNetworkLabs } from "../components/BootcampNetworkLabs/BootcampNetworkLabs";
 import { QuizWorkCard } from "../components/StudentWorkCards/StudentWorkCards";
 import type { MyQuiz } from "../lib/studentWork";
 import { backendErrorMessage, backendGet } from "../lib/backendClient";
@@ -579,6 +580,8 @@ function EnrolledBootcampView({
       ) : null}
 
       <DiscordLiveAccess discord={discord} />
+
+      <BootcampNetworkLabs courseId={courseId} />
 
       {/*
         المعسكر المسجّل لا جلسة قادمة له — محتواه جاهز من لحظة الشراء، والسؤال
