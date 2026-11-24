@@ -109,6 +109,12 @@ class BootcampTests(unittest.TestCase):
         self.assertIn('NETWORK_LIVE_MAX_SESSIONS=10\n', changed)
         self.assertEqual(limits(changed), changed)
 
+    def test_limits_update_never_lowers_operator_capacity(self):
+        changed = limits('NETWORK_LIVE_MAX_NODES=24\nNETWORK_LIVE_MAX_SESSIONS="8"\n')
+        self.assertIn('NETWORK_LIVE_MAX_NODES=24\n', changed)
+        self.assertIn('NETWORK_LIVE_MAX_SESSIONS=10\n', changed)
+        self.assertEqual(changed.count('NETWORK_LIVE_MAX_NODES='), 1)
+
     def test_final_endpoint_routes_do_not_replace_management(self):
         path = next((Path(__file__).parent / 'catalog-drafts').glob('bootcamp-final-campus--*.json'))
         value = json.loads(path.read_text(encoding='utf-8'))

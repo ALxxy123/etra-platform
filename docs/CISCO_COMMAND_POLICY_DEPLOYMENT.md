@@ -1,5 +1,7 @@
 # تحديث سياسة أوامر Cisco 1.93.1
 
+> القيم بين `< >` تُستبدل من سجل التشغيل الخاص، ولا تُكتب في Git: `<lab-host>` خادم اللابات، و`<lab-admin>` حساب الإدارة عليه ومفتاحه `<lab-admin-key>`. المثبّتات تتطلب صلاحية root؛ إن لم يكن الحساب root فشغّل الأوامر البعيدة عبر `sudo`. لا تستخدم مفتاح الربط المقيّد الخاص بالمنصة لهذه الأوامر.
+
 هذا إجراء الحزمة السابقة. بعد تثبيت كتالوج 1.94.0 استخدم إجراء
 CISCO_BOOTCAMP_DEPLOYMENT.md؛ لا تستبدل المشغّل الأحدث بملفات 1.93.1.
 
@@ -9,13 +11,13 @@ CISCO_BOOTCAMP_DEPLOYMENT.md؛ لا تستبدل المشغّل الأحدث ب�
 من Windows PowerShell:
 
 ```powershell
-scp -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" "C:\Users\alblw\Documents\Codex\2026-11-24\referenced-chatgpt-conversation-this-is-an\outputs\iol-command-policy-1.93.1.tar" root@149.104.71.201:/srv/cranl/iol/
+scp -i "<lab-admin-key>" "<local-release-folder>\iol-command-policy-1.93.1.tar" <lab-admin>@<lab-host>:/srv/cranl/iol/
 ```
 
 بعد نجاح النقل:
 
 ```powershell
-ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "install -d -m 700 /srv/cranl/iol/releases/command-policy-1.93.1 && tar -xf /srv/cranl/iol/iol-command-policy-1.93.1.tar -C /srv/cranl/iol/releases/command-policy-1.93.1 && python3 /srv/cranl/iol/releases/command-policy-1.93.1/scripts/network-live/install_command_policy.py"
+ssh -i "<lab-admin-key>" <lab-admin>@<lab-host> "install -d -m 700 /srv/cranl/iol/releases/command-policy-1.93.1 && tar -xf /srv/cranl/iol/iol-command-policy-1.93.1.tar -C /srv/cranl/iol/releases/command-policy-1.93.1 && python3 /srv/cranl/iol/releases/command-policy-1.93.1/scripts/network-live/install_command_policy.py"
 ```
 
 المثبت ينسخ ملفات المشغّل الثلاثة بعد حفظ السابق، ويلغي الكاش، ويعيد تشغيل
@@ -26,7 +28,7 @@ ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "install -d
 بعد ظهور PASS:
 
 ```powershell
-ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "python3 /srv/cranl/iol/pilot-code/verify_real.py 1.1.0 --http"
+ssh -i "<lab-admin-key>" <lab-admin>@<lab-host> "python3 /srv/cranl/iol/pilot-code/verify_real.py 1.1.0 --http"
 ```
 
 المطلوب نجاح CLI والتصحيح وإعادة الضبط والتنظيف. --http مهم لأنه يمر عبر

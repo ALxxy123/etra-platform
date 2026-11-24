@@ -1,5 +1,7 @@
 # تشغيل كتالوج المعسكر 1.94.0
 
+> القيم بين `< >` تُستبدل من سجل التشغيل الخاص، ولا تُكتب في Git: `<lab-host>` خادم اللابات، و`<lab-admin>` حساب الإدارة عليه ومفتاحه `<lab-admin-key>`. المثبّتات تتطلب صلاحية root؛ إن لم يكن الحساب root فشغّل الأوامر البعيدة عبر `sudo`. لا تستخدم مفتاح الربط المقيّد الخاص بالمنصة لهذه الأوامر.
+
 الحد المشترك للمحاولات النشطة عشرة أجهزة إجمالًا. يتم تشغيل الأجهزة عند
 بدء المحاولة وتحريرها عند الإنهاء أو الانتهاء، ولا يؤدي حفظ الكتالوج إلى
 تشغيلها. الجلسات محدودة أيضًا بعشرة، ويظل سقف الأجهزة هو القيد المشترك.
@@ -13,11 +15,11 @@
 من Windows PowerShell، إذا احتجت إعادة التثبيت من الحزمة المجهزة:
 
 ```powershell
-scp -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" "C:\Users\alblw\Documents\Codex\2026-11-24\referenced-chatgpt-conversation-this-is-an\outputs\iol-bootcamp-1.94.0.tar" root@149.104.71.201:/srv/cranl/iol/
+scp -i "<lab-admin-key>" "<local-release-folder>\iol-bootcamp-1.94.0.tar" <lab-admin>@<lab-host>:/srv/cranl/iol/
 ```
 
 ```powershell
-ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "install -d -m 700 /srv/cranl/iol/releases/bootcamp-1.94.0-r5 && tar -xf /srv/cranl/iol/iol-bootcamp-1.94.0.tar -C /srv/cranl/iol/releases/bootcamp-1.94.0-r5 && python3 /srv/cranl/iol/releases/bootcamp-1.94.0-r5/scripts/network-live/install_bootcamp_catalog.py"
+ssh -i "<lab-admin-key>" <lab-admin>@<lab-host> "install -d -m 700 /srv/cranl/iol/releases/bootcamp-1.94.0-r5 && tar -xf /srv/cranl/iol/iol-bootcamp-1.94.0.tar -C /srv/cranl/iol/releases/bootcamp-1.94.0-r5 && python3 /srv/cranl/iol/releases/bootcamp-1.94.0-r5/scripts/network-live/install_bootcamp_catalog.py"
 ```
 
 يضيف المثبت قوالب مرشحة للإدارة، ولا ينشئ لابات أو ينشرها للطلاب. الإصدارات
@@ -44,7 +46,7 @@ ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "install -d
 مثال قابل للنسخ للتحدي النهائي:
 
 ```powershell
-ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "python3 /srv/cranl/iol/pilot-code/verify_bootcamp.py bootcamp-final-campus"
+ssh -i "<lab-admin-key>" <lab-admin>@<lab-host> "python3 /srv/cranl/iol/pilot-code/verify_bootcamp.py bootcamp-final-campus"
 ```
 
 ## إتاحة التمرين

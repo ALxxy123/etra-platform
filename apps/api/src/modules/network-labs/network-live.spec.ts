@@ -201,7 +201,7 @@ describe("Cisco lab authorization and input boundaries", () => {
     const f = fixture();
     f.db.networkLiveAttempt.findFirst.mockResolvedValue(running());
     f.runtime.call.mockResolvedValue({ output: "version 17.12\nusername pilot secret HASH\ninterface Ethernet0/1" });
-    const result = await f.service.action(student, "a", "command", "sw1", "show running-config");
+    const result = (await f.service.action(student, "a", "command", "sw1", "show running-config")) as { output: string };
     expect(result.output).not.toContain("17.12");
     expect(result.output).not.toContain("HASH");
     expect(result.output).toContain("interface Ethernet0/1");

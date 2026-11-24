@@ -9,13 +9,20 @@ import catalog
 
 
 def limits(text):
-    values = {'NETWORK_LIVE_MAX_NODES': '10', 'NETWORK_LIVE_MAX_SESSIONS': '10'}
+    """Raise capacity to the ten-device baseline; keep any higher value an operator chose."""
+    values = {'NETWORK_LIVE_MAX_NODES': 10, 'NETWORK_LIVE_MAX_SESSIONS': 10}
     result = []
     for line in text.splitlines():
-        name = line.split('=', 1)[0].strip()
-        if name not in values:
-            result.append(line)
-    return '\n'.join(result + [name + '=' + value for name, value in values.items()]) + '\n'
+        name, _, current = line.partition('=')
+        name = name.strip()
+        if name in values:
+            try:
+                values[name] = max(values[name], int(current.strip().strip('"\'')))
+            except ValueError:
+                pass
+            continue
+        result.append(line)
+    return '\n'.join(result + [name + '=' + str(value) for name, value in values.items()]) + '\n'
 
 
 def main():
@@ -93,7 +100,7 @@ def main():
                 cached.unlink()
         subprocess.run(['systemctl', 'restart', 'etra-network-agent.service'], check=False)
         raise
-    print('PASS: ten-device total cap configured; seven catalog candidates available to administrators')
+    print('PASS: device cap is at least ten (higher operator values kept); seven catalog candidates available to administrators')
     print('No student labs published. Test each candidate before publishing it.')
 
 
