@@ -1,6 +1,6 @@
 {
   "id": "bootcamp-day4-svis",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "title": "اليوم 4 · البوابة موجودة ولا تعبر",
   "description": "r1 في IT بعنوان 10.10.10.11، وr2 في HR بعنوان 10.10.20.11. البوابات على sw1 هي .1 في كل شبكة، بالقناع /24. المطلوب تشغيل SVIs والتوجيه بين الأقسام مع بقاء كل منفذ في VLAN الصحيحة.",
   "objectives": [
@@ -78,7 +78,6 @@
       "node": "sw1",
       "command": "show startup-config",
       "expected": [
-        "ip routing",
         "interface Vlan20"
       ]
     },
@@ -86,6 +85,15 @@
       "kind": "ping",
       "node": "r1",
       "address": "10.10.20.11"
+    },
+    {
+      "kind": "saved-ip-routing",
+      "node": "sw1"
+    },
+    {
+      "kind": "saved-interface-up",
+      "node": "sw1",
+      "interface": "Vlan20"
     }
   ],
   "requireLearnerPing": true

@@ -1,6 +1,6 @@
 {
   "id": "bootcamp-final-campus",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "title": "التحدي النهائي · أعد الخدمة للمكتب",
   "description": "نموذج مصغّر من طبقات Access وDistribution وCore. محطة IT ممثلة بـSVI VLAN 10 على access بعنوان 10.10.10.11/24 وبوابة 10.10.10.1 على dist. الخادم البعيد ممثل بـLoopback على core2 بعنوان 10.20.0.1/32. توجد ثلاثة أعطال مستقلة؛ حدّدها بالأدلة وأصلحها ثم اختبر الاتصال في الاتجاهين.",
   "objectives": [
@@ -113,8 +113,7 @@
       "node": "dist",
       "command": "show startup-config",
       "expected": [
-        "interface Vlan10",
-        "ip routing"
+        "interface Vlan10"
       ]
     },
     {
@@ -134,6 +133,15 @@
       "kind": "ping",
       "node": "core2",
       "address": "10.10.10.11"
+    },
+    {
+      "kind": "saved-ip-routing",
+      "node": "dist"
+    },
+    {
+      "kind": "saved-interface-up",
+      "node": "dist",
+      "interface": "Vlan10"
     }
   ],
   "requireLearnerPing": true

@@ -134,6 +134,18 @@ class BootcampTests(unittest.TestCase):
             agent.cli = lambda *a, text=text, **kw: text
             self.assertEqual(agent.grade(session)['passed'], expected)
 
+    def test_saved_defaults_and_shutdown_are_distinguished(self):
+        _, session = self.challenge()
+        session['template']['requireLearnerPing'] = False
+        session['template']['checks'] = [{'kind': 'saved-ip-routing', 'node': 'sw1'},
+                                        {'kind': 'saved-interface-up', 'node': 'sw1', 'interface': 'Vlan20'}]
+        good = 'version 17.12\ninterface Vlan20\n ip address 10.10.20.1 255.255.255.0\n!\nend\n'
+        for config, expected in [(good, True), (good.replace('version 17.12', 'version 17.12\nno ip routing'), False),
+                                  (good.replace(' ip address', ' shutdown\n ip address'), False),
+                                  ('%Error opening startup-config', False)]:
+            agent.cli = lambda *a, config=config, **kw: config
+            self.assertEqual(agent.grade(session)['passed'], expected)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -295,6 +295,13 @@ def grade(session):
             passed = 'Success rate is 100 percent' in cli(session, node, 'ping ' + check['address'] + ' repeat 5', fresh=True, timeout=30)
             if session['template'].get('requireLearnerPing', False):
                 passed = passed and [node, check['address']] in session.get('successful_pings', [])
+        elif kind == 'saved-ip-routing':
+            output = cli(session, node, 'show startup-config', fresh=True)
+            passed = bool(re.search(r'(?m)^version\s+\d', output)) and not re.search(r'(?m)^no ip routing\s*$', output)
+        elif kind == 'saved-interface-up':
+            output = cli(session, node, 'show startup-config', fresh=True)
+            section = re.search(rf'(?ms)^interface {re.escape(check["interface"])}\s*\n(.*?)(?=^!|^interface |^end\b|\Z)', output)
+            passed = bool(section) and not re.search(r'(?m)^\s*shutdown\s*$', section.group(1))
         elif kind == 'vlan-exists':
             output = cli(session, node, 'show vlan brief', fresh=True)
             passed = bool(re.search(rf'^{check["vlan"]}\s+{re.escape(check["name"])}\s+active\b', output, re.M))

@@ -17,7 +17,7 @@ scp -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" "C:\Users\alblw\Documents\Codex
 ```
 
 ```powershell
-ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "install -d -m 700 /srv/cranl/iol/releases/bootcamp-1.94.0-r2 && tar -xf /srv/cranl/iol/iol-bootcamp-1.94.0.tar -C /srv/cranl/iol/releases/bootcamp-1.94.0-r2 && python3 /srv/cranl/iol/releases/bootcamp-1.94.0-r2/scripts/network-live/install_bootcamp_catalog.py"
+ssh -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201 "install -d -m 700 /srv/cranl/iol/releases/bootcamp-1.94.0-r3 && tar -xf /srv/cranl/iol/iol-bootcamp-1.94.0.tar -C /srv/cranl/iol/releases/bootcamp-1.94.0-r3 && python3 /srv/cranl/iol/releases/bootcamp-1.94.0-r3/scripts/network-live/install_bootcamp_catalog.py"
 ```
 
 يضيف المثبت قوالب مرشحة للإدارة، ولا ينشئ لابات أو ينشرها للطلاب. الإصدارات

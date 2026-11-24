@@ -87,7 +87,12 @@ def validate(value):
         if check.get('node') not in ids:
             raise ValueError('Check references missing node')
         kind = check.get('kind')
-        if kind == 'vlan-exists':
+        if kind == 'saved-ip-routing':
+            pass
+        elif kind == 'saved-interface-up':
+            if not PORT.fullmatch(check.get('interface', '')) and not re.fullmatch(r'Vlan(10|20|30)', check.get('interface', '')):
+                raise ValueError('Invalid saved interface check')
+        elif kind == 'vlan-exists':
             if not isinstance(check.get('vlan'), int) or not 1 <= check['vlan'] <= 4094 or not re.fullmatch(r'[a-zA-Z0-9_-]{1,32}', check.get('name', '')):
                 raise ValueError('Invalid VLAN identity check')
         elif kind in ('interface-vlan', 'saved-interface-vlan'):
