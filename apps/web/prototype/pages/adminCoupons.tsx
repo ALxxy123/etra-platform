@@ -447,7 +447,7 @@ export function AdminCoupons() {
                           {REJECTION_LABELS[row.rejection] ?? row.rejection}
                         </Badge>
                       ) : (
-                        <span style={{ color: "#0f7a4a", fontWeight: 700 }}>
+                        <span style={{ color: "var(--admin-ink-success, #0f7a4a)", fontWeight: 700 }}>
                           −<SaudiRiyalAmount amount={row.discount} fractionDigits={2} />
                         </span>
                       ),

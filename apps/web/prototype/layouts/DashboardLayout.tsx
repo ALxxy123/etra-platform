@@ -1,7 +1,7 @@
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnnouncementBanner } from '../components/AnnouncementBanner/AnnouncementBanner'
 import { NationalDayBadge } from '../theme/NationalDayBadge'
-import { RouteFallback } from '../lib/lazyRoute'
+import { lazyNamed, RouteFallback } from '../lib/lazyRoute'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Home, LogOut, Menu, X } from 'lucide-react'
 import {
@@ -28,6 +28,12 @@ import { Logo } from '../components/Logo/Logo'
 import { workspaceCrumbs } from '../nav/adminNavigationModel'
 import './admin-workspace.css'
 import './student-workspace.css'
+import '../theme/admin-dark.css'
+import { useAdminTheme } from '../theme/useAdminTheme'
+import { AdminThemeSwitch } from '../theme/AdminThemeSwitch'
+
+// ألوان الصفحات الداكنة المولَّدة تُجلب عند أول تفعيل للوضع الداكن فقط.
+const AdminDarkStyles = lazyNamed(() => import('../theme/AdminDarkStyles'), 'AdminDarkStyles')
 
 const ROLE_LABELS: Record<string, string> = {
   student: 'لوحة الطالب',
@@ -117,6 +123,8 @@ export function DashboardLayout() {
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   // فوق العودة المبكّرة أدناه: الخطّافات لا تُستدعى شرطياً.
   const user = useBackendUser()
+  // الوضع الداكن لمساحة الأدمن وحدها؛ بقية الأدوار تبقى على مظهرها.
+  const adminTheme = useAdminTheme(role === 'admin')
 
   /*
    * قبل الحكم بأن الزائر غير مسجَّل: جرّب استعادة الجلسة.
@@ -205,6 +213,11 @@ export function DashboardLayout() {
 
   return (
     <div className={`dash-shell ${workspace ? `admin-workspace ${role}-workspace` : ''}`.trim()}>
+      {role === 'admin' && adminTheme.theme === 'dark' ? (
+        <Suspense fallback={null}>
+          <AdminDarkStyles />
+        </Suspense>
+      ) : null}
       <a className="skip-link" href="#main-content">
         تخطَّ إلى المحتوى
       </a>
@@ -312,10 +325,15 @@ export function DashboardLayout() {
                   </Fragment>
                 ))}
               </nav>
-              <Link to="/" className="admin-workspace-site">
-                <Home size={16} aria-hidden />
-                عرض المنصة
-              </Link>
+              <div className="admin-workspace-tools">
+                {role === 'admin' ? (
+                  <AdminThemeSwitch value={adminTheme.preference} onChange={adminTheme.setPreference} />
+                ) : null}
+                <Link to="/" className="admin-workspace-site">
+                  <Home size={16} aria-hidden />
+                  عرض المنصة
+                </Link>
+              </div>
             </div>
           ) : null}
           <div className="national-day-dashboard"><NationalDayBadge /></div>

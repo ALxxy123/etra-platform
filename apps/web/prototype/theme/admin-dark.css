@@ -1,0 +1,250 @@
+/*
+ * الوضع الداكن لمساحة الأدمن — تصوّر «ليل إترا».
+ *
+ * الطبقة الأولى: رموز الهوية (`tokens.css`) بقيم داكنة. كل ما يقرأ الرموز
+ * (الأزرار، البطاقات، الجداول، الحقول، النوافذ) ينقلب بها وحدها.
+ * الطبقة الثانية: `admin-dark.generated.css` للألوان المكتوبة صراحةً في ملفات
+ * الصفحات (يولّدها `scripts/admin-dark-css.mjs`).
+ * الطبقة الثالثة (هنا، بالنطاق المشدّد `html:root[…]`): ضبط يدوي يتقدّم على
+ * المولَّد — الغلاف، القائمة، الرسوم البيانية، مبدّل المظهر.
+ */
+
+html[data-admin-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #7457e0;
+  --color-primary-hover: #6346d4;
+  --color-secondary: #b37ae0;
+  --color-gradient: linear-gradient(135deg, #6d4fd6 0%, #9a5cc9 100%);
+
+  --bg-page: #13111a;
+  --bg-section-alt: #1a1724;
+  --bg-section-gray: #17151f;
+  --bg-card: #1d1a27;
+  --bg-input: #17141f;
+  --bg-sidebar: #191622;
+  --bg-topbar: #191622;
+  --bg-table-header: #24202f;
+  --bg-table-hover: #221e2e;
+  --bg-tag-purple: #2a2342;
+  --bg-tag-green: #1f3a2c;
+  --bg-tag-amber: #3d2f17;
+  --bg-tag-red: #3d1f24;
+
+  --text-primary: #ece9f3;
+  --text-secondary: #c9c3d6;
+  --text-muted: #a9a2b8;
+  --text-placeholder: #857e97;
+  --text-brand: #c4b5fd;
+  --text-on-primary: #ffffff;
+
+  --border-default: #2e2a3b;
+  --border-strong: #3d3750;
+  --border-focus: #a48cf0;
+
+  --color-success: #22a35a;
+  --color-warning: #c7820f;
+  --color-error: #e0524f;
+  --color-info: #3b82f6;
+
+  /* ألوان النص للحالات وللهوية: الرمز نفسه خلفيةٌ لنص أبيض، وهذه درجته المقروءة نصّاً. */
+  --admin-ink-primary: #c4b5fd;
+  --admin-ink-primary-hover: #ddd3ff;
+  --admin-ink-secondary: #d9b6f2;
+  --admin-ink-success: #7ee2a8;
+  --admin-ink-warning: #f5c26b;
+  --admin-ink-error: #f59a9a;
+  --admin-ink-info: #93c5fd;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card-hover: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(164, 140, 240, 0.12);
+  --shadow-navbar: 0 1px 0 #2e2a3b;
+  --shadow-navbar-scroll: 0 2px 16px rgba(0, 0, 0, 0.4);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --shadow-dropdown: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* ——— الغلاف ——— */
+
+html:root[data-admin-theme="dark"],
+html:root[data-admin-theme="dark"] body,
+html:root[data-admin-theme="dark"] .public-layout--dash,
+html:root[data-admin-theme="dark"] .dash-shell.admin-workspace {
+  background: #13111a;
+}
+html:root[data-admin-theme="dark"] .admin-workspace .dash-sidebar,
+html:root[data-admin-theme="dark"] .admin-workspace-bar,
+html:root[data-admin-theme="dark"] .admin-workspace .dash-mobile-bar,
+html:root[data-admin-theme="dark"] .admin-workspace .dash-drawer {
+  background: #191622;
+  border-color: #2a2636;
+}
+html:root[data-admin-theme="dark"] .admin-workspace .dash-sidebar {
+  border-inline-end: 1px solid #2a2636;
+}
+html:root[data-admin-theme="dark"] .admin-workspace-brand strong {
+  color: #b9a6ff;
+}
+/* الشعار صورة بتدرّج بنفسجي داكن يختفي على الليل؛ يُرسم أبيض كنسخته على الخلفيات الداكنة. */
+html:root[data-admin-theme="dark"] .admin-workspace-brand img {
+  filter: brightness(0) invert(0.94);
+}
+html:root[data-admin-theme="dark"] .admin-nav-search {
+  background: #14121c;
+  border-color: #332e44;
+}
+html:root[data-admin-theme="dark"] .admin-workspace .dash-sidebar__link {
+  color: #c9c3d6;
+}
+html:root[data-admin-theme="dark"] .admin-workspace .dash-sidebar__link:hover {
+  background: #221e2e;
+  color: #ece9f3;
+}
+html:root[data-admin-theme="dark"] .admin-workspace .dash-sidebar__link--active,
+html:root[data-admin-theme="dark"] .admin-workspace .dash-sidebar__link--active:hover {
+  background: #2a2342;
+  color: #d4c8ff;
+  box-shadow: none;
+}
+html:root[data-admin-theme="dark"] .admin-workspace-bar a:hover {
+  color: #d4c8ff;
+}
+html:root[data-admin-theme="dark"] .admin-workspace :is(button, a, input, select, summary, textarea):focus-visible {
+  outline-color: #a48cf0;
+}
+html:root[data-admin-theme="dark"] .admin-workspace ::selection {
+  background: #3b2f66;
+  color: #ffffff;
+}
+
+html:root[data-admin-theme="dark"] ::-webkit-scrollbar-track {
+  background: #14121c;
+}
+html:root[data-admin-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #3d3750;
+  border-color: #14121c;
+}
+html:root[data-admin-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #514a68;
+}
+html:root[data-admin-theme="dark"] * {
+  scrollbar-color: #3d3750 #14121c;
+}
+
+/* ——— الرسوم البيانية (recharts) ———
+ * ألوانها خصائص SVG في المكوّنات، وخاصية CSS تتقدّم على خاصية العرض فيها. */
+
+html:root[data-admin-theme="dark"] .recharts-text,
+html:root[data-admin-theme="dark"] .recharts-cartesian-axis-tick-value {
+  fill: #a9a2b8;
+}
+html:root[data-admin-theme="dark"] .recharts-cartesian-axis-line,
+html:root[data-admin-theme="dark"] .recharts-cartesian-axis-tick-line {
+  stroke: #3d3750;
+}
+html:root[data-admin-theme="dark"] .recharts-default-tooltip {
+  background-color: #24202f !important;
+  border-color: #3d3750 !important;
+  color: #ece9f3;
+}
+html:root[data-admin-theme="dark"] .recharts-tooltip-cursor {
+  fill: rgba(164, 140, 240, 0.08);
+  stroke: #3d3750;
+}
+html:root[data-admin-theme="dark"] [stroke="#5234B7" i] {
+  stroke: #a48cf0;
+}
+html:root[data-admin-theme="dark"] [fill="#5234B7" i] {
+  fill: #8b6fe8;
+}
+html:root[data-admin-theme="dark"] [fill="#9E59CD" i] {
+  fill: #c084e8;
+}
+html:root[data-admin-theme="dark"] [fill="#7C5CE0" i] {
+  fill: #a48cf0;
+}
+html:root[data-admin-theme="dark"] .recharts-area-area[fill="#C4B5FD" i] {
+  fill: #a48cf0;
+  fill-opacity: 0.18;
+}
+html:root[data-admin-theme="dark"] .recharts-pie-sector path,
+html:root[data-admin-theme="dark"] .recharts-sector {
+  stroke: #1d1a27;
+}
+
+/* ——— مبدّل المظهر (يظهر في الوضعين) ——— */
+
+.admin-workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.admin-theme-switch {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  min-width: 0;
+  border: 1px solid #ded9eb;
+  border-radius: 10px;
+  background: #faf9fd;
+}
+.admin-theme-switch__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: #625b72;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.admin-theme-switch__option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.admin-theme-switch__option:hover {
+  color: #5234b7;
+}
+.admin-theme-switch__option:has(input:checked) {
+  background: #efebfa;
+  color: #5234b7;
+  font-weight: 700;
+}
+.admin-theme-switch__option:has(input:focus-visible) {
+  outline: 2px solid #5234b7;
+  outline-offset: 2px;
+}
+html:root[data-admin-theme="dark"] .admin-theme-switch {
+  border-color: #332e44;
+  background: #14121c;
+}
+html:root[data-admin-theme="dark"] .admin-theme-switch__option {
+  color: #a9a2b8;
+}
+html:root[data-admin-theme="dark"] .admin-theme-switch__option:hover {
+  color: #ece9f3;
+}
+html:root[data-admin-theme="dark"] .admin-theme-switch__option:has(input:checked) {
+  background: #2a2342;
+  color: #d4c8ff;
+}
+html:root[data-admin-theme="dark"] .admin-theme-switch__option:has(input:focus-visible) {
+  outline-color: #a48cf0;
+}
+@media (max-width: 767px) {
+  .admin-workspace-tools {
+    gap: 8px;
+  }
+  .admin-theme-switch__option {
+    min-height: 36px;
+    padding: 0 9px;
+  }
+}
