@@ -132,12 +132,23 @@ def listing():
 
 def command_risky(command):
     """True when a command touches management, credentials, files or the host."""
+    tokens = command.lower().split()
+    if len(tokens) >= 2 and 'show'.startswith(tokens[0]) and any(
+            word.startswith(tokens[1]) for word in ('version', 'hardware', 'tech-support')):
+        return True
     if MANAGEMENT_PORT.search(command):
         return True
     for token in command.lower().split():
         if len(token) >= 3 and any(keyword.startswith(token) for keyword in RISKY_KEYWORDS):
             return True
     return False
+
+
+def learner_output(output):
+    """Hide credentials and IOS identity even in otherwise allowed config output."""
+    output = re.sub(r'(?im)^.*(?:username|secret|password).*$', '[credentials hidden]', output)
+    return re.sub(r'(?im)^.*(?:\bversion\s+\d|Cisco IOS|IOS-XE|System image file|ROM:|BOOTLDR:).*$',
+                  '[system information hidden]', output)
 
 def command_allowed(template, command):
     return isinstance(command, str) and 0 < len(command) <= 180 and bool(COMMAND_TEXT.fullmatch(command)) and \

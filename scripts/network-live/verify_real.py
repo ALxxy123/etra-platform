@@ -35,10 +35,10 @@ try:
     assert call('start', templateId=template['id'], templateVersion=version, templateDigest=catalog.digest(template))['state'] == 'starting'
     wait_running()
     for node in [n['id'] for n in template['nodes']]:
-        output = call('command', node=node, command='show version')['output']
-        assert 'Version 17.12.1' in output, node
+        output = call('command', node=node, command='show ip interface brief')['output']
+        assert 'Interface' in output, node
     assert not call('submit')['passed'], 'The initial exercise must be unsolved'
-    for refused in ('reload', 'relo', 'int e0/0', 'write erase'):
+    for refused in ('show version', 'sh ver', 'show hardware', 'reload', 'relo', 'int e0/0', 'write erase'):
         try:
             call('command', node='sw1', command=refused)
             raise AssertionError('Refused command was accepted: ' + refused)

@@ -62,6 +62,11 @@ class AgentTests(unittest.TestCase):
         agent.cli = lambda session, node, command, **_: f'{node}#{command}\n{node}#'
 
     def tearDown(self):
+        # Deploy workers are asynchronous; finish them before removing temp state
+        # and restoring the real device functions (especially on Windows).
+        for thread in threading.enumerate():
+            if thread.name.startswith('deploy-'):
+                thread.join(timeout=3)
         agent.shell, agent.deploy, agent.cli = self.original
         agent.SESSIONS.clear()
         self.directory.cleanup()
@@ -96,10 +101,22 @@ class AgentTests(unittest.TestCase):
     def test_abbreviated_and_management_commands_are_refused(self):
         id = self.start()
         wait_for(id, 'running')
-        for command in ('relo', 'int e0/0', 'show interfaces Et 0/0', 'write erase', 'enable secret x', 'show version; bash'):
+        for command in ('show version', 'sh ver', 'show hardware', 'relo', 'int e0/0', 'show interfaces Et 0/0', 'write erase', 'enable secret x', 'show version; bash'):
             with self.assertRaises(agent.AgentError) as caught:
                 agent.handle({'id': id, 'action': 'command', 'node': 'sw1', 'command': command})
             self.assertEqual(caught.exception.code, 'unsupported_command', command)
+
+    def test_configuration_output_hides_version_and_secrets(self):
+        id = self.start()
+        wait_for(id, 'running')
+        agent.cli = lambda *args, **kwargs: 'version 17.12\nusername pilot secret HASH\ninterface Ethernet0/1'
+        output = agent.handle({'id': id, 'action': 'command', 'node': 'sw1', 'command': 'show running-config'})['output']
+        self.assertNotIn('17.12', output)
+        self.assertNotIn('HASH', output)
+        self.assertIn('interface Ethernet0/1', output)
+
+    def test_session_password_fits_router_limit(self):
+        self.assertLessEqual(len(agent.new_session(str(uuid4()), {})['password']), 25)
 
     def test_stop_releases_capacity_and_deletes_private_state(self):
         id = self.start()

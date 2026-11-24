@@ -16,6 +16,7 @@ import {
   liveLabUpdate,
   liveTemplateSchema,
   pilotCommand,
+  learnerOutput,
   RISKY_KEYWORDS,
 } from "./network-live.policy";
 import { readFileSync } from "node:fs";
@@ -190,11 +191,28 @@ describe("Cisco lab authorization and input boundaries", () => {
     const f = fixture();
     f.db.networkLiveAttempt.findFirst.mockResolvedValue(running({ lab: { ...lab, published: false } }));
     f.runtime.call.mockResolvedValue({ output: "sw1#", state: "x" });
-    expect(await f.service.action(student, "a", "command", "sw1", "show version")).toEqual({ output: "sw1#" });
-    expect(f.runtime.call).toHaveBeenCalledWith("a", "command", { node: "sw1", command: "show version" });
+    expect(await f.service.action(student, "a", "command", "sw1", "show vlan brief")).toEqual({ output: "sw1#" });
+    expect(f.runtime.call).toHaveBeenCalledWith("a", "command", { node: "sw1", command: "show vlan brief" });
     expect(f.db.networkLiveCommand.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ outcome: "ok" }),
     });
+  });
+  it("redacts version and credentials from an older worker's config output", async () => {
+    const f = fixture();
+    f.db.networkLiveAttempt.findFirst.mockResolvedValue(running());
+    f.runtime.call.mockResolvedValue({ output: "version 17.12\nusername pilot secret HASH\ninterface Ethernet0/1" });
+    const result = await f.service.action(student, "a", "command", "sw1", "show running-config");
+    expect(result.output).not.toContain("17.12");
+    expect(result.output).not.toContain("HASH");
+    expect(result.output).toContain("interface Ethernet0/1");
+    expect(learnerOutput("Cisco IOS Software, Version 17.12.1")).not.toContain("17.12.1");
+  });
+  it("blocks version commands before contacting the worker", async () => {
+    const f = fixture();
+    f.db.networkLiveAttempt.findFirst.mockResolvedValue(running());
+    await expect(f.service.action(student, "a", "command", "sw1", "sh ver")).rejects.toThrow();
+    expect(f.runtime.call).not.toHaveBeenCalled();
+    expect(f.db.networkLiveCommand.create).toHaveBeenCalledWith({ data: expect.objectContaining({ outcome: "rejected" }) });
   });
   it("caps commands per attempt", async () => {
     const f = fixture();
@@ -276,7 +294,7 @@ describe("Cisco lab authorization and input boundaries", () => {
     expect(liveLabUpdate.safeParse({ revision: 0, published: false, templateId: "vlan-connectivity" }).success).toBe(false);
   });
   it.each([
-    "show version",
+    "show ip interface brief",
     "configure terminal",
     "interface Ethernet0/2",
     "switchport access vlan 10",
@@ -285,6 +303,7 @@ describe("Cisco lab authorization and input boundaries", () => {
     "name SALES",
   ])("accepts exercise command %s", (command) => expect(pilotCommand.safeParse(command).success).toBe(true));
   it.each([
+    "show version", "sh ver", "s v", "SHOW VERSION", "show hardware", "show tech-support",
     "show version; bash",
     "tclsh",
     "reload",

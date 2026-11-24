@@ -261,7 +261,7 @@ def snapshot(session):
 
 
 def new_session(id, template):
-    return {'id': id, 'slot': 0, 'password': secrets.token_hex(16), 'expires': time.time() + SESSION_SECONDS,
+    return {'id': id, 'slot': 0, 'password': secrets.token_hex(12), 'expires': time.time() + SESSION_SECONDS,
             'state': 'starting', 'reserved': True, 'network': 'pilot-' + id[:12] + '-mgmt',
             'path': ROOT / id, 'channels': {}, 'lock': threading.RLock(), 'template': template}
 
@@ -378,7 +378,7 @@ def handle(data):
         finally:
             session['lock'].release()
         # Devices can echo hashed credentials in show run/start.
-        return {'output': re.sub(r'(?im)^.*(?:username|secret|password).*$', '[credentials hidden]', output)}
+        return {'output': catalog.learner_output(output)}
     acquire(session, LOCK_WAIT)
     try:
         if session['state'] != 'running':

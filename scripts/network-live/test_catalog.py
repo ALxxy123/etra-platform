@@ -49,9 +49,17 @@ class CatalogTests(unittest.TestCase):
                         'write erase', 'enable secret x', 'usern x', 'line vty 0 4', 'tcl', 'event manager applet x', 'conf t']:
             self.assertTrue(catalog.command_risky(command) or not catalog.command_allowed(SOURCE, command), command)
             self.assertFalse(catalog.command_allowed(SOURCE, command), command)
-        for command in ['show version', 'show running-config', 'write memory', 'configure terminal', 'show spanning-tree vlan 10',
+        for command in ['show ip interface brief', 'show running-config', 'write memory', 'configure terminal', 'show spanning-tree vlan 10',
                         'ping 10.250.10.2 repeat 5', 'name SALES', 'interface Ethernet0/2', 'no shutdown']:
             self.assertFalse(catalog.command_risky(command), command)
+
+    def test_version_is_blocked_even_by_existing_catalogs(self):
+        for command in ['show version', 'SHOW VERSION', 'sh ver', 's v', 'show hardware', 'show tech-support']:
+            self.assertFalse(catalog.command_allowed(SOURCE, command), command)
+        output = catalog.learner_output('version 17.12\nCisco IOS Software, Version 17.12.1\nusername pilot secret HASH\ninterface Ethernet0/1\n switchport access vlan 10')
+        self.assertNotIn('17.12', output)
+        self.assertNotIn('HASH', output)
+        self.assertIn('switchport access vlan 10', output)
 
     def test_wildcard_command_patterns_rejected(self):
         for pattern in ['show .*', 'interface \\S+', 'vlan \\w+', 'name [^ ]{1,5}', 'ping 10.250.10.1', 'show version+']:
