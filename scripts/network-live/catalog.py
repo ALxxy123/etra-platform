@@ -11,6 +11,25 @@ ID = re.compile(r'^[a-z][a-z0-9-]{1,47}$')
 VERSION = re.compile(r'^\d{1,3}\.\d{1,3}\.\d{1,3}$')
 NODE = re.compile(r'^[a-z][a-z0-9_]{0,15}$')
 PORT = re.compile(r'^Ethernet(?:0/[1-3]|[1-3]/[0-3])$')
+COMMAND_TEXT = re.compile(r'[a-zA-Z0-9 ./_-]+')
+# IOS accepts any unambiguous abbreviation ("relo" runs reload), so every token
+# of three or more characters is compared as a prefix of these verbs/keywords.
+# Keep this list identical to RISKY_KEYWORDS in apps/api/.../network-live.policy.ts.
+RISKY_KEYWORDS = (
+    'aaa', 'alias', 'archive', 'bash', 'boot', 'config-register', 'connect', 'copy', 'crypto',
+    'debug', 'delete', 'erase', 'event', 'format', 'fsck', 'ftp', 'guestshell', 'http',
+    'kron', 'license', 'line', 'macro', 'mkdir', 'more', 'password', 'privilege', 'reload',
+    'rename', 'rlogin', 'rmdir', 'scp', 'secret', 'service', 'shell', 'snmp-server', 'squeeze',
+    'ssh', 'tclsh', 'telnet', 'tftp', 'transport', 'username', 'vty',
+)
+# Any spelling of the management port (e0/0, Et 0/0, ethernet0/0 ...).
+MANAGEMENT_PORT = re.compile(r'(?i)(?<![a-z0-9])e[a-z]*\s*0/0(?![0-9])')
+STARTUP_FORBIDDEN = re.compile(
+    r'(?i)Ethernet0/0|\b(username|aaa|tclsh|shell|guestshell|alias|kron|crypto|transport|archive)\b'
+    r'|\bline\s+vty\b|\bip\s+(ssh|http)\b|\benable\s+(secret|password)\b|\bevent\s+manager\b|\bboot\s')
+# Catalog command patterns must be explicit: alternation, character classes, \d+
+# and bounded quantifiers only. Wildcards would silently allow abbreviated commands.
+LOOSE_PATTERN = re.compile(r'(?<!\\)\.|(?<!\\)\*|\\[SsWwD]|\[\^')
 
 def validate(value):
     if not isinstance(value, dict) or not ID.fullmatch(value.get('id', '')) or not VERSION.fullmatch(value.get('version', '')):
@@ -29,7 +48,7 @@ def validate(value):
             raise ValueError('Invalid node identity')
         ids.add(node['id'])
         config = node.get('startup')
-        if not isinstance(config, str) or len(config) > 16000 or re.search(r'Ethernet0/0|\b(username|aaa|tclsh|shell|guestshell)\b', config, re.I):
+        if not isinstance(config, str) or len(config) > 16000 or STARTUP_FORBIDDEN.search(config):
             raise ValueError('Startup changes reserved management or login policy')
     links, used = value.get('links', []), set()
     if not isinstance(links, list) or len(links) > 24:
@@ -46,9 +65,17 @@ def validate(value):
     if not isinstance(patterns, list) or not 1 <= len(patterns) <= 32:
         raise ValueError('Missing command policy')
     for pattern in patterns:
-        if not isinstance(pattern, str) or len(pattern) > 400:
+        if not isinstance(pattern, str) or not pattern or len(pattern) > 400:
             raise ValueError('Invalid command pattern')
         re.compile(pattern)
+        if LOOSE_PATTERN.search(pattern) or '+' in pattern.replace('\\d+', '').replace('\\+', ''):
+            raise ValueError('Command patterns must list explicit commands, not wildcards')
+    hints = value.get('hints', [])
+    if not isinstance(hints, list) or len(hints) > 12:
+        raise ValueError('Invalid command hints')
+    for hint in hints:
+        if not isinstance(hint, str) or not command_allowed({'commands': patterns}, hint):
+            raise ValueError('Every hint must be an allowed command')
     checks = value.get('checks', [])
     if not isinstance(checks, list) or not 1 <= len(checks) <= 32:
         raise ValueError('Missing grading checks')
@@ -76,7 +103,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
 
 def public(value):
-    return {**{k: value.get(k, []) for k in ('id','version','title','description','objectives','links')},
+    return {**{k: value.get(k, []) for k in ('id','version','title','description','objectives','links','hints')},
             'digest': digest(value), 'nodes': [{'id': n['id'], 'role': n['role']} for n in value['nodes']]}
 
 def load(id, version, expected=None):
@@ -103,7 +130,16 @@ def listing():
         raise ValueError('Catalog limit exceeded')
     return result
 
+def command_risky(command):
+    """True when a command touches management, credentials, files or the host."""
+    if MANAGEMENT_PORT.search(command):
+        return True
+    for token in command.lower().split():
+        if len(token) >= 3 and any(keyword.startswith(token) for keyword in RISKY_KEYWORDS):
+            return True
+    return False
+
 def command_allowed(template, command):
-    return isinstance(command, str) and 0 < len(command) <= 180 and bool(re.fullmatch(r'[a-zA-Z0-9 ./_-]+', command)) and \
-        not re.search(r'Ethernet0/0|\b(tclsh|shell|guestshell|bash|reload|copy|delete|erase|username|aaa)\b', command, re.I) and \
+    return isinstance(command, str) and 0 < len(command) <= 180 and bool(COMMAND_TEXT.fullmatch(command)) and \
+        not command_risky(command) and \
         any(re.fullmatch(pattern, command, re.I) for pattern in template['commands'])

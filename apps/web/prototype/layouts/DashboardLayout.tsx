@@ -97,18 +97,20 @@ export function DashboardLayout() {
   const role = readEtraRole()
   // Server returns admin=false unless the private live switch and allowlist include this admin.
   const live = useLiveAvailability()
-  const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor')
+  const networkLabs = useNetworkLabAuthoringAccess(role === 'mentor' || role === 'student')
+  const networkStudio = useNetworkLabAuthoringAccess(role === 'mentor' && guidanceAvailable, '/network-labs/studio/access')
   const guidanceLabs = useGuidanceLabAuthoringAccess(role === 'mentor' && guidanceAvailable)
   const navGroups = useMemo(
     () => filterNavByFeatures(navGroupsForPath(pathname), {
       guidance: guidanceAvailable,
       networkLabs,
+      networkStudio,
       guidanceLabs,
       studentWallet: walletCapabilities.status === 'success' && walletCapabilities.data.visible,
       adminWallet: walletCapabilities.status === 'success' && walletCapabilities.data.canReadAdmin === true,
       liveRooms: live.admin,
     }),
-    [pathname, guidanceAvailable, networkLabs, guidanceLabs, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin, live.admin],
+    [pathname, guidanceAvailable, networkLabs, networkStudio, guidanceLabs, walletCapabilities.status, walletCapabilities.data.visible, walletCapabilities.data.canReadAdmin, live.admin],
   )
   const expectedPrefix = `/${role}`
   const [drawerOpen, setDrawerOpen] = useState(false)

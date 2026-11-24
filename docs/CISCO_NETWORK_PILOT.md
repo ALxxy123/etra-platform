@@ -1,6 +1,6 @@
 # تجربة Cisco الشبكية — 1.91.0
 
-> هذه وثيقة الإصدار الأول. للإصدار الحالي 1.92.0 والربط الدائم وكتالوج VPS، استخدم [دليل النشر النهائي](CISCO_FINAL_DEPLOYMENT.md).
+> وثيقة تاريخية للإصدار 1.91.0. للإصدار الحالي استخدم [دليل النشر](CISCO_FINAL_DEPLOYMENT.md).
 
 الأساس: `main` عند `04798bb`، وليس نسخة `rayan-KSA` القديمة 1.41.0. هذه تجربة تمرين واحد: إصلاح منفذ السويتش الثاني من VLAN 20 إلى VLAN 10، واختبار الاتصال وحفظ الإعدادات. القالب ثابت، لا يقبل صورًا أو YAML أو shell من المتصفح.
 
@@ -34,7 +34,7 @@ systemctl enable --now etra-network-agent
 الوكيل يستمع **فقط** على `127.0.0.1:5081` ويطلب رمزًا مشتركًا. إذا كان API على خادم آخر، استخدم نفق SSH دائمًا بمفتاح خاص ومضيف مثبت؛ لا تغيّر ربط الوكيل إلى `0.0.0.0` ولا تنشر Docker API. مثال من الجهاز الذي يشغّل API:
 
 ```powershell
-ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 127.0.0.1:5081:127.0.0.1:5081 -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" root@149.104.71.201
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 127.0.0.1:5081:127.0.0.1:5081 -i "$env:USERPROFILE\.ssh\cranl_iol_ed25519" <lab-operator>@<lab-host>
 ```
 
 ## تفعيل API وقاعدة الاختبار

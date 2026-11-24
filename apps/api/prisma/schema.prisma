@@ -15,7 +15,7 @@ model NetworkLiveLab {
   template    Json?
   courseId    String? @db.Uuid
   trackId     String? @db.Uuid
-  mentorIds   String[] @db.Uuid
+  mentorIds   String[] @default([]) @db.Uuid
   published   Boolean @default(false)
   revision    Int @default(0)
   createdById String @db.Uuid
@@ -38,9 +38,25 @@ model NetworkLiveAttempt {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   lab       NetworkLiveLab @relation(fields: [labId], references: [id], onDelete: Restrict)
+  commands  NetworkLiveCommand[]
   @@index([userId, state])
   @@index([labId, createdAt])
   @@map("network_live_attempts")
+}
+
+/// Audit trail of every terminal command sent to a Cisco lab attempt. Output is
+/// not stored; outcome is ok | rejected | error.
+model NetworkLiveCommand {
+  id        String @id @default(uuid()) @db.Uuid
+  attemptId String @db.Uuid
+  userId    String @db.Uuid
+  node      String
+  command   String
+  outcome   String
+  createdAt DateTime @default(now())
+  attempt   NetworkLiveAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  @@index([attemptId, createdAt])
+  @@map("network_live_commands")
 }
 
 /// Network simulator state and grading are writable only by the API service.

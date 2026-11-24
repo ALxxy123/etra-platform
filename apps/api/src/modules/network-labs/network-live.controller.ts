@@ -8,11 +8,23 @@ import {
   Post,
   Put,
 } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import type { AuthUser } from "@etra/types";
 import { z } from "zod";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { NetworkLiveService } from "./network-live.service";
+
+const actionBody = z
+  .object({
+    action: z.enum(["command", "reset", "submit", "stop"]),
+    node: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]{0,15}$/)
+      .optional(),
+    command: z.string().max(180).optional(),
+  })
+  .strict();
 
 @Controller("network-labs/live")
 @Roles("ADMIN", "MENTOR", "STUDENT")
@@ -30,6 +42,15 @@ export class NetworkLiveController {
   @Get("attempts") active(@CurrentUser() user: AuthUser) {
     return this.live.ownActive(user);
   }
+  // Polled every few seconds while devices start.
+  @Get("attempts/:id")
+  @Throttle({ default: { ttl: 60_000, limit: 90 } })
+  attempt(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.live.attempt(user, id);
+  }
   @Post("labs") @Roles("ADMIN") create(
     @CurrentUser() user: AuthUser,
     @Body() body: unknown,
@@ -41,32 +62,7 @@ export class NetworkLiveController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() raw: unknown,
   ) {
-    const body = z
-      .object({
-        revision: z.number().int().min(0),
-        published: z.boolean(),
-        mentorIds: z.array(z.string().uuid()).max(10).optional(),
-        templateId: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]{1,47}$/)
-          .optional(),
-        templateVersion: z
-          .string()
-          .regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/)
-          .optional(),
-      })
-      .strict()
-      .safeParse(raw);
-    if (!body.success) throw new BadRequestException("طلب تحديث غير صالح");
-    return this.live.update(
-      user,
-      id,
-      body.data.revision,
-      body.data.published,
-      body.data.mentorIds,
-      body.data.templateId,
-      body.data.templateVersion,
-    );
+    return this.live.update(user, id, raw);
   }
   @Get("labs/:id/attempts") @Roles("ADMIN", "MENTOR") attempts(
     @CurrentUser() user: AuthUser,
@@ -74,28 +70,29 @@ export class NetworkLiveController {
   ) {
     return this.live.attempts(user, id);
   }
-  @Post("labs/:id/start") start(
+  @Get("labs/:id/attempts/:attemptId/commands") @Roles("ADMIN", "MENTOR") commands(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("attemptId", ParseUUIDPipe) attemptId: string,
+  ) {
+    return this.live.attemptCommands(user, id, attemptId);
+  }
+  @Post("labs/:id/start")
+  @Throttle({ default: { ttl: 60_000, limit: 6 } })
+  start(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     return this.live.start(user, id);
   }
-  @Post("attempts/:id/action") action(
+  @Post("attempts/:id/action")
+  @Throttle({ default: { ttl: 60_000, limit: 40 } })
+  action(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() raw: unknown,
   ) {
-    const parsed = z
-      .object({
-        action: z.enum(["command", "reset", "submit", "stop"]),
-        node: z
-          .string()
-          .regex(/^[a-z][a-z0-9_]{0,15}$/)
-          .optional(),
-        command: z.string().max(180).optional(),
-      })
-      .strict()
-      .safeParse(raw);
+    const parsed = actionBody.safeParse(raw);
     if (!parsed.success) throw new BadRequestException("طلب غير صالح");
     return this.live.action(
       user,

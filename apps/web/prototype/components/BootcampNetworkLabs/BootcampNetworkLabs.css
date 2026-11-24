@@ -1,0 +1,42 @@
+.bootcamp-network-labs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: linear-gradient(120deg, #f8f5ff 0%, #ffffff 70%);
+  box-shadow: var(--shadow-card);
+}
+.bootcamp-network-labs__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--color-gradient);
+}
+.bootcamp-network-labs__body {
+  flex: 1;
+  min-width: 0;
+}
+.bootcamp-network-labs__body h2 {
+  margin: 0 0 4px;
+  font-size: var(--fs-h4);
+  color: var(--text-primary);
+}
+.bootcamp-network-labs__body p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+@media (max-width: 640px) {
+  .bootcamp-network-labs {
+    flex-wrap: wrap;
+  }
+  .bootcamp-network-labs .etra-btn {
+    width: 100%;
+  }
+}

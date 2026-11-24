@@ -1,0 +1,21 @@
+{
+  "id": "vlan-connectivity", "version": "1.1.0",
+  "title": "إترا · إصلاح اتصال VLAN 10",
+  "description": "افحص سويتش إترا، ضع منفذيه المتصلين بالراوترين في VLAN 10، ثم اختبر الاتصال واحفظ الإعدادات.",
+  "objectives": ["الراوتران جاهزان بعنواني 10.250.10.1 و10.250.10.2", "افحص VLAN والمنافذ وأصلح الاتصال", "احفظ الإعدادات بأمر write memory قبل تسليم الحل"],
+  "hints": ["show vlan brief", "show interfaces status", "show running-config", "configure terminal", "interface Ethernet0/2", "switchport access vlan 10", "end", "write memory", "ping 10.250.10.2"],
+  "nodes": [
+    {"id":"r1","role":"L3","startup":"banner motd ^ETRA Network Labs - training device R1^\ninterface Ethernet0/1\n description ETRA link to SW1\n ip address 10.250.10.1 255.255.255.0\n no shutdown\nexit\n"},
+    {"id":"r2","role":"L3","startup":"banner motd ^ETRA Network Labs - training device R2^\ninterface Ethernet0/1\n description ETRA link to SW1\n ip address 10.250.10.2 255.255.255.0\n no shutdown\nexit\n"},
+    {"id":"sw1","role":"L2","startup":"banner motd ^ETRA Network Labs - training switch SW1^\nvlan 10\n name ETRA-LAB\nexit\nvlan 20\n name ETRA-GUEST\nexit\ninterface Ethernet0/1\n description ETRA link to R1\n switchport mode access\n switchport access vlan 10\n no shutdown\nexit\ninterface Ethernet0/2\n description ETRA link to R2\n switchport mode access\n switchport access vlan 20\n no shutdown\nexit\n"}
+  ],
+  "links": [["r1:Ethernet0/1","sw1:Ethernet0/1"],["r2:Ethernet0/1","sw1:Ethernet0/2"]],
+  "commands": ["show (version|ip interface brief|interfaces( status| Ethernet0/[1-3])?|vlan brief|mac address-table( dynamic)?|running-config|startup-config|spanning-tree( vlan \\d+)?)", "ping 10\\.250\\.10\\.[12]( repeat [1-5])?", "enable", "configure terminal", "interface Ethernet0/[12]", "switchport mode access", "switchport access vlan (10|20)", "vlan (10|20)", "name [a-zA-Z0-9_-]{1,32}", "no shutdown", "shutdown", "end", "exit", "write memory"],
+  "checks": [
+    {"kind":"interface-vlan","node":"sw1","interface":"Ethernet0/1","vlan":10},
+    {"kind":"interface-vlan","node":"sw1","interface":"Ethernet0/2","vlan":10},
+    {"kind":"saved-interface-vlan","node":"sw1","interface":"Ethernet0/1","vlan":10},
+    {"kind":"saved-interface-vlan","node":"sw1","interface":"Ethernet0/2","vlan":10},
+    {"kind":"ping","node":"r1","address":"10.250.10.2"}
+  ]
+}

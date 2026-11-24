@@ -3,6 +3,7 @@ const require = createRequire(
   new URL("../../../apps/web/package.json", import.meta.url),
 );
 export default {
+  publicDir: new URL("../../../apps/web/public", import.meta.url).pathname,
   resolve: {
     alias: [
       { find: /^react$/, replacement: require.resolve("react") },

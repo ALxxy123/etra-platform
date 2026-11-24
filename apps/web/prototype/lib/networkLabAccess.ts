@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { backendGet } from "./backendClient";
-export function useNetworkLabAuthoringAccess(enabled: boolean): boolean {
+/**
+ * Whether the signed-in user should see a network-lab menu entry.
+ * `/network-labs/live/access`: Cisco labs (assigned mentor, or a student with an available lab).
+ * `/network-labs/studio/access`: the guidance simulator studio for assigned mentors.
+ */
+export function useNetworkLabAuthoringAccess(
+  enabled: boolean,
+  path: "/network-labs/live/access" | "/network-labs/studio/access" = "/network-labs/live/access",
+): boolean {
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
     if (!enabled) {
@@ -9,7 +17,7 @@ export function useNetworkLabAuthoringAccess(enabled: boolean): boolean {
     }
     let alive = true;
     const refresh = () =>
-      backendGet<{ allowed: boolean }>("/network-labs/live/access")
+      backendGet<{ allowed: boolean }>(path)
         .then((value) => {
           if (alive) setAllowed(value.allowed);
         })
@@ -26,6 +34,6 @@ export function useNetworkLabAuthoringAccess(enabled: boolean): boolean {
       window.clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };
-  }, [enabled]);
+  }, [enabled, path]);
   return allowed;
 }

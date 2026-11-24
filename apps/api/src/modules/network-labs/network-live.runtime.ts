@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  OnModuleDestroy,
-  ServiceUnavailableException,
-} from "@nestjs/common";
+import { Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { request } from "node:http";
@@ -13,9 +9,61 @@ export type RuntimeReply = {
   passed?: boolean;
   score?: number;
   state?: string;
+  expiresAt?: number;
   templates?: unknown[];
   protocol?: number;
 };
+export type RuntimeAction =
+  | "health"
+  | "catalog"
+  | "start"
+  | "status"
+  | "command"
+  | "submit"
+  | "reset"
+  | "stop";
+
+/** Stable refusal codes from the lab worker; anything else is `unreachable`. */
+export const AGENT_CODES = [
+  "capacity",
+  "busy",
+  "expired",
+  "missing",
+  "not_ready",
+  "unsupported_command",
+  "template_unavailable",
+  "device_unavailable",
+  "invalid_request",
+  "unavailable",
+  "unreachable",
+  "disabled",
+] as const;
+export type AgentCode = (typeof AGENT_CODES)[number];
+
+export class NetworkAgentError extends Error {
+  constructor(
+    readonly code: AgentCode,
+    readonly status = 503,
+  ) {
+    super(code);
+  }
+}
+
+/**
+ * Every exchange must finish well inside reverse-proxy limits (Cloudflare closes
+ * at 100 s). Long work (deploy/reset) is asynchronous on the worker.
+ */
+export const ACTION_TIMEOUT_MS: Record<RuntimeAction, number> = {
+  health: 10_000,
+  catalog: 15_000,
+  start: 20_000,
+  status: 10_000,
+  stop: 20_000,
+  reset: 20_000,
+  command: 45_000,
+  submit: 85_000,
+};
+
 export function verifyNetworkHostKey(
   key: Buffer,
   fingerprint: string,
@@ -31,8 +79,11 @@ export function verifyNetworkHostKey(
   );
 }
 
+const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
+
 @Injectable()
 export class NetworkLiveRuntime implements OnModuleDestroy {
+  private readonly logger = new Logger(NetworkLiveRuntime.name);
   private agent?: HTTPAgent;
   constructor(private readonly config: ConfigService) {}
   ready() {
@@ -78,73 +129,80 @@ export class NetworkLiveRuntime implements OnModuleDestroy {
   }
   async call(
     id: string,
-    action: string,
+    action: RuntimeAction,
     data: Record<string, unknown> = {},
   ): Promise<RuntimeReply> {
-    if (!this.ready())
-      throw new ServiceUnavailableException(
-        "تشغيل Cisco لم يُفعّل في هذه البيئة بعد",
-      );
+    if (!this.ready()) throw new NetworkAgentError("disabled");
     const url = new URL(
       this.config.get<string>("NETWORK_LIVE_AGENT_URL") ??
         "http://127.0.0.1:5081",
     );
     if (
       url.protocol !== "http:" ||
-      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+      !LOOPBACK.includes(url.hostname) ||
       url.username ||
       url.password
     )
-      throw new ServiceUnavailableException(
-        "عنوان مشغّل Cisco يجب أن يكون محليًا أو داخل اتصال SSH الخاص",
-      );
-    try {
-      const body = JSON.stringify({ id, action, ...data });
-      return await new Promise<RuntimeReply>((resolve, reject) => {
-        const req = request(
-          new URL("/session", url),
-          {
-            method: "POST",
-            agent: this.config.get("NETWORK_LIVE_SSH_HOST")
-              ? this.sshAgent()
-              : undefined,
-            headers: {
-              "Content-Type": "application/json",
-              "Content-Length": Buffer.byteLength(body),
-              Authorization: `Bearer ${this.config.getOrThrow<string>("NETWORK_LIVE_AGENT_TOKEN")}`,
-            },
-          },
-          (response) => {
-            let output = "";
-            response.on("data", (chunk) => {
-              output += chunk;
-              if (Buffer.byteLength(output) > 2_000_000)
-                req.destroy(new Error("Response too large"));
-            });
-            response.on("end", () => {
-              if (response.statusCode !== 200)
-                return reject(new Error("Agent unavailable"));
-              try {
-                resolve(JSON.parse(output) as RuntimeReply);
-              } catch {
-                reject(new Error("Invalid response"));
-              }
-            });
-            response.on("error", reject);
-          },
+      throw new NetworkAgentError("disabled");
+    const body = JSON.stringify({ id, action, ...data });
+    return new Promise<RuntimeReply>((resolve, reject) => {
+      const fail = (error: unknown) => {
+        if (error instanceof NetworkAgentError) return reject(error);
+        this.logger.warn(
+          `Lab worker ${action} failed: ${error instanceof Error ? error.message : "unknown"}`,
         );
-        const timer = setTimeout(
-          () => req.destroy(new Error("Agent timeout")),
-          ["start", "reset"].includes(action) ? 150_000 : 30_000,
-        );
-        req.on("close", () => clearTimeout(timer));
-        req.on("error", reject);
-        req.end(body);
-      });
-    } catch {
-      throw new ServiceUnavailableException(
-        "تعذّر الاتصال بمشغّل الشبكات؛ تحقق من الخدمة واتصال SSH الخاص",
+        reject(new NetworkAgentError("unreachable"));
+      };
+      const req = request(
+        new URL("/session", url),
+        {
+          method: "POST",
+          agent: this.config.get("NETWORK_LIVE_SSH_HOST")
+            ? this.sshAgent()
+            : undefined,
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+            Authorization: `Bearer ${this.config.getOrThrow<string>("NETWORK_LIVE_AGENT_TOKEN")}`,
+          },
+        },
+        (response) => {
+          let output = "";
+          response.setEncoding("utf8");
+          response.on("data", (chunk: string) => {
+            output += chunk;
+            if (output.length > 2_000_000)
+              req.destroy(new Error("Response too large"));
+          });
+          response.on("end", () => {
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(output);
+            } catch {
+              return fail(new Error(`Invalid response (${response.statusCode})`));
+            }
+            if (response.statusCode === 200)
+              return resolve(parsed as RuntimeReply);
+            const code = (parsed as { error?: unknown })?.error;
+            if (
+              typeof code === "string" &&
+              (AGENT_CODES as readonly string[]).includes(code)
+            )
+              return fail(
+                new NetworkAgentError(code as AgentCode, response.statusCode),
+              );
+            fail(new Error(`Worker status ${response.statusCode}`));
+          });
+          response.on("error", fail);
+        },
       );
-    }
+      const timer = setTimeout(
+        () => req.destroy(new Error("Agent timeout")),
+        ACTION_TIMEOUT_MS[action],
+      );
+      req.on("close", () => clearTimeout(timer));
+      req.on("error", fail);
+      req.end(body);
+    });
   }
 }

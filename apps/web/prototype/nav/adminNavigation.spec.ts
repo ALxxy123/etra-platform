@@ -59,7 +59,7 @@ describe("عناصر الميزات خلف مفتاح إيقاف", () => {
     const guidance = ADMIN_NAV_GROUPS.filter((g) => g.title.startsWith("إرشاد إترا")).flatMap((g) => g.items);
     expect(new Set(guidance.map((i) => i.to)).size).toBe(guidance.length);
     expect(new Set(guidance.map((i) => i.icon)).size).toBe(guidance.length);
-    expect(guidance).toHaveLength(15);
+    expect(guidance).toHaveLength(16);
   });
 
   it("ويظهر حين يكون متاحاً", () => {
@@ -128,6 +128,24 @@ describe("mentor workspace navigation", () => {
     expect(visible({ guidance: true, networkLabs: false })).toBe(false);
     expect(visible({ guidance: true, networkLabs: true })).toBe(true);
     expect(visible({ guidance: false, networkLabs: true })).toBe(true);
+  });
+  it("keeps the guidance simulator studio behind the guidance switch and its own assignment", () => {
+    const path = "/mentor/guidance/network-labs";
+    const visible = (features: Parameters<typeof filterNavByFeatures>[1]) =>
+      filterNavByFeatures(MENTOR_NAV_GROUPS, features)
+        .flatMap((g) => g.items)
+        .some((i) => i.to === path);
+    expect(visible({ guidance: true, networkLabs: true })).toBe(false);
+    expect(visible({ guidance: false, networkStudio: true })).toBe(false);
+    expect(visible({ guidance: true, networkStudio: true })).toBe(true);
+  });
+  it("shows students the Cisco lab only when a lab is available to them", () => {
+    const visible = (features: Parameters<typeof filterNavByFeatures>[1]) =>
+      filterNavByFeatures(STUDENT_NAV_GROUPS, features)
+        .flatMap((g) => g.items)
+        .some((i) => i.to === "/student/network-labs");
+    expect(visible({})).toBe(false);
+    expect(visible({ networkLabs: true })).toBe(true);
   });
   it("highlights the deepest mentor section and builds the page trail", () => {
     expect(activeWorkspacePath("/mentor", MENTOR_NAV_GROUPS, "/mentor")).toBe(

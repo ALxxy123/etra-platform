@@ -1,4 +1,10 @@
-"""Run once as administrator on the lab VPS. Never prints private credentials."""
+"""Run once as administrator on the lab VPS. Never prints private credentials.
+
+    python3 install_platform_access.py --public-host <lab host name or address>
+
+The public host is an argument so no infrastructure address lives in Git.
+"""
+import argparse
 import base64
 import hashlib
 import os
@@ -6,6 +12,10 @@ from pathlib import Path
 import pwd
 import subprocess
 
+parser = argparse.ArgumentParser()
+parser.add_argument('--public-host', required=True, help='Host name or address the platform API connects to')
+parser.add_argument('--ssh-port', default='22')
+args = parser.parse_args()
 USER = 'etra-network'
 HOME = Path('/var/lib/etra-network')
 ROOT = Path('/srv/cranl/iol')
@@ -58,8 +68,8 @@ host_key = Path('/etc/ssh/ssh_host_ed25519_key.pub').read_text().split()[1]
 fingerprint = 'SHA256:' + base64.b64encode(hashlib.sha256(base64.b64decode(host_key)).digest()).decode().rstrip('=')
 settings = {
     'NETWORK_LIVE_ENABLED': 'true', 'NETWORK_LIVE_AGENT_URL': 'http://127.0.0.1:5081',
-    'NETWORK_LIVE_AGENT_TOKEN': token, 'NETWORK_LIVE_SSH_HOST': '149.104.71.201',
-    'NETWORK_LIVE_SSH_PORT': '22', 'NETWORK_LIVE_SSH_USER': USER,
+    'NETWORK_LIVE_AGENT_TOKEN': token, 'NETWORK_LIVE_SSH_HOST': args.public_host,
+    'NETWORK_LIVE_SSH_PORT': args.ssh_port, 'NETWORK_LIVE_SSH_USER': USER,
     'NETWORK_LIVE_SSH_PRIVATE_KEY_B64': base64.b64encode(KEY.read_bytes()).decode(),
     'NETWORK_LIVE_SSH_HOST_KEY': fingerprint,
 }

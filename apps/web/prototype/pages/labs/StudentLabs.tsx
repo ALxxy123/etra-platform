@@ -247,11 +247,11 @@ export function StudentGuidanceLabs() {
             {family === "all" && (
               <Link
                 className="gl-labcard gl-network"
-                to="/student/network-labs"
+                to="/student/network-labs/simulator"
               >
-                <small>NETWORKS · Cisco IOL</small>
+                <small>NETWORKS · محاكاة حالة حقيقية</small>
                 <h2>مختبر الشبكات</h2>
-                <p>أجهزة Cisco فعلية ضمن المعسكر أو اشتراك الإرشاد المتاح لك.</p>
+                <p>VLAN وTrunk والمنافذ مع الطرفية والتقييم الخادمي.</p>
                 <strong>فتح المختبر ↗</strong>
               </Link>
             )}
