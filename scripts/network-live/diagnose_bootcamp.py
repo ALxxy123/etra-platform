@@ -13,6 +13,11 @@ def main():
             continue
         session = {**state, 'path': path.parent, 'channels': {}}
         template = copy.deepcopy(state['template'])
+        if '--routes' in sys.argv:
+            for node in template['nodes']:
+                print('DEVICE', node['id'], flush=True)
+                print(agent.cli(session, node['id'], 'show ip route', fresh=True), flush=True)
+            continue
         if '--vlans' in sys.argv:
             for node in template['nodes']:
                 if node['role'] == 'L2':

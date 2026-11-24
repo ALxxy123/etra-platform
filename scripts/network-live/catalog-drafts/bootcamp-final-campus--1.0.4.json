@@ -1,13 +1,13 @@
 {
   "id": "bootcamp-final-campus",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "title": "التحدي النهائي · أعد الخدمة للمكتب",
-  "description": "نموذج مصغّر من طبقات Access وDistribution وCore. محطة IT ممثلة بـSVI VLAN 10 على access بعنوان 10.10.10.11/24 وبوابة 10.10.10.1 على dist. الخادم البعيد ممثل بـLoopback على core2 بعنوان 10.20.0.1/32. توجد ثلاثة أعطال مستقلة؛ حدّدها بالأدلة وأصلحها ثم اختبر الاتصال في الاتجاهين.",
+  "description": "نموذج مصغّر من طبقات Access وDistribution وCore. محطة IT ممثلة بـSVI VLAN 10 على access بعنوان 10.10.10.11/24 وبوابة 10.10.10.1 على dist. الخادم البعيد ممثل بـLoopback على core2 بعنوان 10.20.0.1/32. توجد ثلاثة أعطال مستقلة؛ حدّدها بالأدلة وأصلحها ثم اختبر الاتصال في الاتجاهين. مسارا نقطة الاختبار إلى الخادم وشبكة ردّه مجهزان مسبقًا عبر dist؛ لا تعدلهما.",
   "objectives": [
     "Trunk access–dist على Ethernet0/1 يحمل VLANs 10,20,30.",
     "بوابة IT على dist تعمل مع التوجيه. وصلات Core كلها OSPF Area 0.",
     "نفّذ من access الأمر ping 10.20.0.1 ومن core2 الأمر ping 10.10.10.11 بنجاح كامل.",
-    "لا تستخدم مسارات ثابتة أو تغيّر عناوين الأجهزة أو تحذف الروابط.",
+    "لا تضف مسارات ثابتة أو تغيّر عناوين الأجهزة أو تحذف الروابط.",
     "احفظ الإعدادات على كل جهاز عدّلته، ثم نفّذ ping إلى الوجهات المحددة من الأجهزة المحددة قبل تسليم الحل."
   ],
   "hints": [
@@ -22,7 +22,7 @@
     {
       "id": "access",
       "role": "L2",
-      "startup": "banner motd ^ETRA Training - access^\nvtp mode transparent\nvlan 10\n name IT\nexit\nvlan 20\n name HR\nexit\nvlan 30\n name MGMT\nexit\ninterface Ethernet0/1\n switchport trunk encapsulation dot1q\n switchport mode trunk\n switchport trunk allowed vlan 20,30\n no shutdown\nexit\ninterface Vlan10\n ip address 10.10.10.11 255.255.255.0\n no shutdown\nexit\nip default-gateway 10.10.10.1\n"
+      "startup": "banner motd ^ETRA Training - access^\nvtp mode transparent\nvlan 10\n name IT\nexit\nvlan 20\n name HR\nexit\nvlan 30\n name MGMT\nexit\ninterface Ethernet0/1\n switchport trunk encapsulation dot1q\n switchport mode trunk\n switchport trunk allowed vlan 20,30\n no shutdown\nexit\ninterface Vlan10\n ip address 10.10.10.11 255.255.255.0\n no shutdown\nexit\nip route 10.20.0.1 255.255.255.255 10.10.10.1\nip route 10.255.10.0 255.255.255.248 10.10.10.1\n"
     },
     {
       "id": "dist",

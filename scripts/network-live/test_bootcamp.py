@@ -1,6 +1,7 @@
 """Bootcamp catalog, capacity, and learner ping requirements."""
 import copy
 import json
+import ipaddress
 from pathlib import Path
 import tempfile
 import unittest
@@ -107,6 +108,21 @@ class BootcampTests(unittest.TestCase):
         self.assertIn('NETWORK_LIVE_MAX_NODES=10\n', changed)
         self.assertIn('NETWORK_LIVE_MAX_SESSIONS=10\n', changed)
         self.assertEqual(limits(changed), changed)
+
+    def test_final_endpoint_routes_do_not_replace_management(self):
+        path = next((Path(__file__).parent / 'catalog-drafts').glob('bootcamp-final-campus--*.json'))
+        value = json.loads(path.read_text(encoding='utf-8'))
+        endpoint = next(n for n in value['nodes'] if n['id'] == 'access')
+        self.assertNotIn('ip default-gateway', endpoint['startup'])
+        self.assertNotIn('no ip routing', endpoint['startup'])
+        for line in endpoint['startup'].splitlines():
+            if line.startswith('ip route '):
+                parts = line.split()
+                route = ipaddress.ip_network(parts[2] + '/' + parts[3])
+                self.assertFalse(route.overlaps(ipaddress.ip_network('172.30.0.0/16')))
+                self.assertFalse(route.overlaps(ipaddress.ip_network('10.0.0.0/24')))
+                self.assertFalse(catalog.command_allowed(value, line))
+        self.assertFalse(catalog.command_allowed(value, 'no ip routing'))
 
     def test_only_newest_bootcamp_is_offered_but_old_pins_still_load(self):
         original = catalog.CATALOG
