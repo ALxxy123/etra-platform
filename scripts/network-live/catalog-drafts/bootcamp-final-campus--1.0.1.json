@@ -1,0 +1,140 @@
+{
+  "id": "bootcamp-final-campus",
+  "version": "1.0.1",
+  "title": "التحدي النهائي · أعد الخدمة للمكتب",
+  "description": "نموذج مصغّر من طبقات Access وDistribution وCore. محطة IT ممثلة بـSVI VLAN 10 على access بعنوان 10.10.10.11/24 وبوابة 10.10.10.1 على dist. الخادم البعيد ممثل بـLoopback على core2 بعنوان 10.20.0.1/32. توجد ثلاثة أعطال مستقلة؛ حدّدها بالأدلة وأصلحها ثم اختبر الاتصال في الاتجاهين.",
+  "objectives": [
+    "Trunk access–dist على Ethernet0/1 يحمل VLANs 10,20,30.",
+    "بوابة IT على dist تعمل مع التوجيه. وصلات Core كلها OSPF Area 0.",
+    "نفّذ من access الأمر ping 10.20.0.1 ومن core2 الأمر ping 10.10.10.11 بنجاح كامل.",
+    "لا تستخدم مسارات ثابتة أو تغيّر عناوين الأجهزة أو تحذف الروابط.",
+    "احفظ الإعدادات على كل جهاز عدّلته، ثم نفّذ ping إلى الوجهات المحددة من الأجهزة المحددة قبل تسليم الحل."
+  ],
+  "hints": [
+    "show interfaces trunk",
+    "show ip interface brief",
+    "show ip ospf neighbor",
+    "show ip route",
+    "ping 10.20.0.1",
+    "ping 10.10.10.11"
+  ],
+  "nodes": [
+    {
+      "id": "access",
+      "role": "L2",
+      "startup": "banner motd ^ETRA Training - access^\nvtp mode transparent\nvlan 10\n name IT\nexit\nvlan 20\n name HR\nexit\nvlan 30\n name MGMT\nexit\ninterface Ethernet0/1\n switchport trunk encapsulation dot1q\n switchport mode trunk\n switchport trunk allowed vlan 20,30\n no shutdown\nexit\ninterface Vlan10\n ip address 10.10.10.11 255.255.255.0\n no shutdown\nexit\nip default-gateway 10.10.10.1\n"
+    },
+    {
+      "id": "dist",
+      "role": "L2",
+      "startup": "banner motd ^ETRA Training - dist^\nvtp mode transparent\nvlan 10\n name IT\nexit\nvlan 20\n name HR\nexit\nvlan 30\n name MGMT\nexit\ninterface Ethernet0/1\n switchport trunk encapsulation dot1q\n switchport mode trunk\n switchport trunk allowed vlan 10,20,30\n no shutdown\nexit\ninterface Vlan10\n ip address 10.10.10.1 255.255.255.0\n shutdown\nexit\ninterface Vlan20\n ip address 10.10.20.1 255.255.255.0\n no shutdown\nexit\ninterface Vlan30\n ip address 10.10.30.1 255.255.255.0\n no shutdown\nexit\nip routing\ninterface Ethernet0/2\n no switchport\n ip address 10.255.10.1 255.255.255.252\n no shutdown\nexit\nrouter ospf 1\n router-id 1.1.1.1\n network 10.255.10.0 0.0.0.3 area 0\n network 10.10.10.0 0.0.0.255 area 0\n network 10.10.20.0 0.0.0.255 area 0\n network 10.10.30.0 0.0.0.255 area 0\nexit\n"
+    },
+    {
+      "id": "core1",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - core1^\ninterface Ethernet0/1\n ip address 10.255.10.2 255.255.255.252\n no shutdown\nexit\ninterface Ethernet0/2\n ip address 10.255.10.5 255.255.255.252\n no shutdown\nexit\nrouter ospf 1\n router-id 2.2.2.2\n network 10.255.10.0 0.0.0.3 area 0\n network 10.255.10.4 0.0.0.3 area 1\nexit\n"
+    },
+    {
+      "id": "core2",
+      "role": "L3",
+      "startup": "banner motd ^ETRA Training - core2^\ninterface Ethernet0/1\n ip address 10.255.10.6 255.255.255.252\n no shutdown\nexit\ninterface Loopback0\n ip address 10.20.0.1 255.255.255.255\nexit\nrouter ospf 1\n router-id 3.3.3.3\n network 10.255.10.4 0.0.0.3 area 0\n network 10.20.0.1 0.0.0.0 area 0\nexit\n"
+    }
+  ],
+  "links": [
+    [
+      "access:Ethernet0/1",
+      "dist:Ethernet0/1"
+    ],
+    [
+      "dist:Ethernet0/2",
+      "core1:Ethernet0/1"
+    ],
+    [
+      "core1:Ethernet0/2",
+      "core2:Ethernet0/1"
+    ]
+  ],
+  "commands": [
+    "show (ip interface brief|ip route|ip ospf neighbor|interfaces( status| trunk| Ethernet0/[1-3])?|vlan brief|mac address-table( dynamic)?|running-config|startup-config|spanning-tree( vlan (10|20|30))?)",
+    "enable",
+    "configure terminal",
+    "end",
+    "exit",
+    "write memory",
+    "no shutdown",
+    "shutdown",
+    "interface (Ethernet0/[1-3]|Vlan(10|20|30))",
+    "switchport trunk encapsulation dot1q",
+    "switchport mode trunk",
+    "switchport trunk allowed vlan (10|20|30|10,20,30|20,30)",
+    "ip routing",
+    "router ospf 1",
+    "network 10\\.255\\.10\\.4 0\\.0\\.0\\.3 area (0|1)",
+    "no network 10\\.255\\.10\\.4 0\\.0\\.0\\.3 area 1",
+    "ping (10\\.20\\.0\\.1|10\\.10\\.10\\.11)( repeat [1-5])?",
+    "switchport trunk allowed vlan add (10|20|30)"
+  ],
+  "checks": [
+    {
+      "kind": "output-contains",
+      "node": "access",
+      "command": "show interfaces trunk",
+      "expected": [
+        "trunking",
+        "10,20,30"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "dist",
+      "command": "show ip ospf neighbor",
+      "expected": [
+        "FULL"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "core2",
+      "command": "show ip ospf neighbor",
+      "expected": [
+        "FULL"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "access",
+      "command": "show startup-config",
+      "expected": [
+        "switchport trunk allowed vlan 10,20,30"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "dist",
+      "command": "show startup-config",
+      "expected": [
+        "interface Vlan10",
+        "ip routing"
+      ]
+    },
+    {
+      "kind": "output-contains",
+      "node": "core1",
+      "command": "show startup-config",
+      "expected": [
+        "network 10.255.10.4 0.0.0.3 area 0"
+      ]
+    },
+    {
+      "kind": "ping",
+      "node": "access",
+      "address": "10.20.0.1"
+    },
+    {
+      "kind": "ping",
+      "node": "core2",
+      "address": "10.10.10.11"
+    }
+  ],
+  "requireLearnerPing": true
+}

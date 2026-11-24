@@ -87,7 +87,7 @@ export const pilotCommand = z
   .min(1)
   .max(180)
   .refine(
-    (v) => /^[a-zA-Z0-9 ./_-]+$/.test(v) && !commandRisky(v) && !reachesOutside(v),
+    (v) => /^[a-zA-Z0-9 ,./_-]+$/.test(v) && !commandRisky(v) && !reachesOutside(v),
     "هذا الأمر خارج نطاق هذا التمرين",
   );
 

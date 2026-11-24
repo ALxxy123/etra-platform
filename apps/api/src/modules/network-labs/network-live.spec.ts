@@ -295,6 +295,7 @@ describe("Cisco lab authorization and input boundaries", () => {
   });
   it.each([
     "show ip interface brief",
+    "switchport trunk allowed vlan 10,20,30",
     "configure terminal",
     "interface Ethernet0/2",
     "switchport access vlan 10",
