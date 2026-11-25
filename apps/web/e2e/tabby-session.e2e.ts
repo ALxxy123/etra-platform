@@ -42,7 +42,7 @@ const EXPIRED = [
  */
 const AFTER_RESTORE = { timeout: 20_000 }
 
-const ENABLED = { tabby: { enabled: true, publicKey: 'pk_test_fixture', merchantCode: 'ETRA' } }
+const ENABLED = { tabby: { enabled: true, publicKey: 'pk_test_fixture', merchantCode: 'ETRA', minAmountMinor: 10100 } }
 const DISABLED = { tabby: { enabled: false, publicKey: null, merchantCode: null } }
 
 function bearer(call: ApiCall): string | null {

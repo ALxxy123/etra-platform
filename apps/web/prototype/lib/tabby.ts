@@ -2,14 +2,22 @@
  * تقسيط تابي في الواجهة — نصوص معتمدة وخطّافات.
  *
  * رسائل التقسيط (الإعلان والبطاقة) من سكربتات تابي الرسمية وحدها
- * (`lib/tabbyWidgets.ts`): **لا حساب أقساط هنا ولا نصّ مدد ولا رسوم ولا أهلية
- * بالمبلغ** — تابي تحسبها وتعرضها، ونحن نمرّر المبلغ النهائي الحالي فقط.
+ * (`lib/tabbyWidgets.ts`): **لا حساب أقساط هنا ولا نصّ مدد ولا رسوم ولا حدود
+ * تابي نفسها** — تابي تحسبها وتعرضها، ونحن نمرّر المبلغ النهائي الحالي فقط.
+ *
+ * ### حدّ المنصة (١٠١ ريال افتراضياً) — من يقرّره
+ *
+ * **الخادم وحده**: يفرضه عند إنشاء الجلسة ويجيب عنه في فحص الأهلية، فخيار
+ * الدفع يُعرض بجوابه لا بحساب هنا. الإعلان التسويقي وحده (يراه الزائر بلا
+ * تسعيرة) يقارن محلياً — بالدالة المشتركة نفسها التي يستعملها الخادم
+ * (`@etra/validators`) وبالحدّ الذي أعلنه الخادم، لا برقم مكتوب هنا.
  *
  * ⚠️ لا مفتاح سرّي هنا ولا في أي ملف واجهة: المفتاح العام وحده يأتي من
  * `GET /payments/methods`.
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { evaluatePaymentAmount, sarToMinor } from '@etra/validators'
 import { BackendError, backendGet, backendPost, ensureFreshSession } from './backendClient'
 import { ETRA_AUTH_CHANGED, isEtraSessionAuthed, readBackendAccessToken } from './cartStorage'
 
@@ -29,11 +37,30 @@ export const TABBY_BADGE_SRC = '/brand/tabby-badge.svg'
 export type TabbyPublicConfig = { publicKey: string; merchantCode: string }
 
 export type PaymentMethods = {
-  tabby: { enabled: boolean; publicKey: string | null; merchantCode: string | null }
+  tabby: {
+    enabled: boolean
+    publicKey: string | null
+    merchantCode: string | null
+    /** حدّ المنصة بالهللة كما أعلنه الخادم — للإعلان وحده. غيابه ⇒ لا إعلان. */
+    minAmountMinor?: number | null
+  }
 }
 
 export const NO_TABBY: PaymentMethods = {
-  tabby: { enabled: false, publicKey: null, merchantCode: null },
+  tabby: { enabled: false, publicKey: null, merchantCode: null, minAmountMinor: null },
+}
+
+/**
+ * هل يُعلَن التقسيط لهذا المبلغ؟ للإعلان التسويقي وحده — خيار الدفع يتبع
+ * جواب الخادم (`useTabbyEligibility`)، والخادم يرفض ما دون الحدّ أياً كان.
+ *
+ * يفشل مغلقاً: بلا حدّ معلن (خادم أقدم، ردّ ناقص) لا يُعلَن ما قد لا يُتاح.
+ */
+export function tabbyAdvertisable(methods: PaymentMethods | null, amount: number): boolean {
+  const min = methods?.tabby.minAmountMinor
+  if (!tabbyConfigOf(methods) || typeof min !== 'number') return false
+  const minor = sarToMinor(amount)
+  return minor !== null && evaluatePaymentAmount(minor, { minAmountMinor: min, maxAmountMinor: null }).eligible
 }
 
 export function tabbyConfigOf(methods: PaymentMethods | null): TabbyPublicConfig | null {
@@ -115,6 +142,68 @@ export type TabbyEligibility =
   | { available: false; needsPhone: true }
   | { available: false; needsPhone: false; reason: string; message: string }
 
+/** قاعدة المنصة: المبلغ النهائي خارج حدود التقسيط ⇒ الخيار **يُخفى** لا يُعطَّل. */
+export const TABBY_AMOUNT_NOT_ELIGIBLE = 'amount_not_eligible'
+/** تعذّر التحقق من الأهلية (شبكة، ٥xx، ٤٢٩) ⇒ لا يُعرض خيارٌ لم يُتحقَّق منه. */
+export const TABBY_UNVERIFIED = 'unverified'
+
+/** أسباب تُخفي الخيار كلّياً؛ وما سواها (رفض تابي) يُعطّله برسالته المعتمدة. */
+const HIDDEN_REASONS = new Set([TABBY_AMOUNT_NOT_ELIGIBLE, TABBY_UNVERIFIED])
+
+export type TabbyOptionView = {
+  /** يُصيَّر خيار تابي أصلاً؟ */
+  visible: boolean
+  /** فحصٌ جارٍ لهذا المبلغ — لا خيار يُعرض قبل جواب الخادم. */
+  pending: boolean
+  /** رسالة رفضٍ يُعطَّل بها الخيار الظاهر. */
+  rejection: string | null
+  needsPhone: boolean
+  /** يصلح إرسال الطلب بتابي الآن. */
+  ready: boolean
+  /** تابي مختار وصار غير متاح نهائياً ⇒ يُعاد الاختيار إلى البطاقة. */
+  deselect: boolean
+}
+
+/**
+ * ما يعرضه خيار تابي — دالة خالصة، والمكوّن يصيّرها كما هي.
+ *
+ * - لا ظهور قبل جواب الخادم **لهذا المبلغ**: لا وميض لخيار قد يُسحب بعد لحظة.
+ * - المبلغ غير المؤهَّل (أو تعذّر التحقق) ⇒ مخفيّ، ويُلغى اختياره.
+ * - رفض تابي (الفحص المسبق أو ٤٢٢ عند الإنشاء) ⇒ ظاهر معطّل برسالته.
+ * - الفحص الجاري لا يُلغي الاختيار: كوبونٌ يُبقي المبلغ مؤهَّلاً لا يُسقط تابي.
+ */
+export function tabbyOptionView(input: {
+  configured: boolean
+  eligibility: EligibilityState
+  declinedMessage: string | null
+  selected: boolean
+  phone: string
+}): TabbyOptionView {
+  const { configured, eligibility, declinedMessage, selected, phone } = input
+  const result = eligibility.status === 'ready' ? eligibility.result : null
+  const pending = configured && eligibility.status === 'checking'
+  const hidden =
+    !configured ||
+    eligibility.status === 'idle' ||
+    !result ||
+    (!result.available && !result.needsPhone && HIDDEN_REASONS.has(result.reason))
+  const rejection = hidden
+    ? null
+    : (declinedMessage ??
+      (result && !result.available && !result.needsPhone ? result.message : null))
+  const needsPhone = !hidden && Boolean(result && !result.available && result.needsPhone)
+  const ready = !hidden && !rejection && (!needsPhone || isSaudiMobile(phone))
+  const definitivelyUnavailable = !pending && (hidden || Boolean(rejection))
+  return {
+    visible: !hidden,
+    pending,
+    rejection,
+    needsPhone,
+    ready,
+    deselect: selected && definitivelyUnavailable,
+  }
+}
+
 export type EligibilityState = {
   status: 'idle' | 'checking' | 'ready'
   result: TabbyEligibility | null
@@ -133,10 +222,17 @@ export function useTabbyEligibility(args: {
   courseId: string | null
   couponCode?: string
   phone?: string
+  /**
+   * المبلغ المعروض — جزءٌ من المفتاح لا من الطلب: الخادم يحسب المبلغ بنفسه،
+   * لكن أي تغيّر فيما يراه المشتري (خصم طالب، سعر حُدّث) يعيد السؤال.
+   */
+  amount?: number
 }): EligibilityState {
   const { enabled, courseId, couponCode } = args
   const phone = args.phone && isSaudiMobile(args.phone) ? args.phone : undefined
-  const key = enabled && courseId ? `${courseId}|${couponCode ?? ''}|${phone ?? ''}` : null
+  const amountKey = args.amount === undefined ? '' : String(sarToMinor(args.amount) ?? 'x')
+  const key =
+    enabled && courseId ? `${courseId}|${couponCode ?? ''}|${phone ?? ''}|${amountKey}` : null
   const [state, setState] = useState<{ key: string | null } & EligibilityState>({
     key: null,
     status: 'idle',
@@ -159,12 +255,14 @@ export function useTabbyEligibility(args: {
         })
         .catch((error: unknown) => {
           if (latest.current !== key) return
-          // ٤٠٠ = الخادم رفض الجوال ⇒ يُطلب من جديد. وما سواه (شبكة، ٤٠١
-          // لزائر، ٥xx) يفشل مفتوحاً: الجلسة عند الشراء تفحص من جديد.
+          // ٤٠٠ = الخادم رفض الجوال ⇒ يُطلب من جديد. وما سواه (شبكة، ٤٢٩،
+          // ٥xx) يفشل **مغلقاً**: لا يُعرض خيارٌ لم يؤكّد الخادم أهلية مبلغه.
+          // (فحص تابي المسبق نفسه يفشل مفتوحاً، لكن على الخادم — داخل هذا الطلب.)
+          // البطاقة لا تتأثّر، وتغيّر المبلغ أو الكوبون يعيد المحاولة.
           const fallback: TabbyEligibility =
             error instanceof BackendError && error.status === 400
               ? { available: false, needsPhone: true }
-              : { available: true, needsPhone: false }
+              : { available: false, needsPhone: false, reason: TABBY_UNVERIFIED, message: '' }
           setState({ key, status: 'ready', result: fallback })
         })
     }, ELIGIBILITY_DEBOUNCE_MS)

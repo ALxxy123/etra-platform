@@ -19,9 +19,17 @@ import {
  * لإثبات أن التحويل حدث في النافذة نفسها وإلى الرابط الذي ردّه الخادم.
  */
 
+/** الحدّ كما يعلنه الخادم من إعداد `payments.tabby.minAmountMinor` (١٠١ ﷼). */
 const TABBY_METHODS = {
-  tabby: { enabled: true, publicKey: 'pk_test_fixture', merchantCode: 'ETRA' },
+  tabby: { enabled: true, publicKey: 'pk_test_fixture', merchantCode: 'ETRA', minAmountMinor: 10100 },
 }
+const BELOW_MINIMUM: Eligibility = {
+  available: false,
+  needsPhone: false,
+  reason: 'amount_not_eligible',
+  message: 'التقسيط مع تابي متاح للطلبات بقيمة 101 ريال أو أكثر. اختر وسيلة دفع أخرى.',
+}
+const CARD = 'بطاقة بنكية / ائتمانية'
 const TABBY_URL = 'https://checkout.tabby.sa/?sessionId=fixture-session'
 const PAYMENT = { id: 'aa8752c8-12e0-4b28-9f62-82667ff1cc03', status: 'PENDING' }
 const REJECTION =
@@ -139,7 +147,11 @@ test('الإعلان الرسمي تحت السعر: TabbyPromo بإعدادات
   expect(errors).toEqual([])
 })
 
-test('معسكر بـ١٠٠ ﷼: TabbyPromo تستلم 100.00 — والحساب لتابي', async ({ page, context }) => {
+/*
+ * حدّ المنصة: ١٠١ ﷼ فأكثر. كان هذا الاختبار يثبت إعلاناً لمعسكر بـ١٠٠ ﷼ —
+ * إعلانٌ عن تقسيطٍ يرفضه الخادم عند الدفع. الحدّان على طرفي الحدّ معاً.
+ */
+test('معسكر بـ١٠٠ ﷼ (دون الحدّ): لا إعلان تابي ولا نداء لودجته', async ({ page, context }) => {
   await tabbyApi(context, {
     bootcamp: bootcampFixture({
       course: { ...bootcampFixture().course, price: 100, compareAtPrice: null },
@@ -147,9 +159,22 @@ test('معسكر بـ١٠٠ ﷼: TabbyPromo تستلم 100.00 — والحساب
   })
 
   await page.goto('/bootcamps/web-bootcamp')
-  await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('100.00')
+  await expect(page.getByRole('heading', { level: 1, name: 'معسكر تطوير الويب' })).toBeVisible()
+  await expect(page.getByTestId('tabby-promo')).toHaveCount(0)
+  expect(await tabbyWidgetCalls(page, 'promo')).toEqual([])
+})
+
+test('معسكر بـ١٠١ ﷼ (على الحدّ): TabbyPromo تستلم 101.00 — والحساب لتابي', async ({ page, context }) => {
+  await tabbyApi(context, {
+    bootcamp: bootcampFixture({
+      course: { ...bootcampFixture().course, price: 101, compareAtPrice: null },
+    }),
+  })
+
+  await page.goto('/bootcamps/web-bootcamp')
+  await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('101.00')
   const [call] = await tabbyWidgetCalls(page, 'promo')
-  expect(call?.price).toBe('100.00')
+  expect(call?.price).toBe('101.00')
 })
 
 test('الكوبون يغيّر المبلغ: الإعلان يُعاد تهيئته بالمبلغ الجديد ثم يعود بإزالته', async ({
@@ -466,5 +491,137 @@ test.describe('صفحة النتيجة بعد تابي', () => {
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('etra-cart')))
       .not.toContain(COURSE_ID)
+  })
+})
+
+/*
+ * أهلية التقسيط بالمبلغ النهائي (حدّ المنصة ١٠١ ﷼). الخادم هو الحَكَم — هنا
+ * يُثبت أن الواجهة تعرض جوابه بلا وميض، وتُلغي الاختيار حين يسقط المبلغ، وتعيد
+ * الخيار حين يعود، والبطاقة في كل ذلك كما هي.
+ */
+test.describe('حدّ مبلغ التقسيط في صفحة الدفع', () => {
+  const camp = (price: number) =>
+    bootcampFixture({ course: { ...bootcampFixture().course, price, compareAtPrice: null } })
+
+  test('معسكر بـ٩٠ ﷼: لا خيار تابي ولا إعلان، والبطاقة تعمل كما هي', async ({ page, context }) => {
+    const errors = collectPageErrors(page)
+    await signIn(context, 'STUDENT')
+    const calls = await tabbyApi(context, {
+      bootcamp: camp(90),
+      eligibility: () => BELOW_MINIMUM,
+      course: () => ({ payment: PAYMENT, paymentUrl: 'https://pay.streampay.test/link/fixture-90' }),
+    })
+
+    await openBuyFlow(page)
+    await waitForCall(calls, 'POST', '/payments/tabby/eligibility')
+    await expect(page.getByTestId('tabby-pending')).toHaveCount(0)
+    await expect(page.getByTestId('tabby-option')).toHaveCount(0)
+    await expect(page.getByTestId('tabby-promo')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+    await expectNoHorizontalOverflow(page)
+    await shot(page, 'picker-below-minimum')
+
+    await page.getByRole('button', { name: 'لا، الدفع مباشرة' }).click()
+    const created = await waitForCall(calls, 'POST', '/payments/course')
+    expect(created.body).toEqual({ courseId: COURSE_ID })
+    expect(errors).toEqual([])
+  })
+
+  test('١٢٠ ﷼ ⇒ كوبون ⇒ ٩٠: تابي المختار يُخفى ويعود الاختيار للبطاقة؛ إزالة الكوبون تعيده', async ({
+    page,
+    context,
+  }) => {
+    const errors = collectPageErrors(page)
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context, {
+      bootcamp: camp(120),
+      eligibility: ({ body }) =>
+        (body as { couponCode?: string }).couponCode ? BELOW_MINIMUM : { available: true, needsPhone: false },
+    })
+    await quoteWithCoupon(context, 120)
+
+    await openBuyFlow(page)
+    const tabby = page.getByTestId('tabby-option')
+    await tabby.first().getByRole('radio').check()
+    await expect(tabby.first().getByRole('radio')).toBeChecked()
+    await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('120.00')
+
+    await page.getByRole('button', { name: 'نعم، عندي كوبون' }).click()
+    await page.getByLabel('أدخل رمز الكوبون').fill('ETRA25')
+    await page.getByRole('button', { name: 'تطبيق' }).click()
+    // ٩٠ ﷼: الخيار يختفي (لا يُعطَّل)، والاختيار يعود للبطاقة، والإعلان يُسحب.
+    await expect(tabby).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+    await expect(page.getByTestId('tabby-promo')).toHaveCount(0)
+    await shot(page, 'picker-coupon-below-minimum')
+
+    await page.getByRole('button', { name: 'إزالة الكوبون' }).click()
+    // بلا تحديث للصفحة: الخيار والإعلان يعودان، والبطاقة تبقى مختارة حتى يغيّرها المشتري.
+    await expect(tabby.first()).toBeVisible()
+    await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('120.00')
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+    await tabby.first().getByRole('radio').check()
+    await expect(tabby.first().getByRole('radio')).toBeChecked()
+    expect(errors).toEqual([])
+  })
+
+  test('لا وميض: خيار تابي لا يظهر قبل جواب الخادم، وسطر «جارٍ التحقق» مكانه', async ({ page, context }) => {
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context)
+    let release: () => void = () => undefined
+    const answered = new Promise<void>((resolve) => (release = resolve))
+    // يُسجَّل بعد `mockApi` فيسبقه: جواب الأهلية معلّق حتى نأذن.
+    await context.route('**/api/payments/tabby/eligibility', async (route) => {
+      await answered
+      await route.fulfill({ json: { success: true, data: { available: true, needsPhone: false } } })
+    })
+
+    await openBuyFlow(page)
+    await expect(page.getByTestId('tabby-pending')).toBeVisible()
+    await expect(page.getByTestId('tabby-option')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+
+    release()
+    await expect(page.getByTestId('tabby-option').first()).toBeVisible()
+    await expect(page.getByTestId('tabby-pending')).toHaveCount(0)
+  })
+
+  test('تعذّر التحقق من الأهلية (٥٠٠): تابي لا يُعرض، والبطاقة تعمل', async ({ page, context }) => {
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context)
+    await context.route('**/api/payments/tabby/eligibility', (route) =>
+      route.fulfill({ status: 500, json: { success: false, error: { message: 'boom' } } }),
+    )
+
+    await openBuyFlow(page)
+    await expect(page.getByTestId('tabby-pending')).toHaveCount(0)
+    await expect(page.getByTestId('tabby-option')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+  })
+
+  test('السلّة: كوبون يُنزل الإجمالي تحت الحدّ ⇒ لا خيار ولا إعلان، والدفع بالبطاقة', async ({ page, context }) => {
+    await signIn(context, 'STUDENT')
+    await context.addInitScript((id) => {
+      if (!localStorage.getItem('etra-cart')) {
+        localStorage.setItem('etra-cart', JSON.stringify([{ id, title: 'معسكر تطوير الويب', priceSar: 120 }]))
+      }
+    }, COURSE_ID)
+    await tabbyApi(context, {
+      eligibility: ({ body }) =>
+        (body as { couponCode?: string }).couponCode ? BELOW_MINIMUM : { available: true, needsPhone: false },
+    })
+    await quoteWithCoupon(context, 120)
+
+    await page.goto('/cart')
+    const tabby = page.getByTestId('tabby-option')
+    await tabby.getByRole('radio').check()
+    await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('120.00')
+
+    await page.getByLabel('رمز الخصم').fill('ETRA25')
+    await page.getByRole('button', { name: 'تفعيل' }).click()
+    await expect(tabby).toHaveCount(0)
+    await expect(page.getByTestId('tabby-promo')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: /بطاقة بنكية/ })).toBeChecked()
+    await expect(page.getByRole('button', { name: 'إكمال الطلب' })).toBeEnabled()
   })
 })

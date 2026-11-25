@@ -364,6 +364,18 @@ export const SETTINGS_CATALOG = {
     publicRead: false,
     label: 'إيقاف روابط الدفع لدى البوابة (off | dry-run | live)',
   },
+  // أقلّ مبلغ نهائي (بعد كل خصم) تُتاح عنده تابي، بالهللة — والحدّ شامل:
+  // 10100 ⇒ ١٠١ ريال فأكثر. إعدادٌ لا ثابت: قرار تجاري يتغيّر بلا نشر، ويُقرأ
+  // في **كل** نقطة تقرّر الأهلية (`PaymentEligibilityService`). لا يمسّ دفعات
+  // تابي القائمة: يُفحص عند فتح جلسة جديدة وحده، لا عند التحصيل أو الاسترداد.
+  // الحدّ الأدنى للمخطط ريال واحد: تابي نفسها لا تقبل أقلّ منه.
+  'payments.tabby.minAmountMinor': {
+    schema: z.number().int().min(100).max(100_000_000),
+    default: 10_100,
+    group: 'finance',
+    publicRead: false,
+    label: 'أقل مبلغ نهائي للتقسيط مع تابي (بالهللة — 10100 = 101 ريال)',
+  },
   // عدد الروابط في كل دورة (كل ٥ دقائق) — يحدّ ضغط الترحيل على البوابة.
   'payments.checkout.linkDeactivationBatchSize': {
     schema: z.number().int().min(1).max(200),

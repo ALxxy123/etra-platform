@@ -20,6 +20,7 @@ import { MoyasarProvider } from './providers/moyasar.provider';
 import { StreamPayProvider } from './providers/streampay.provider';
 import { TabbyProvider } from './providers/tabby/tabby.provider';
 import { PaymentGatewayRegistry } from './payment-gateway.registry';
+import { PaymentEligibilityService } from './payment-eligibility.service';
 import { TabbyCheckoutService } from './tabby-checkout.service';
 import { PaymentProductRegistry } from './payment-products';
 import { CheckoutSessionsService } from './checkout-sessions.service';
@@ -55,6 +56,8 @@ import { BootcampSeatOrdersService } from './bootcamp-seat-orders.service';
     // تابي بوابة ثانية بجانب الأساسية، تُحلّ بحسب الدفعة عبر السجلّ.
     TabbyProvider,
     PaymentGatewayRegistry,
+    // أهلية الوسائل بالمبلغ — مصدر القرار الوحيد (الحدّ من الإعدادات).
+    PaymentEligibilityService,
     TabbyCheckoutService,
     PaymentProductRegistry,
     {

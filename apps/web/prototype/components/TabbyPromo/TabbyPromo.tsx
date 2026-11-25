@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   TABBY_BADGE_SRC,
+  tabbyAdvertisable,
   tabbyConfigOf,
   usePaymentMethods,
   type TabbyPublicConfig,
@@ -86,7 +87,8 @@ function TabbyWidget({
 
 /**
  * إعلان تابي الرسمي تحت السعر (صفحة المعسكر) وتحت الإجمالي (السلّة) — بالمبلغ
- * النهائي الحالي. يظهر حين يكون تابي مفعّلاً لهذه الجلسة على الخادم.
+ * النهائي الحالي. يظهر حين يكون تابي مفعّلاً لهذه الجلسة على الخادم **وكان
+ * المبلغ ضمن حدّ المنصة** — لا إعلان عن تقسيطٍ لن يُتاح عند الدفع.
  */
 export function TabbyPromo({
   amount,
@@ -97,8 +99,9 @@ export function TabbyPromo({
   source: 'product' | 'cart'
   className?: string
 }) {
-  const config = tabbyConfigOf(usePaymentMethods())
-  if (!config || !(amount > 0)) return null
+  const methods = usePaymentMethods()
+  const config = tabbyConfigOf(methods)
+  if (!config || !tabbyAdvertisable(methods, amount)) return null
   return (
     <TabbyWidget
       kind="promo"

@@ -76,6 +76,15 @@ div.pay-method__option {
   color: var(--color-error, #b42318);
 }
 
+/*
+ * فحص أهلية التقسيط جارٍ: سطرٌ خافت مكان الخيار بمحاذاة تسميات الخيارات
+ * (حشوة الخيار ١٢ + الزرّ ١٨ + الفجوة ١٠) — لا خيار تابي يظهر قبل الجواب.
+ */
+.pay-method__note--pending {
+  padding-block: 10px;
+  padding-inline-start: 40px;
+}
+
 .pay-method__phone {
   display: grid;
   gap: 6px;

@@ -60,8 +60,8 @@ describe('PaymentsController — بيع الاشتراك موقوف', () => {
 describe('PaymentsController — تابي', () => {
   function build() {
     const payments = {
-      paymentMethods: vi.fn().mockReturnValue({
-        tabby: { enabled: true, publicKey: 'pk_test_x', merchantCode: 'ETRA' },
+      paymentMethods: vi.fn().mockResolvedValue({
+        tabby: { enabled: true, publicKey: 'pk_test_x', merchantCode: 'ETRA', minAmountMinor: 10_100 },
       }),
       tabbyEligibility: vi.fn().mockResolvedValue({ available: true, needsPhone: false }),
       syncMine: vi.fn().mockResolvedValue({ id: 'p', status: 'PAID', courseId: null }),
@@ -73,13 +73,13 @@ describe('PaymentsController — تابي', () => {
     };
   }
 
-  it('طرق الدفع لا تحمل أي مفتاح سرّي، وتُحسب لبريد الجلسة', () => {
+  it('طرق الدفع لا تحمل أي مفتاح سرّي، وتُحسب لبريد الجلسة', async () => {
     const { controller, payments } = build();
-    const methods = controller.methods('qa@example.test');
+    const methods = await controller.methods('qa@example.test');
     expect(methods.tabby.enabled).toBe(true);
     expect(JSON.stringify(methods)).not.toMatch(/sk_/);
     expect(payments.paymentMethods).toHaveBeenCalledWith('qa@example.test');
-    controller.methods(undefined);
+    await controller.methods(undefined);
     expect(payments.paymentMethods).toHaveBeenLastCalledWith(undefined);
   });
 

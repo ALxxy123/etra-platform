@@ -96,7 +96,7 @@ test('ودجات تابي الرسمية تعمل تحت CSP الإنتاج بل
   await mockApi(context, ({ path }) => {
     if (path === '/courses/bootcamps/web-bootcamp') return bootcampFixture()
     if (path === '/payments/methods') {
-      return { tabby: { enabled: true, publicKey: PUBLIC_KEY, merchantCode: 'ETRA' } }
+      return { tabby: { enabled: true, publicKey: PUBLIC_KEY, merchantCode: 'ETRA', minAmountMinor: 10100 } }
     }
     if (path === '/payments/tabby/eligibility') return { available: true, needsPhone: false }
     return undefined

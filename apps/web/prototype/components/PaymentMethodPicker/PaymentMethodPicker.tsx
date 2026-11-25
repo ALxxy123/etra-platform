@@ -2,6 +2,7 @@ import { useEffect, useId, type ReactNode } from 'react'
 import {
   isSaudiMobile,
   tabbyConfigOf,
+  tabbyOptionView,
   TABBY_METHOD_NAME,
   useTabbyEligibility,
   usePaymentMethods,
@@ -31,10 +32,11 @@ export type PaymentMethodPickerProps = {
 /**
  * البطاقة أو تابي.
  *
- * - تابي يظهر فقط حين يُفعَّل على الخادم، وإلا فالمكوّن خيار بطاقة وحيد كما
- *   كانت الصفحة من قبل.
- * - الفحص المسبق يقرّر الإتاحة؛ الرفض يعطّل الخيار **برسالة تابي المعتمدة**
- *   ولا يخفيه بصمت (قائمة تابي تقبل الأمرين، والرسالة أوضح للمشتري).
+ * - تابي يظهر فقط حين يُفعَّل على الخادم **ويؤكّد الخادم أهلية المبلغ الحالي**
+ *   (قاعدة المنصة: ١٠١ ريال فأكثر افتراضياً). قبل الجواب لا يظهر، ودون الحدّ
+ *   يُخفى ويُلغى اختياره — والبطاقة كما هي. القرار كلّه في `tabbyOptionView`.
+ * - رفض تابي نفسها (الفحص المسبق) يعطّل الخيار **برسالتها المعتمدة** ولا
+ *   يخفيه بصمت (قائمة تابي تقبل الأمرين، والرسالة أوضح للمشتري).
  * - الجوال يُطلب هنا وحده، وحين يختار المشتري تابي ولا جوال صالح في حسابه.
  */
 export function PaymentMethodPicker({
@@ -57,24 +59,27 @@ export function PaymentMethodPicker({
     courseId,
     couponCode,
     phone,
+    amount,
   })
 
-  const result = eligibility.result
-  const rejection =
-    declinedMessage ??
-    (result && !result.available && !result.needsPhone ? result.message : null)
-  const needsPhone = Boolean(result && !result.available && result.needsPhone)
+  const view = tabbyOptionView({
+    configured: Boolean(config),
+    eligibility,
+    declinedMessage,
+    selected: value === 'tabby',
+    phone,
+  })
+  const { rejection, needsPhone } = view
   const phoneValid = isSaudiMobile(phone)
-  const tabbyReady = Boolean(config) && !rejection && (!needsPhone || phoneValid)
 
   useEffect(() => {
-    onTabbyReadyChange?.(tabbyReady)
-  }, [onTabbyReadyChange, tabbyReady])
+    onTabbyReadyChange?.(view.ready)
+  }, [onTabbyReadyChange, view.ready])
 
-  // خيار مرفوض لا يبقى مختاراً.
+  // خيارٌ صار غير متاح (مبلغ دون الحدّ، أو رفض) لا يبقى مختاراً: البطاقة.
   useEffect(() => {
-    if (rejection && value === 'tabby') onChange('card')
-  }, [rejection, value, onChange])
+    if (view.deselect) onChange('card')
+  }, [view.deselect, onChange])
 
   const option = (method: CheckoutMethod, disabled = false) =>
     [
@@ -97,7 +102,14 @@ export function PaymentMethodPicker({
         <span className="pay-method__label">{cardLabel}</span>
       </label>
 
-      {config ? (
+      {/* لا خيار يُعرض قبل أن يؤكّد الخادم أهلية هذا المبلغ — بلا وميض. */}
+      {view.pending ? (
+        <p className="pay-method__note pay-method__note--pending" role="status" data-testid="tabby-pending">
+          جارٍ التحقق من خيارات الدفع المتاحة…
+        </p>
+      ) : null}
+
+      {config && view.visible ? (
         <div className={option('tabby', Boolean(rejection))} data-testid="tabby-option">
           <label className="pay-method__row">
             <input

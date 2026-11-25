@@ -75,6 +75,7 @@ import {
 } from "./providers/tabby/tabby.messages";
 import type { PrescoreResult } from "./providers/tabby/tabby.provider";
 import { PaymentGatewayRegistry } from "./payment-gateway.registry";
+import { PaymentEligibilityService } from "./payment-eligibility.service";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
 import {
   CheckoutSessionsService,
@@ -107,7 +108,12 @@ import {
 import { ADMIN_SEAT_ORDER, adminSeatOrder, GIFT_VIA_INVITE, isGiftViaInvite } from "./bootcamp-seat-gifts";
 import { riyadhPeriodStarts } from "./admin-summary-bounds";
 
-/** أهلية تابي كما تُعرض في صفحة الدفع. */
+/**
+ * أهلية تابي كما تُعرض في صفحة الدفع.
+ *
+ * `amount_not_eligible` قاعدة المنصة (المبلغ النهائي خارج حدود تابي): الواجهة
+ * **تُخفي** الخيار. وأسباب تابي نفسها (الفحص المسبق) تُعطّله برسالتها المعتمدة.
+ */
 export type TabbyEligibility =
   | { available: true; needsPhone: false }
   | { available: false; needsPhone: true }
@@ -116,6 +122,13 @@ export type TabbyEligibility =
       needsPhone: false;
       reason: TabbyRejectionReason;
       message: string;
+    }
+  | {
+      available: false;
+      needsPhone: false;
+      reason: "amount_not_eligible";
+      message: string;
+      minAmountMinor: number | null;
     };
 
 /**
@@ -246,7 +259,14 @@ export class PaymentsService {
     /** منتجات خارج الدورات والاشتراكات (الإرشاد) — غيابه في اختبارات قائمة. */
     @Optional() private readonly products?: PaymentProductRegistry,
     @Optional() private readonly studentWallet?: StudentWalletService,
+    /** أهلية الوسائل بالمبلغ — غيابه (اختبارات قائمة) يعني الحدّ الافتراضي لا غياب القاعدة. */
+    @Optional() private eligibility?: PaymentEligibilityService,
   ) {}
+
+  /** القاعدة لا تُطفأ بنسيان حقن: بلا خدمة مُحقَنة تُطبَّق القيمة الافتراضية من الكتالوج. */
+  private get methodEligibility(): PaymentEligibilityService {
+    return (this.eligibility ??= new PaymentEligibilityService());
+  }
 
   /**
    * بوابة **هذه الدفعة** لا البوابة الحالية للموقع. `null` لما لا بوابة له
@@ -374,15 +394,26 @@ export class PaymentsService {
    * طرق الدفع المتاحة **لهذا الحساب** — لا شيء سرّي هنا. في الوضع التجريبي
    * لا يظهر تابي إلا لحسابات الفحص، ولا للزائر.
    */
-  paymentMethods(email?: string | null): {
-    tabby: { enabled: boolean; publicKey: string | null; merchantCode: string | null };
-  } {
+  async paymentMethods(email?: string | null): Promise<{
+    tabby: {
+      enabled: boolean;
+      publicKey: string | null;
+      merchantCode: string | null;
+      /**
+       * حدّ المبلغ بالهللة — لإعلان التقسيط وحده (يُعرض لزائر بلا تسعيرة).
+       * الحكم الفعلي عند الدفع على الخادم، لا على هذا الرقم في المتصفّح.
+       */
+      minAmountMinor: number | null;
+    };
+  }> {
     const tabby = this.gateways?.tabbyPublicConfig(email) ?? null;
+    const rule = tabby ? await this.methodEligibility.ruleFor("tabby") : null;
     return {
       tabby: {
         enabled: tabby !== null,
         publicKey: tabby?.publicKey ?? null,
         merchantCode: tabby?.merchantCode ?? null,
+        minAmountMinor: rule?.minAmountMinor ?? null,
       },
     };
   }
@@ -390,8 +421,11 @@ export class PaymentsService {
   /**
    * الفحص المسبق لتابي (Background pre-scoring) — قبل عرض الخيار.
    *
-   * المبلغ من `quote` نفسه فلا يُفحص مبلغ غير الذي سيُحاسَب به. وبلا جوال لا
-   * فحص أصلاً: تابي تشترطه، فتطلبه الواجهة أولاً.
+   * المبلغ من `quote` نفسه فلا يُفحص مبلغ غير الذي سيُحاسَب به.
+   *
+   * الترتيب مقصود: **قاعدة المبلغ أولاً** — مبلغٌ تحت الحدّ لا يُطلب له جوال
+   * ولا يُنادى تابي من أجله (طلبٌ ضائع على حصّة مفاتيحهم). ثم الجوال (تابي
+   * تشترطه)، ثم الفحص المسبق.
    */
   async tabbyEligibility(
     userId: string,
@@ -407,15 +441,27 @@ export class PaymentsService {
       };
     }
 
+    const [price, rule] = await Promise.all([
+      this.quote(userId, { courseId: input.courseId, couponCode: input.couponCode }),
+      this.methodEligibility.ruleFor("tabby"),
+    ]);
+    const byAmount = this.methodEligibility.evaluate(rule, "tabby", price.total);
+    if (!byAmount.eligible) {
+      return {
+        available: false,
+        needsPhone: false,
+        reason: "amount_not_eligible",
+        message: byAmount.message,
+        minAmountMinor: byAmount.minAmountMinor,
+      };
+    }
+
     const { phone } = await this.tabbyCheckout.contactFor(userId, input.phone);
     if (!phone) return { available: false, needsPhone: true };
 
-    const [price, buyer] = await Promise.all([
-      this.quote(userId, { courseId: input.courseId, couponCode: input.couponCode }),
-      this.tabbyCheckout.buyerFor(userId, null, input.phone, {
-        persistPhone: false,
-      }),
-    ]);
+    const buyer = await this.tabbyCheckout.buyerFor(userId, null, input.phone, {
+      persistPhone: false,
+    });
     const tabby = this.gateways.forMethod("tabby", email) as PrescoringGateway;
     const result = await tabby.prescore({ amount: price.total, buyer });
     if (result.available) return { available: true, needsPhone: false };
@@ -475,6 +521,17 @@ export class PaymentsService {
           );
         })())
       : this.provider;
+
+    /*
+     * أهلية الوسيلة بالمبلغ (تابي ≥ الحدّ). تُقرأ القاعدة مرّة هنا (البطاقة
+     * بلا قراءة أصلاً) وتُفرض مرّتين: مبكراً على المبلغ قبل الكوبون — والكوبون لا يرفع المبلغ أبداً،
+     * فمبلغٌ غير مؤهَّل قبله غير مؤهَّل بعده، ولا يُحفظ له جوال ولا يُسأل تابي
+     * عن مشترٍ — ثم داخل المعاملة على المبلغ النهائي نفسه الذي سيُحفظ.
+     */
+    const method = isTabby ? "tabby" : "card";
+    const methodRule = await this.methodEligibility.ruleFor(method);
+    this.methodEligibility.assertEligible(methodRule, method, cut.afterStudent);
+
     const buyer =
       isTabby && this.tabbyCheckout
         ? await this.tabbyCheckout.buyerFor(userId, null, input.phone)
@@ -523,6 +580,12 @@ export class PaymentsService {
         }
         const breakdown = finalize(cut, applied?.discount ?? 0);
         const amount = breakdown.total;
+        /*
+         * الحكم النهائي: المبلغ الذي سيُحفظ ويُرسل للبوابة، بعد الكوبون المحجوز
+         * في هذه المعاملة نفسها وتحت قفل العملية. الرمي هنا يُلغي المعاملة
+         * كلّها — لا دفعة يتيمة، ولا حجز كوبون، ولا استبدال لعملية قائمة.
+         */
+        this.methodEligibility.assertEligible(methodRule, method, amount);
         const payment = await tx.payment.create({
           data: {
             userId,
@@ -1041,6 +1104,16 @@ export class PaymentsService {
     gateway: IPaymentProvider = this.provider,
   ): Promise<CreatePaymentResult> {
     try {
+      /*
+       * الطبقة الأخيرة لأهلية الوسيلة، بالمبلغ المُرسل حرفياً. هذا المنفذ
+       * الوحيد لكل جلسة لدى أي بوابة (يحرسه `payment-eligibility.architecture.spec.ts`)،
+       * فمسار شراء يُضاف لاحقاً ويوجَّه إلى تابي يخضع للقاعدة دون أن يعرفها.
+       * الرفض «رفض تجاري» لا عطل: الدفعة `FAILED` بلا حجز كوبون، و٤٢٢ برسالته.
+       */
+      const allowed = await this.methodEligibility.evaluateForProvider(gateway.name, params.amount);
+      if (!allowed.eligible) {
+        throw new GatewayDeclinedError(`method_${allowed.reason.toLowerCase()}`, allowed.message);
+      }
       return await gateway.createPayment(params);
     } catch (error) {
       await this.prisma.payment

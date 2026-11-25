@@ -4,9 +4,15 @@ import { describe, expect, it } from 'vitest'
 import {
   isSaudiMobile,
   NO_TABBY,
+  tabbyAdvertisable,
   tabbyConfigOf,
+  tabbyOptionView,
+  TABBY_AMOUNT_NOT_ELIGIBLE,
   TABBY_CANCEL_MESSAGE,
   TABBY_METHOD_NAME,
+  TABBY_UNVERIFIED,
+  type EligibilityState,
+  type PaymentMethods,
 } from './tabby'
 
 const root = resolve(import.meta.dirname, '..')
@@ -80,5 +86,98 @@ describe('حدود الثقة في الواجهة', () => {
     const source = readFileSync(join(root, 'lib', 'tabbyWidgets.ts'), 'utf8')
     expect(source).toContain("'https://checkout.tabby.ai/tabby-promo.js'")
     expect(source).toContain("'https://checkout.tabby.ai/tabby-card.js'")
+  })
+})
+
+const ENABLED: PaymentMethods = {
+  tabby: { enabled: true, publicKey: 'pk', merchantCode: 'ETRA', minAmountMinor: 10_100 },
+}
+
+describe('إعلان التقسيط يتبع حدّ المنصة المعلن من الخادم', () => {
+  it.each([
+    [0, false],
+    [50, false],
+    [99.99, false],
+    [100, false],
+    [100.99, false],
+    [101, true],
+    [150, true],
+    [1000, true],
+  ])('%s ريال ⇒ إعلان: %s', (amount, shown) => {
+    expect(tabbyAdvertisable(ENABLED, amount)).toBe(shown)
+  })
+
+  it('الحدّ من الخادم لا من الواجهة: ٥٠ ريالاً حدّاً ⇒ ٩٠ يُعلَن', () => {
+    expect(tabbyAdvertisable({ tabby: { ...ENABLED.tabby, minAmountMinor: 5_000 } }, 90)).toBe(true)
+  })
+
+  it('يفشل مغلقاً: تابي مطفأ، أو بلا حدّ معلن ⇒ لا إعلان', () => {
+    expect(tabbyAdvertisable(null, 500)).toBe(false)
+    expect(tabbyAdvertisable(NO_TABBY, 500)).toBe(false)
+    expect(tabbyAdvertisable({ tabby: { ...ENABLED.tabby, minAmountMinor: null } }, 500)).toBe(false)
+    expect(tabbyAdvertisable({ tabby: { enabled: true, publicKey: 'pk', merchantCode: 'ETRA' } }, 500)).toBe(false)
+  })
+})
+
+describe('خيار تابي في صفحة الدفع — يُعرض بجواب الخادم وحده', () => {
+  const checking: EligibilityState = { status: 'checking', result: null }
+  const idle: EligibilityState = { status: 'idle', result: null }
+  const ready = (result: EligibilityState['result']): EligibilityState => ({ status: 'ready', result })
+  const available = ready({ available: true, needsPhone: false })
+  const belowMinimum = ready({
+    available: false,
+    needsPhone: false,
+    reason: TABBY_AMOUNT_NOT_ELIGIBLE,
+    message: 'التقسيط مع تابي متاح للطلبات بقيمة 101 ريال أو أكثر. اختر وسيلة دفع أخرى.',
+  })
+  const view = (eligibility: EligibilityState, extra: Partial<Parameters<typeof tabbyOptionView>[0]> = {}) =>
+    tabbyOptionView({ configured: true, eligibility, declinedMessage: null, selected: false, phone: '', ...extra })
+
+  it('أثناء الفحص: لا خيار يظهر (لا وميض)، ولا إرسال بتابي', () => {
+    expect(view(checking)).toMatchObject({ visible: false, pending: true, ready: false })
+  })
+
+  it('الفحص الجاري لا يُلغي اختيار تابي — كوبونٌ يُبقي المبلغ مؤهَّلاً لا يُسقطه', () => {
+    expect(view(checking, { selected: true }).deselect).toBe(false)
+  })
+
+  it('المبلغ مؤهَّل ⇒ ظاهر وجاهز', () => {
+    expect(view(available)).toMatchObject({ visible: true, pending: false, rejection: null, ready: true, deselect: false })
+  })
+
+  it('المبلغ دون الحدّ ⇒ مخفيّ (لا معطّل)، ويُلغى اختياره إن كان مختاراً', () => {
+    expect(view(belowMinimum)).toMatchObject({ visible: false, rejection: null, ready: false })
+    expect(view(belowMinimum, { selected: true }).deselect).toBe(true)
+  })
+
+  it('١٥٠ ⇒ كوبون ⇒ ٩٠ ⇒ إزالته ⇒ ١٥٠: ظاهر، فحص، مخفيّ ومُلغى، فحص، ظاهر', () => {
+    const steps = [available, checking, belowMinimum, checking, available].map((e) => view(e, { selected: true }))
+    expect(steps.map((s) => s.visible)).toEqual([true, false, false, false, true])
+    expect(steps.map((s) => s.deselect)).toEqual([false, false, true, false, false])
+  })
+
+  it('تعذّر التحقق (شبكة/٥xx) ⇒ مخفيّ — لا يُعرض ما لم يؤكّده الخادم', () => {
+    const unverified = ready({ available: false, needsPhone: false, reason: TABBY_UNVERIFIED, message: '' })
+    expect(view(unverified)).toMatchObject({ visible: false, ready: false })
+  })
+
+  it('رفض تابي نفسها (الفحص المسبق) ⇒ ظاهر معطّل برسالتها المعتمدة', () => {
+    const rejected = ready({ available: false, needsPhone: false, reason: 'not_available', message: 'رسالة تابي' })
+    expect(view(rejected, { selected: true })).toMatchObject({ visible: true, rejection: 'رسالة تابي', ready: false, deselect: true })
+  })
+
+  it('رفض عند الإنشاء (٤٢٢) يعطّل الخيار الظاهر برسالته', () => {
+    expect(view(available, { declinedMessage: 'رُفض' })).toMatchObject({ visible: true, rejection: 'رُفض', ready: false })
+  })
+
+  it('الجوال مطلوب ⇒ ظاهر، وجاهز حين يصحّ الرقم فقط', () => {
+    const phone = ready({ available: false, needsPhone: true })
+    expect(view(phone)).toMatchObject({ visible: true, needsPhone: true, ready: false })
+    expect(view(phone, { phone: '0501234567' })).toMatchObject({ ready: true })
+  })
+
+  it('تابي مطفأ أو مبلغ صفر (لا فحص) ⇒ لا خيار، ويُلغى اختياره', () => {
+    expect(view(available, { configured: false })).toMatchObject({ visible: false, pending: false })
+    expect(view(idle, { selected: true })).toMatchObject({ visible: false, deselect: true })
   })
 })
