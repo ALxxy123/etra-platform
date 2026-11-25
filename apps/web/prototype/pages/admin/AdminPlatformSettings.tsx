@@ -10,6 +10,8 @@ import { Switch } from "../../components/Switch/Switch";
 import { backendErrorMessage, backendPatch } from "../../lib/backendClient";
 import { formatArNumber } from "../../lib/formatAr";
 import { invalidatePublicSettings } from "../../lib/publicSettings";
+import { invalidatePaymentMethods } from "../../lib/tabby";
+import { minorToSarInput, sarInputToMinor } from "../../lib/sarMinorInput";
 import { useBackendResource } from "../../lib/useBackendResource";
 import "../admin-tables.css";
 import { AdminEmpty } from "./shared";
@@ -23,7 +25,22 @@ type AdminSetting = {
   isPublic: boolean;
   value: SettingValue;
   defaultValue: SettingValue;
+  /** `sarMinor`: مخزَّن بالهللة، يُعرض ويُدخَل ريالاً. */
+  format?: "sarMinor" | null;
+  /** إعداد مالي: صلاحية الإدارة المالية وسجلّ تدقيق لكل تعديل. */
+  financial?: boolean;
 };
+
+const FINANCIAL_NOTE = "إعداد مالي — كل تعديل يُسجَّل في سجلّ التدقيق باسمك.";
+
+/** القيمة التي ستُرسل للخادم من المسودّة — للمقارنة والحفظ معاً. */
+function draftToValue(setting: AdminSetting, raw: SettingValue | undefined): SettingValue | undefined {
+  if (setting.format === "sarMinor") {
+    const minor = sarInputToMinor(String(raw ?? ""));
+    return minor === null ? undefined : minor;
+  }
+  return raw;
+}
 
 const EMPTY_SETTINGS: AdminSetting[] = [];
 
@@ -101,7 +118,8 @@ export function AdminPlatformSettings() {
   // لكن `false` مقابل `""` كان سيُحسب متطابقاً لو قارنّا النصوص.
   const dirtyKeys = Object.keys(draft).filter((key) => {
     const setting = settings.find((s) => s.key === key);
-    return setting !== undefined && draft[key] !== setting.value;
+    // الريال يُقارن بالهللات بعد التحويل: «101» و«101.00» لا تُحسبان تعديلاً.
+    return setting !== undefined && draftToValue(setting, draft[key]) !== setting.value;
   });
 
   async function save() {
@@ -114,6 +132,15 @@ export function AdminPlatformSettings() {
         const setting = settings.find((s) => s.key === key);
         if (!setting) continue;
         const raw = draft[key];
+        if (setting.format === "sarMinor") {
+          const minor = draftToValue(setting, raw);
+          if (minor === undefined) {
+            setError(`«${setting.label}»: أدخل مبلغاً بالريال لا يقلّ عن ريال واحد، وبمنزلتين عشريتين على الأكثر.`);
+            return;
+          }
+          patch[key] = minor;
+          continue;
+        }
         if (key === 'guidance.reviews.responseHours') {
           patch[key] = raw === '' || raw === null ? null : Number(raw);
           continue;
@@ -130,6 +157,8 @@ export function AdminPlatformSettings() {
       // بوّابات التسجيل مقروءة في الواجهة العامة بكاش على مستوى الوحدة —
       // إبطاله هنا يجعل أثر التبديل يظهر بلا إعادة تحميل الصفحة.
       invalidatePublicSettings();
+      // وحدّ التقسيط يصل الإعلان عبر طرق الدفع: تُطلب من جديد.
+      invalidatePaymentMethods();
     } catch (err) {
       setError(backendErrorMessage(err, "تعذّر حفظ الإعدادات."));
     } finally {
@@ -194,9 +223,33 @@ export function AdminPlatformSettings() {
             }}
           >
             {items.map((setting) => {
-              const hint =
+              const baseHint =
                 SETTING_HINTS[setting.key] ??
                 (setting.isPublic ? "يظهر للزوار" : "داخلي");
+              const hint = setting.financial ? `${baseHint} · ${FINANCIAL_NOTE}` : baseHint;
+
+              if (setting.format === "sarMinor") {
+                const text = String(draft[setting.key] ?? minorToSarInput(setting.value));
+                const minor = sarInputToMinor(text);
+                return (
+                  <InputField
+                    key={setting.key}
+                    id={`setting-${setting.key}`}
+                    label={setting.label}
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={text}
+                    onChange={(e) => setDraft({ ...draft, [setting.key]: e.target.value })}
+                    hint={
+                      minor === null
+                        ? "أدخل مبلغاً بالريال لا يقلّ عن ريال واحد، وبمنزلتين عشريتين على الأكثر (مثل 101 أو 101.50)."
+                        : `يُحفظ ${formatArNumber(minor)} هللة. ${FINANCIAL_NOTE}`
+                    }
+                    error={minor === null ? "مبلغ غير صالح" : undefined}
+                  />
+                );
+              }
 
               if (setting.key === "guidance.sla.calendar" && typeof setting.value === "object") {
                 const calendar = (draft[setting.key] ?? setting.value) as GuidanceBusinessCalendar;

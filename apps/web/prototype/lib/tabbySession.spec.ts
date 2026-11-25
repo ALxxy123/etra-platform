@@ -197,3 +197,80 @@ describe('الردّ المحفوظ ملك الجلسة التي طلبته', ()
     expect(calls.at(-1)?.authorization).toBe(`Bearer ${other}`)
   })
 })
+
+describe('كاش طرق الدفع: مدة صلاحية، إعادة تحقق، وردود متأخرة', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('حديث ⇒ بلا طلب؛ بعد انتهاء الصلاحية ⇒ طلب واحد جديد (لا حفظ طوال الجلسة)', async () => {
+    signedInWith(FRESH)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { loadPaymentMethods, METHODS_TTL_MS } = await import('./tabby')
+
+    await loadPaymentMethods()
+    vi.setSystemTime(Date.now() + METHODS_TTL_MS - 1000)
+    await loadPaymentMethods()
+    expect(paths()).toEqual(['/payments/methods'])
+
+    vi.setSystemTime(Date.now() + 2000)
+    await Promise.all([loadPaymentMethods(), loadPaymentMethods()])
+    expect(paths()).toEqual(['/payments/methods', '/payments/methods'])
+  })
+
+  it('الإبطال الصريح (حفظ الإعدادات) يجعل الطلب التالي يذهب للخادم ويُبلغ المشتركين', async () => {
+    signedInWith(FRESH)
+    const { loadPaymentMethods, invalidatePaymentMethods } = await import('./tabby')
+    await loadPaymentMethods()
+    invalidatePaymentMethods()
+    await loadPaymentMethods()
+    expect(paths()).toEqual(['/payments/methods', '/payments/methods'])
+  })
+
+  it('الحدّ الجديد يصل بعد الإبطال: يُعرض ما أعلنه الخادم الآن لا المحفوظ', async () => {
+    signedInWith(FRESH)
+    let min = 10_100
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname.replace(/^\/api/, '')
+      calls.push({ path, authorization: null })
+      return reply({ tabby: { enabled: true, publicKey: 'pk', merchantCode: 'ETRA', minAmountMinor: min } })
+    })
+    const { loadPaymentMethods, invalidatePaymentMethods } = await import('./tabby')
+    expect((await loadPaymentMethods()).tabby.minAmountMinor).toBe(10_100)
+    min = 20_000
+    expect((await loadPaymentMethods()).tabby.minAmountMinor).toBe(10_100)
+    invalidatePaymentMethods()
+    expect((await loadPaymentMethods()).tabby.minAmountMinor).toBe(20_000)
+  })
+
+  it('ردٌّ متأخر لطلب أقدم لا يُحفظ فوق ردّ أحدث منه', async () => {
+    signedInWith(FRESH)
+    const resolvers: Array<(value: Response) => void> = []
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      calls.push({ path: new URL(String(url)).pathname.replace(/^\/api/, ''), authorization: null })
+      return new Promise<Response>((resolve) => resolvers.push(resolve))
+    })
+    const { loadPaymentMethods } = await import('./tabby')
+    const older = loadPaymentMethods()
+    await vi.waitFor(() => expect(resolvers).toHaveLength(1))
+    const newer = loadPaymentMethods({ force: true })
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
+
+    resolvers[1]!(reply({ tabby: { enabled: true, publicKey: 'pk', merchantCode: 'ETRA', minAmountMinor: 20_000 } }))
+    await newer
+    resolvers[0]!(reply({ tabby: { enabled: true, publicKey: 'pk', merchantCode: 'ETRA', minAmountMinor: 10_100 } }))
+    await older
+
+    // المحفوظ هو الأحدث: الطلب التالي يعيده بلا شبكة.
+    expect((await loadPaymentMethods()).tabby.minAmountMinor).toBe(20_000)
+    expect(resolvers).toHaveLength(2)
+  })
+
+  it('فشل الشبكة لا يُحفظ ولا يعرض تابي (fail closed)، والطلب التالي يحاول', async () => {
+    signedInWith(FRESH)
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
+    const { loadPaymentMethods } = await import('./tabby')
+    expect((await loadPaymentMethods()).tabby.enabled).toBe(false)
+    expect((await loadPaymentMethods()).tabby.enabled).toBe(true)
+  })
+})

@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { evaluatePaymentAmount, sarToMinor } from '@etra/validators'
+import { evaluatePaymentAmount, PAYMENT_ERROR_CODES, sarToMinor } from '@etra/validators'
 import { BackendError, backendGet, backendPost, ensureFreshSession } from './backendClient'
 import { ETRA_AUTH_CHANGED, isEtraSessionAuthed, readBackendAccessToken } from './cartStorage'
 
@@ -88,8 +88,32 @@ export function isSaudiMobile(input: string): boolean {
  * 2. أي تغيّر في الجلسة بعدها (تجديد، دخول، خروج، تبديل حساب) يُبطل الردّ
  *    ويُطلب من جديد، فلا يبقى «تابي مطفأ» المجهول بعد أن تُستعاد الجلسة.
  */
-type MethodsEntry = { session: string; request: Promise<PaymentMethods> }
+/**
+ * ### مدة الصلاحية وإعادة التحقق
+ *
+ * الردّ يحمل حدّ التقسيط (`minAmountMinor`) الذي يغيّره الأدمن، فلا يُحفظ طوال
+ * الجلسة: بعد `METHODS_TTL_MS` يصير **قديماً**، ويُعاد طلبه عند الحاجة فقط —
+ * فتح مكوّن، عودة التبويب للواجهة (focus/visibility)، أو إبطال صريح
+ * (`invalidatePaymentMethods`: حفظ الإعدادات، أو ٤٢٢ بحدّ مختلف). لا استطلاع
+ * دوري، فلا إغراق للخادم.
+ *
+ * - **قديم أثناء التحديث** (stale-while-revalidate): المعروض يبقى حتى يصل الجديد،
+ *   فلا وميض ولا اختفاء مؤقت للإعلان.
+ * - **طلب واحد** لكل جلسة في كل لحظة: المتزامنون يتشاركونه.
+ * - **ردٌّ متأخر لا يغلب أحدث منه**: يُطبَّق ردّ الطلب الأحدث للجلسة الحالية وحده.
+ * - **الفشل لا يُحفظ** ولا يُعرض ردٌّ لم يؤكّده الخادم (fail closed): «لا تابي».
+ * - الخادم يبقى الحَكَم: هذا كاش عرض؛ الشراء يُفحص على الخادم بحدّ طازج.
+ */
+export const METHODS_TTL_MS = 2 * 60_000
+
+type MethodsEntry = {
+  session: string
+  request: Promise<PaymentMethods>
+  /** وقت وصول الردّ؛ `null` والطلب جارٍ، و`0` بعد إبطال صريح. */
+  fetchedAt: number | null
+}
 let methodsEntry: MethodsEntry | null = null
+const methodsListeners = new Set<() => void>()
 
 const ANONYMOUS = 'anonymous'
 
@@ -97,15 +121,32 @@ function currentSession(): string {
   return (isEtraSessionAuthed() && readBackendAccessToken()) || ANONYMOUS
 }
 
-export async function loadPaymentMethods(): Promise<PaymentMethods> {
+function notifyMethods(): void {
+  for (const listener of [...methodsListeners]) listener()
+}
+
+export async function loadPaymentMethods(options: { force?: boolean } = {}): Promise<PaymentMethods> {
   await ensureFreshSession()
   const session = currentSession()
-  if (methodsEntry?.session === session) return methodsEntry.request
+  const cached = methodsEntry?.session === session ? methodsEntry : null
+  if (cached && !options.force) {
+    // جارٍ ⇒ يُشارَك. حديث ⇒ يُعاد كما هو.
+    if (cached.fetchedAt === null || Date.now() - cached.fetchedAt < METHODS_TTL_MS) return cached.request
+  }
 
   const entry: MethodsEntry = {
     session,
+    fetchedAt: null,
     request: backendGet<PaymentMethods>('/payments/methods', session !== ANONYMOUS)
-      .then((value) => (value?.tabby ? value : NO_TABBY))
+      .then((value) => {
+        const methods = value?.tabby ? value : NO_TABBY
+        // ردّ طلبٍ أُستبدل (جلسة أخرى، أو طلب أحدث) لا يُحفظ ولا يُبثّ.
+        if (methodsEntry === entry) {
+          entry.fetchedAt = Date.now()
+          notifyMethods()
+        }
+        return methods
+      })
       .catch(() => {
         // فشلٌ لا يُحفظ: الطلب التالي يحاول من جديد.
         if (methodsEntry === entry) methodsEntry = null
@@ -116,6 +157,15 @@ export async function loadPaymentMethods(): Promise<PaymentMethods> {
   return entry.request
 }
 
+/**
+ * يُعلَّم الردّ المحفوظ قديماً ويُبلَّغ المكوّنات فتطلبه من جديد (طلب واحد مشترك).
+ * بعد حفظ الإعدادات، أو حين يردّ الخادم بحدّ غير الذي تعرضه الواجهة.
+ */
+export function invalidatePaymentMethods(): void {
+  if (methodsEntry && methodsEntry.fetchedAt !== null) methodsEntry.fetchedAt = 0
+  notifyMethods()
+}
+
 export function usePaymentMethods(): PaymentMethods | null {
   const [methods, setMethods] = useState<PaymentMethods | null>(null)
   useEffect(() => {
@@ -123,15 +173,25 @@ export function usePaymentMethods(): PaymentMethods | null {
     const load = () => {
       const call = ++latest
       void loadPaymentMethods().then((value) => {
-        // ردّ جلسة سابقة لا يغطّي ردّ الجلسة الحالية.
+        // ردّ جلسة سابقة أو طلب أقدم لا يغطّي ما بعده.
         if (call === latest) setMethods(value)
       })
     }
+    // العودة إلى التبويب: يُعاد الطلب فقط إن صار المحفوظ قديماً.
+    const onVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') load()
+    }
     load()
+    methodsListeners.add(load)
     window.addEventListener(ETRA_AUTH_CHANGED, load)
+    window.addEventListener('focus', onVisible)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
     return () => {
       latest = -1
+      methodsListeners.delete(load)
       window.removeEventListener(ETRA_AUTH_CHANGED, load)
+      window.removeEventListener('focus', onVisible)
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
   return methods
@@ -146,6 +206,22 @@ export type TabbyEligibility =
 export const TABBY_AMOUNT_NOT_ELIGIBLE = 'amount_not_eligible'
 /** تعذّر التحقق من الأهلية (شبكة، ٥xx، ٤٢٩) ⇒ لا يُعرض خيارٌ لم يُتحقَّق منه. */
 export const TABBY_UNVERIFIED = 'unverified'
+
+/**
+ * تصنيف فشل فحص الأهلية **بالرمز الثابت** لا برقم الحالة:
+ * - `TABBY_PHONE_REQUIRED` ⇒ يُطلب الجوال (الحالة الوحيدة التي يحتاج فيها
+ *   المشتري أن يفعل شيئاً).
+ * - `TABBY_UNAVAILABLE` ⇒ تابي غير متاح لهذا الحساب: يُخفى.
+ * - كل ما سواه — كوبون رُفض، تحقق، ٤٢٩، ٥xx، شبكة — يفشل **مغلقاً**: لا يُعرض
+ *   خيارٌ لم يؤكّد الخادم أهلية مبلغه. البطاقة لا تتأثّر، وتغيّر المبلغ أو
+ *   الكوبون يعيد الفحص. (فحص تابي المسبق نفسه يفشل مفتوحاً، لكن على الخادم.)
+ */
+export function eligibilityFromError(error: unknown): TabbyEligibility {
+  if (error instanceof BackendError && error.code === PAYMENT_ERROR_CODES.TABBY_PHONE_REQUIRED) {
+    return { available: false, needsPhone: true }
+  }
+  return { available: false, needsPhone: false, reason: TABBY_UNVERIFIED, message: '' }
+}
 
 /** أسباب تُخفي الخيار كلّياً؛ وما سواها (رفض تابي) يُعطّله برسالته المعتمدة. */
 const HIDDEN_REASONS = new Set([TABBY_AMOUNT_NOT_ELIGIBLE, TABBY_UNVERIFIED])
@@ -227,12 +303,16 @@ export function useTabbyEligibility(args: {
    * لكن أي تغيّر فيما يراه المشتري (خصم طالب، سعر حُدّث) يعيد السؤال.
    */
   amount?: number
+  /** يزيده المكوّن الأب ليُعاد الفحص بلا تغيّر ظاهر (٤٢٢ من الخادم بمبلغ تغيّر). */
+  recheck?: number
 }): EligibilityState {
   const { enabled, courseId, couponCode } = args
   const phone = args.phone && isSaudiMobile(args.phone) ? args.phone : undefined
   const amountKey = args.amount === undefined ? '' : String(sarToMinor(args.amount) ?? 'x')
   const key =
-    enabled && courseId ? `${courseId}|${couponCode ?? ''}|${phone ?? ''}|${amountKey}` : null
+    enabled && courseId
+      ? `${courseId}|${couponCode ?? ''}|${phone ?? ''}|${amountKey}|${args.recheck ?? 0}`
+      : null
   const [state, setState] = useState<{ key: string | null } & EligibilityState>({
     key: null,
     status: 'idle',
@@ -255,15 +335,7 @@ export function useTabbyEligibility(args: {
         })
         .catch((error: unknown) => {
           if (latest.current !== key) return
-          // ٤٠٠ = الخادم رفض الجوال ⇒ يُطلب من جديد. وما سواه (شبكة، ٤٢٩،
-          // ٥xx) يفشل **مغلقاً**: لا يُعرض خيارٌ لم يؤكّد الخادم أهلية مبلغه.
-          // (فحص تابي المسبق نفسه يفشل مفتوحاً، لكن على الخادم — داخل هذا الطلب.)
-          // البطاقة لا تتأثّر، وتغيّر المبلغ أو الكوبون يعيد المحاولة.
-          const fallback: TabbyEligibility =
-            error instanceof BackendError && error.status === 400
-              ? { available: false, needsPhone: true }
-              : { available: false, needsPhone: false, reason: TABBY_UNVERIFIED, message: '' }
-          setState({ key, status: 'ready', result: fallback })
+          setState({ key, status: 'ready', result: eligibilityFromError(error) })
         })
     }, ELIGIBILITY_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)

@@ -42,7 +42,9 @@ import {
 } from "../lib/backendClient";
 import { useCouponFlow } from "../lib/couponFlow";
 import { useStudentWalletCapabilities, walletCheckoutError, walletFallback } from "../lib/studentWalletAvailability";
-import type { CheckoutQuote } from "../lib/checkoutQuote";
+import { amountDueNow, struckListPrice, type CheckoutQuote } from "../lib/checkoutQuote";
+import { invalidatePaymentMethods } from "../lib/tabby";
+import { PAYMENT_ERROR_CODES } from "@etra/validators";
 import type { CheckoutResponse, CheckoutSession } from "./publicScreens";
 import {
   bootcampDetailResourceView,
@@ -505,7 +507,11 @@ export function BootcampDetailPage() {
     action?: { path: string; label: string };
   } | null>(null);
   // خطّ الكوبون يُفتح بمجرّد الضغط على «سجّل الآن» — قبل أي تحويل للدفع.
-  const couponFlow = useCouponFlow(resource.data?.course.id ?? null);
+  // الدور يُقرأ قبل التسعيرة: المسجَّل وحده له تسعيرة أساسية (خصم الطالب).
+  const backendUser = useBackendUser();
+  const couponFlow = useCouponFlow(resource.data?.course.id ?? null, { quoteBase: Boolean(backendUser) });
+  // يُزاد بعد ٤٢٢ «المبلغ خارج حدود الوسيلة» ليُعاد فحص الأهلية من الخادم.
+  const [eligibilityRecheck, setEligibilityRecheck] = useState(0);
   const reminderOption = useBackendResource<{ phoneLastFour: string; consentKey: string } | null>({
     path: couponFlow.stage !== "idle" ? "/payments/checkout-reminder" : null,
     initial: null,
@@ -553,8 +559,7 @@ export function BootcampDetailPage() {
     useWallet: walletChosen,
   });
   // الزائر لا عرض سعر له: يرى عرض القائمة نفسه «حتى». المسجَّل يرى الدقيق
-  // وحده — عرض القائمة قد يعد بما ألغاه كوبونه.
-  const backendUser = useBackendUser();
+  // وحده — عرض القائمة قد يعد بما ألغاه كوبونه. (`backendUser` أعلاه.)
   const cashbackCatalog = useCashbackCatalog();
   const catalogOffer = viewedCourseId ? cashbackCatalog.offers[viewedCourseId] ?? null : null;
   const cashbackEstimate = !backendUser && catalogOffer && cashbackCatalog.delayDays !== null
@@ -641,9 +646,19 @@ export function BootcampDetailPage() {
   const pricing = bootcampPricing(bootcamp);
   const action = bootcampPrimaryAction(bootcamp);
   const canUseWaitlist = !backendUser || backendUser.role === "STUDENT";
-  // ما يُدفع الآن: تسعيرة الخادم إن طُبّق كوبون، وإلا سعر المعسكر.
-  const checkoutAmount =
-    couponFlow.quote?.total ?? (pricing.kind === "paid" ? pricing.price : 0);
+  /*
+   * ما يُدفع الآن — مصدر واحد لكل ما يعرضه خطّ الشراء (الشريط، الإعلان، بطاقة
+   * تابي، اختيار الدفع): تسعيرة الخادم (خصم الطالب والكوبون فيها)، وقبل وصولها
+   * سعر الكتالوج كاملاً. كان المستحقّ = الكوبون أو سعر الكتالوج، فيُعلَن التقسيط
+   * للطالب الموثَّق بسعرٍ قبل خصمه، ويعرض الشريط السفلي السعر الأصلي رغم الكوبون.
+   */
+  const dueQuote = couponFlow.current;
+  const checkoutAmount = pricing.kind === "paid" ? amountDueNow(dueQuote, pricing.price) : 0;
+  const dueStruck = struckListPrice(dueQuote);
+  // المسجَّل قد يكون له خصم لا يعرفه المتصفّح: الإعلان ينتظر مبلغ الخادم ما دام
+  // طلبه جارياً، فلا يُرسم بسعرٍ ثم يُعاد رسمه بغيره. إن فشل الطلب يُعرض بسعر
+  // الكتالوج (كبقية الصفحة). الزائر لا خصم له، فسعر الكتالوج نهائي.
+  const promoAmount = couponFlow.basePending && !dueQuote ? null : checkoutAmount;
   const declineKey = `${course.id}|${checkoutAmount}`;
   // كلاهما `null` حين لا يضبط الأدمن تاريخين — وعندها لا يُصيَّر شيء.
   const dateRange = formatBootcampRange(bootcamp);
@@ -765,6 +780,17 @@ export function BootcampDetailPage() {
       });
       setBusy(false);
     } catch (err) {
+      // المبلغ خرج من حدود التقسيط على الخادم (سعرٌ أو حدٌّ تغيّر بعد العرض):
+      // تُحدَّث التسعيرة وطرق الدفع ويُعاد فحص الأهلية فيُخفى الخيار، والرسالة هنا.
+      if (tabby && err instanceof BackendError && err.code === PAYMENT_ERROR_CODES.METHOD_AMOUNT_INELIGIBLE) {
+        couponFlow.refresh();
+        invalidatePaymentMethods();
+        setEligibilityRecheck((value) => value + 1);
+        setMethod("card");
+        showError(err.message);
+        setBusy(false);
+        return;
+      }
       // رفض تابي (٤٢٢) نتيجة لا عطل: يُعطَّل الخيار برسالته المعتمدة.
       if (tabby && err instanceof BackendError && err.status === 422) {
         setTabbyDeclined({ key: declineKey, message: err.message });
@@ -1083,8 +1109,8 @@ export function BootcampDetailPage() {
               )}
             </p>
             {/* المبلغ النهائي الحالي كالدفع تماماً: الكوبون يعيد تهيئة الإعلان. */}
-            {pricing.kind === "paid" ? (
-              <TabbyPromo amount={checkoutAmount} source="product" />
+            {pricing.kind === "paid" && promoAmount !== null ? (
+              <TabbyPromo amount={promoAmount} source="product" />
             ) : null}
             {pricing.kind === "paid" ? (
               <CashbackNote offer={cashbackOffer} estimate={cashbackEstimate} />
@@ -1140,6 +1166,7 @@ export function BootcampDetailPage() {
                     ? tabbyDeclined.message
                     : null
                 }
+                recheck={eligibilityRecheck}
               />
               {whatsappOption && <div className="bootcamp-detail__note">
                 <label><input type="checkbox" checked={whatsappSelected} disabled={busy} onChange={event => {
@@ -1504,7 +1531,17 @@ export function BootcampDetailPage() {
           ) : pricing.kind === "unknown" ? (
             <span>السعر يُعلن قريباً</span>
           ) : (
-            <SaudiRiyalAmount amount={pricing.price} fractionDigits={0} />
+            // المستحقّ الآن من التسعيرة نفسها لا سعر الكتالوج: بعد الكوبون أو خصم
+            // الطالب يظهر المبلغ الذي سيُدفع، والأصلي مشطوباً بجانبه.
+            <>
+              <SaudiRiyalAmount
+                amount={checkoutAmount}
+                fractionDigits={Number.isInteger(checkoutAmount) ? 0 : 2}
+              />
+              {dueStruck !== null ? (
+                <SaudiRiyalAmount amount={dueStruck} fractionDigits={0} struck />
+              ) : null}
+            </>
           )}
         </div>
         {bootcamp.enrollmentOpen ? (

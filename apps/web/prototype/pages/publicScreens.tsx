@@ -14,7 +14,8 @@ import {
   RadioTower,
 } from 'lucide-react'
 import { BRAND, PILLARS } from '@etra/constants'
-import { ACADEMIC_EMAIL_MESSAGE, isAcademicEmail } from '@etra/validators'
+import { ACADEMIC_EMAIL_MESSAGE, isAcademicEmail, PAYMENT_ERROR_CODES } from '@etra/validators'
+import { invalidatePaymentMethods } from '../lib/tabby'
 
 /** أيقونة كل ركيزة. النصّ مصدره `@etra/constants`، والأيقونة شأن العرض وحده. */
 const PILLAR_ICONS = {
@@ -690,6 +691,8 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
   const [tabbyDeclined, setTabbyDeclined] = useState<string | null>(null)
   // رفضٌ عند الإنشاء يخصّ ذلك المبلغ: تغيّره (كوبون، معسكر آخر) يعيد الفحص.
   const [declinedFor, setDeclinedFor] = useState<string | null>(null)
+  // يُزاد بعد ٤٢٢ «المبلغ خارج حدود الوسيلة»: يُعاد فحص الأهلية وطلب التسعيرة.
+  const [eligibilityRecheck, setEligibilityRecheck] = useState(0)
 
   // الدفع يُنشأ لدورة واحدة في الـAPI، فالسلّة تُشترى دورةً دورة بدءاً بالأولى.
   const current = items[0]
@@ -807,6 +810,26 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
       })
       setBusy(null)
     } catch (error) {
+      // المبلغ خرج من حدود التقسيط على الخادم (سعرٌ أو حدٌّ تغيّر بعد العرض):
+      // تُحدَّث التسعيرة وطرق الدفع ويُعاد الفحص فيُخفى الخيار، والرسالة تحت الزرّ.
+      if (
+        method === 'tabby' &&
+        error instanceof BackendError &&
+        error.code === PAYMENT_ERROR_CODES.METHOD_AMOUNT_INELIGIBLE
+      ) {
+        invalidatePaymentMethods()
+        setEligibilityRecheck((value) => value + 1)
+        setMethod('card')
+        void backendPost<CheckoutQuote>('/payments/quote', {
+          courseId: current.id,
+          ...(appliedCode ? { couponCode: appliedCode } : {}),
+        })
+          .then(setQuote)
+          .catch(() => undefined)
+        setCheckoutError(error.message)
+        setBusy(null)
+        return
+      }
       // رفض تابي (٤٢٢) نتيجة لا عطل: يُعطَّل الخيار برسالته المعتمدة.
       if (method === 'tabby' && error instanceof BackendError && error.status === 422) {
         setTabbyDeclined(error.message)
@@ -899,6 +922,7 @@ function CartCheckoutView({ items }: { items: EtraCartItem[] }) {
                   declinedMessage={
                     declinedFor === declineKey ? tabbyDeclined : null
                   }
+                  recheck={eligibilityRecheck}
                   cardLabel={
                     <>
                       بطاقة بنكية / ائتمانية

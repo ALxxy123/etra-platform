@@ -27,6 +27,11 @@ export class BackendError extends Error {
     /** تفاصيل التحقق حين يعيدها الخادم (`error.issues`) — مثل نواقص إصدار مسار. */
     readonly issues: string[] = [],
     readonly paymentId?: string,
+    /**
+     * رمز الخطأ الثابت حين يرسله الخادم (`error.code`، مثل `TABBY_PHONE_REQUIRED`).
+     * القرار في الواجهة بالرمز لا برقم الحالة: ٤٠٠ وحده لا يدلّ على سببه.
+     */
+    readonly code?: string,
   ) {
     super(message)
     this.name = 'BackendError'
@@ -54,9 +59,10 @@ async function toBackendError(res: Response): Promise<BackendError> {
   let message = ''
   let issues: string[] = []
   let paymentId: string | undefined
+  let code: string | undefined
   try {
     const body = (await res.json()) as {
-      error?: string | { message?: string | string[]; issues?: unknown; errors?: unknown; paymentId?: unknown }
+      error?: string | { message?: string | string[]; issues?: unknown; errors?: unknown; paymentId?: unknown; code?: unknown }
     }
     const error = body.error
     if (typeof error === 'string') {
@@ -69,6 +75,7 @@ async function toBackendError(res: Response): Promise<BackendError> {
         issues = error.issues.filter((item): item is string => typeof item === 'string')
       }
       if (typeof error.paymentId === 'string') paymentId = error.paymentId
+      if (typeof error.code === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(error.code)) code = error.code
       // فشل تحقق zod: الخادم يرسل «Validation failed» ورسائل الحقول العربية في `errors`.
       // تُعرض هي — المستخدم يحتاج أن يعرف أي حقل يصحّح.
       const fields = validationMessages(error.errors)
@@ -79,7 +86,7 @@ async function toBackendError(res: Response): Promise<BackendError> {
   }
   const fallback =
     STATUS_FALLBACK[res.status] ?? 'تعذّر إتمام الطلب — حاول مجدداً'
-  return new BackendError(message || fallback, res.status, issues, paymentId)
+  return new BackendError(message || fallback, res.status, issues, paymentId, code)
 }
 
 /**

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { BackendError } from './backendClient'
 import {
+  eligibilityFromError,
   isSaudiMobile,
   NO_TABBY,
   tabbyAdvertisable,
@@ -179,5 +181,24 @@ describe('خيار تابي في صفحة الدفع — يُعرض بجواب �
   it('تابي مطفأ أو مبلغ صفر (لا فحص) ⇒ لا خيار، ويُلغى اختياره', () => {
     expect(view(available, { configured: false })).toMatchObject({ visible: false, pending: false })
     expect(view(idle, { selected: true })).toMatchObject({ visible: false, deselect: true })
+  })
+})
+
+describe('تصنيف فشل فحص الأهلية بالرمز الثابت لا برقم الحالة', () => {
+  it('TABBY_PHONE_REQUIRED وحده يطلب الجوال', () => {
+    expect(eligibilityFromError(new BackendError('أدخل رقم جوال', 400, [], undefined, 'TABBY_PHONE_REQUIRED'))).toEqual({
+      available: false,
+      needsPhone: true,
+    })
+  })
+
+  it.each([
+    ['٤٠٠ كوبون مرفوض بلا رمز', new BackendError('انتهت صلاحية الكوبون', 400)],
+    ['٤٠٠ تابي غير متاح', new BackendError('غير متاح', 400, [], undefined, 'TABBY_UNAVAILABLE')],
+    ['٤٢٩', new BackendError('محاولات كثيرة', 429)],
+    ['٥٠٠', new BackendError('تعذّر', 500)],
+    ['شبكة', new TypeError('Failed to fetch')],
+  ])('%s ⇒ لا يُعرض تابي (fail closed) ولا يُطلب جوال', (_label, error) => {
+    expect(eligibilityFromError(error)).toMatchObject({ available: false, needsPhone: false, reason: TABBY_UNVERIFIED })
   })
 })

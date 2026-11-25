@@ -79,3 +79,34 @@ export function isFullyCovered(quote: CheckoutQuote | null): boolean {
 export function pendingAmount(catalogPriceSar: number): number {
   return Math.max(0, catalogPriceSar)
 }
+
+/**
+ * المستحقّ الآن — المصدر الوحيد لما تعرضه صفحة الشراء (الشريط، إعلان التقسيط،
+ * بطاقة تابي، اختيار الدفع): تسعيرة الخادم إن وصلت (خصم الطالب والكوبون
+ * محسوبان فيها)، وإلا سعر الكتالوج كاملاً (`pendingAmount`). لا طرح هنا.
+ *
+ * المبلغ عبر البوابة قد يقلّ عنه حين تموّل المحفظة جزءاً (`funding.externalMinor`)؛
+ * وتابي لا يُجمع مع المحفظة، فمبلغه هو هذا نفسه.
+ */
+export function amountDueNow(quote: CheckoutQuote | null, catalogPriceSar: number): number {
+  return isCheckoutQuote(quote) ? quote.total : pendingAmount(catalogPriceSar)
+}
+
+/** سعر القائمة يُشطب بجوار المستحقّ حين يقلّ عنه — من التسعيرة لا من حساب محلي. */
+export function struckListPrice(quote: CheckoutQuote | null): number | null {
+  return isCheckoutQuote(quote) && quote.total < quote.listPrice ? quote.listPrice : null
+}
+
+/**
+ * ردّ تسعيرة صالح الشكل؟ ردٌّ ناقص أو غير متوقَّع (وسيط، نسخة خادم أقدم)
+ * يُعامل كأنه لم يصل — يُعرض سعر الكتالوج ويحسم الخادم المستحقّ عند الدفع —
+ * بدل أن يصير المبلغ `undefined` فيتعطّل خطّ الشراء.
+ */
+export function isCheckoutQuote(value: unknown): value is CheckoutQuote {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const { total, listPrice } = value as Record<string, unknown>
+  return (
+    typeof total === 'number' && Number.isFinite(total) && total >= 0 &&
+    typeof listPrice === 'number' && Number.isFinite(listPrice) && listPrice >= total
+  )
+}

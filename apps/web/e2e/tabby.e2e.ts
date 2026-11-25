@@ -625,3 +625,124 @@ test.describe('حدّ مبلغ التقسيط في صفحة الدفع', () => {
     await expect(page.getByRole('button', { name: 'إكمال الطلب' })).toBeEnabled()
   })
 })
+
+/*
+ * اتساق المبلغ المعروض مع تسعيرة الخادم (1.97.0): الشريط السفلي وإعلان التقسيط
+ * وبطاقة تابي من مصدر واحد — تسعيرة الخادم (خصم الطالب والكوبون فيها).
+ */
+test.describe('المستحقّ الآن من تسعيرة الخادم في كل خطّ الشراء', () => {
+  /** طالب موثَّق: ٢٠٪ على ٣٣٠ ⇒ ٢٦٤، والكوبون ٢٥٪ بعده ⇒ ١٩٨. */
+  async function studentQuote(context: BrowserContext) {
+    await context.route('**/api/payments/quote', async (route) => {
+      const body = route.request().postDataJSON() as { couponCode?: string }
+      const afterStudent = 264
+      const total = body.couponCode ? 198 : afterStudent
+      await route.fulfill({
+        json: {
+          success: true,
+          data: {
+            listPrice: 330, studentDiscountPct: 20, studentDiscount: 66, afterStudent,
+            couponDiscount: afterStudent - total, total,
+          },
+        },
+      })
+    })
+  }
+
+  test('خصم الطالب بلا كوبون: الإعلان والشريط ببعد الخصم لا بسعر الكتالوج', async ({ page, context }) => {
+    const errors = collectPageErrors(page)
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context)
+    await studentQuote(context)
+
+    await page.goto('/bootcamps/web-bootcamp')
+    await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('264.00')
+    // الإعلان لم يُرسم بسعر الكتالوج ثم يُصحَّح: رسمة واحدة بالمبلغ الصحيح.
+    expect((await tabbyWidgetCalls(page, 'promo')).map((call) => call.price)).toEqual(['264.00'])
+    const bar = page.locator('.bootcamp-detail__mobile-price')
+    await expect(bar).toContainText('٢٦٤')
+    await expect(bar).toContainText('٣٣٠')
+
+    await page.getByRole('button', { name: 'سجّل الآن' }).first().click()
+    await page.getByTestId('tabby-option').first().getByRole('radio').check()
+    await expect(page.getByTestId('tabby-card-rendered')).toHaveText('264.00')
+    expect(errors).toEqual([])
+  })
+
+  test('الكوبون يظهر في الشريط السفلي فوراً، وإزالته تعيده', async ({ page, context }) => {
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context)
+    await studentQuote(context)
+
+    await openBuyFlow(page)
+    const bar = page.locator('.bootcamp-detail__mobile-price')
+    await expect(bar).toContainText('٢٦٤')
+    await page.getByRole('button', { name: 'نعم، عندي كوبون' }).click()
+    await page.getByLabel('أدخل رمز الكوبون').fill('ETRA25')
+    await page.getByRole('button', { name: 'تطبيق' }).click()
+    await expect(bar).toContainText('١٩٨')
+    await expect(page.getByTestId('tabby-promo-rendered')).toHaveText('198.00')
+    await page.getByRole('button', { name: 'إزالة الكوبون' }).click()
+    await expect(bar).toContainText('٢٦٤')
+  })
+
+  test('٤٢٢ «المبلغ خارج حدود الوسيلة» برمزه: الرسالة تظهر، والاختيار للبطاقة، وتابي يُخفى بعد إعادة الفحص', async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, 'STUDENT')
+    let rejected = false
+    const calls = await tabbyApi(context, {
+      eligibility: () => (rejected ? BELOW_MINIMUM : { available: true, needsPhone: false }),
+    })
+    await context.route('**/api/payments/course', (route) => {
+      rejected = true
+      return route.fulfill({
+        status: 422,
+        json: {
+          success: false,
+          error: { message: BELOW_MINIMUM.message, code: 'PAYMENT_METHOD_AMOUNT_INELIGIBLE', minAmountMinor: 10100 },
+        },
+      })
+    })
+
+    await openBuyFlow(page)
+    await page.getByTestId('tabby-option').first().getByRole('radio').check()
+    await page.getByRole('button', { name: 'لا، الدفع مباشرة' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '101 ريال' })).toBeVisible()
+    await expect(page.getByTestId('tabby-option')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+    // الخادم سُئل من جديد عن الأهلية (بعد مهلة التجميع) — وجوابه يُبقي تابي مخفياً.
+    await expect.poll(() => calls.filter((c) => c.path === '/payments/tabby/eligibility').length).toBeGreaterThan(1)
+    await expect(page.getByTestId('tabby-pending')).toHaveCount(0)
+    await expect(page.getByTestId('tabby-option')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/bootcamps\/web-bootcamp/)
+  })
+
+  test('٤٠٠ بلا رمز الجوال (كوبون رُفض) لا يُفسَّر خطأ جوال: لا حقل جوال، وتابي لا يُعرض', async ({ page, context }) => {
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context)
+    await context.route('**/api/payments/tabby/eligibility', (route) =>
+      route.fulfill({ status: 400, json: { success: false, error: { message: 'انتهت صلاحية الكوبون' } } }),
+    )
+    await openBuyFlow(page)
+    await expect(page.getByTestId('tabby-pending')).toHaveCount(0)
+    await expect(page.getByTestId('tabby-option')).toHaveCount(0)
+    await expect(page.getByLabel('رقم الجوال (تصلك عليه رسالة تحقق من تابي)')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: CARD })).toBeChecked()
+  })
+
+  test('رمز TABBY_PHONE_REQUIRED وحده يطلب الجوال', async ({ page, context }) => {
+    await signIn(context, 'STUDENT')
+    await tabbyApi(context)
+    await context.route('**/api/payments/tabby/eligibility', (route) =>
+      route.fulfill({
+        status: 400,
+        json: { success: false, error: { message: 'أدخل رقم جوال سعودي صالح لإتمام التقسيط.', code: 'TABBY_PHONE_REQUIRED' } },
+      }),
+    )
+    await openBuyFlow(page)
+    await page.getByTestId('tabby-option').first().getByRole('radio').check()
+    await expect(page.getByLabel('رقم الجوال (تصلك عليه رسالة تحقق من تابي)')).toBeVisible()
+  })
+})

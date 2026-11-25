@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { amountDueNow, isCheckoutQuote, struckListPrice } from './checkoutQuote'
 import {
   discountLines,
   formatWalletMinor,
@@ -106,4 +107,35 @@ describe('حارس: السلّة لا تحسب المبلغ محلياً', () =>
   it('الإجمالي المعروض يأتي من التسعيرة', () => {
     expect(cart).toContain('quote?.total')
   })
+})
+
+describe('المستحقّ الآن — مصدر واحد لخطّ الشراء', () => {
+  const quote = (total: number, listPrice = 330) => ({
+    listPrice, studentDiscountPct: 20, studentDiscount: listPrice - total, afterStudent: total, couponDiscount: 0, total,
+  })
+
+  it('تسعيرة الخادم تغلب سعر الكتالوج (خصم الطالب بلا كوبون)', () => {
+    expect(amountDueNow(quote(264), 330)).toBe(264)
+    expect(struckListPrice(quote(264))).toBe(330)
+  })
+
+  it('قبل وصول التسعيرة: سعر الكتالوج كاملاً، ولا شطب', () => {
+    expect(amountDueNow(null, 330)).toBe(330)
+    expect(struckListPrice(null)).toBeNull()
+  })
+
+  it('بلا خصم: لا شطب لسعرٍ يساوي المستحقّ', () => {
+    expect(struckListPrice(quote(330))).toBeNull()
+  })
+})
+
+describe('ردّ تسعيرة غير صالح لا يعطّل خطّ الشراء', () => {
+  it.each([[[]], [{}], [{ total: '264', listPrice: 330 }], [{ total: Number.NaN, listPrice: 330 }], [{ total: 400, listPrice: 330 }]])(
+    '%j ⇒ سعر الكتالوج',
+    (bad) => {
+      expect(isCheckoutQuote(bad)).toBe(false)
+      expect(amountDueNow(bad as never, 330)).toBe(330)
+      expect(struckListPrice(bad as never)).toBeNull()
+    },
+  )
 })

@@ -27,6 +27,8 @@ export type PaymentMethodPickerProps = {
   declinedMessage?: string | null
   /** وصف البطاقة كما تعرضه الصفحة */
   cardLabel?: ReactNode
+  /** يُزاد ليُعاد فحص الأهلية من الخادم (بعد ٤٢٢ لمبلغ تغيّر). */
+  recheck?: number
 }
 
 /**
@@ -50,6 +52,7 @@ export function PaymentMethodPicker({
   onTabbyReadyChange,
   declinedMessage = null,
   cardLabel = 'بطاقة بنكية / ائتمانية',
+  recheck = 0,
 }: PaymentMethodPickerProps) {
   const name = useId()
   const phoneId = useId()
@@ -60,6 +63,7 @@ export function PaymentMethodPicker({
     couponCode,
     phone,
     amount,
+    recheck,
   })
 
   const view = tabbyOptionView({
