@@ -79,7 +79,7 @@ describe('بنية أهلية الدفع (AST)', () => {
     // تعريفات `createPayment` في المزوّدات ليست إشارات؛ الإشارة الوحيدة هي النداء.
     expect(references.map(({ file }) => rel(file))).toEqual(['apps/api/src/modules/payments/payments.service.ts']);
 
-    const [{ node }] = references;
+    const node = references[0]!.node;
     expect(ts.isCallExpression(node.parent) && node.parent.expression === node).toBe(true);
     const method = enclosing(node, ts.isMethodDeclaration);
     expect(method?.name.getText()).toBe('openGateway');
