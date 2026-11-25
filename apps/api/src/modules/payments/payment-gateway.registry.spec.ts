@@ -36,6 +36,12 @@ describe('PaymentGatewayRegistry', () => {
     const off = registry(false);
     expect(off.registry.tabbyEnabled()).toBe(false);
     expect(() => off.registry.forMethod('tabby', QA)).toThrow(BadRequestException);
+    // رمز ثابت تقرؤه الواجهة — لا يُفسَّر ٤٠٠ هنا خطأَ جوال.
+    try {
+      off.registry.forMethod('tabby', QA);
+    } catch (error) {
+      expect((error as BadRequestException).getResponse()).toMatchObject({ code: 'TABBY_UNAVAILABLE' });
+    }
   });
 
   it('الإعداد العام لتابي لمن يُتاح له وحده', () => {

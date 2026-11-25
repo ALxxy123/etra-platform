@@ -4,6 +4,7 @@ import {
   type IPaymentProvider,
 } from './providers/payment-provider.interface';
 import { TabbyProvider } from './providers/tabby/tabby.provider';
+import { PAYMENT_ERROR_CODES } from '@etra/validators';
 
 export type CheckoutMethod = 'card' | 'tabby';
 
@@ -49,7 +50,10 @@ export class PaymentGatewayRegistry {
   forMethod(method: CheckoutMethod, email?: string | null): IPaymentProvider {
     if (method === 'card') return this.card;
     if (!this.tabby.availableTo(email)) {
-      throw new BadRequestException(TABBY_UNAVAILABLE_MESSAGE);
+      throw new BadRequestException({
+        message: TABBY_UNAVAILABLE_MESSAGE,
+        code: PAYMENT_ERROR_CODES.TABBY_UNAVAILABLE,
+      });
     }
     return this.tabby;
   }

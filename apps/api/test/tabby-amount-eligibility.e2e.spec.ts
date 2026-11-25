@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplication } from '@nestjs/common';
+import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
@@ -30,6 +30,21 @@ describeE2E('Tabby minimum amount (database)', () => {
   let tabbyCreate: MockInstance<TabbyProvider['createPayment']>;
   let tabbyPrescore: MockInstance<TabbyProvider['prescore']>;
   let cardCreate: MockInstance<IPaymentProvider['createPayment']>;
+  let codes: Map<string, string>;
+  /** حساب جديد بدور معيّن ورمز جلسته (الدور يُقرأ من القاعدة في كل طلب). */
+  const account = async (role: 'ADMIN' | 'FINANCE' | 'STUDENT') => {
+    const email = `${randomUUID()}@settings-audit.test`;
+    const accessToken = await registerAndVerify(http, codes, { email, fullName: `${role} user`, password: 'AuditPass123' });
+    const row = await prisma.user.update({ where: { email }, data: { role } });
+    return { id: row.id, token: accessToken };
+  };
+  const patchSettings = (accessToken: string, body: Record<string, unknown>, requestId?: string) => {
+    const req = http().patch('/api/settings/admin').set('Authorization', `Bearer ${accessToken}`);
+    return (requestId ? req.set('X-Request-Id', requestId) : req).send(body);
+  };
+  const audits = (key: string) => prisma.lifecycleAudit.findMany({
+    where: { action: 'settings.finance.update', target: `setting:${key}` }, orderBy: { createdAt: 'asc' },
+  });
 
   const course = (price: number) => prisma.course.create({ data: {
     title: `Tabby camp ${price}`, slug: `tabby-${randomUUID()}`, price, isFree: false,
@@ -77,7 +92,7 @@ describeE2E('Tabby minimum amount (database)', () => {
       return { providerPaymentId: id, paymentUrl: `https://provider.test/${id}` };
     });
 
-    const codes = await captureOtpCodes(app);
+    codes = await captureOtpCodes(app);
     const email = `${randomUUID()}@tabby.test`;
     token = await registerAndVerify(http, codes, { email, fullName: 'Tabby buyer', password: 'TabbyPass123' });
     buyerId = (await prisma.user.update({ where: { email }, data: { phone: '+966501234567' } })).id;
@@ -99,7 +114,7 @@ describeE2E('Tabby minimum amount (database)', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/sk_test/);
   });
 
-  it.each([50, 99.99, 100, 100.99])('%s ريال: الأهلية «غير مؤهَّل» بلا نداء تابي، والشراء المباشر ٤٢٢ بلا أي صفّ', async (price) => {
+  it.each([0.5, 39.99, 50, 99.99, 100, 100.99])('%s ريال: الأهلية «غير مؤهَّل» بلا نداء تابي، والشراء المباشر ٤٢٢ بلا أي صفّ', async (price) => {
     const camp = await course(price);
 
     const eligibility = await auth(http().post('/api/payments/tabby/eligibility')).send({ courseId: camp.id }).expect(200);
@@ -109,6 +124,8 @@ describeE2E('Tabby minimum amount (database)', () => {
     // تجاوز الواجهة: نداء الـAPI مباشرةً بتابي.
     const res = await payCourse({ courseId: camp.id }).expect(422);
     expect(JSON.stringify(res.body)).toContain('101 ريال');
+    // رمز ثابت عبر HTTP كما يصل الواجهة.
+    expect(res.body.error).toMatchObject({ code: 'PAYMENT_METHOD_AMOUNT_INELIGIBLE', minAmountMinor: 10_100 });
     expect(tabbyCreate).not.toHaveBeenCalled();
     expect(await paymentsFor(camp.id)).toEqual([]);
   });
@@ -214,5 +231,99 @@ describeE2E('Tabby minimum amount (database)', () => {
     await payCourse({ courseId: camp.id }).expect(422);
     expect(tabbyCreate).not.toHaveBeenCalled();
     expect(await paymentsFor(camp.id)).toEqual([]);
+  });
+  it('إعداد قديم في الكاش لا يفتح جلسة: الفرض يقرأ الحدّ من القاعدة الآن', async () => {
+    const camp = await course(150);
+    // الكاش يحمل ١٠١ (طلب سابق قرأه)، ثم يرفع أدمن على نسخة أخرى الحدّ إلى ٢٠٠
+    // مباشرةً في القاعدة — دون إبطال كاش هذه النسخة.
+    await auth(http().get('/api/payments/methods')).expect(200);
+    await prisma.setting.update({ where: { key: 'payments.tabby.minAmountMinor' }, data: { value: 20_000 } });
+    const res = await payCourse({ courseId: camp.id }).expect(422);
+    expect(res.body.error).toMatchObject({ code: 'PAYMENT_METHOD_AMOUNT_INELIGIBLE', minAmountMinor: 20_000 });
+    expect(tabbyCreate).not.toHaveBeenCalled();
+    expect(await paymentsFor(camp.id)).toEqual([]);
+  });
+
+  describe('سجلّ تدقيق الإعدادات المالية وصلاحياتها', () => {
+    it('الأدمن يعدّل الحدّ ⇒ سجلّ واحد بالفاعل والقيمتين والنتيجة ومعرّف الطلب، والأثر فوري', async () => {
+      const admin = await account('ADMIN');
+      const before = (await audits('payments.tabby.minAmountMinor')).length;
+      await patchSettings(admin.token, { 'payments.tabby.minAmountMinor': 15_050 }, 'req-audit-0001').expect(200);
+
+      const rows = await audits('payments.tabby.minAmountMinor');
+      expect(rows).toHaveLength(before + 1);
+      const row = rows.at(-1)!;
+      expect(row.actorId).toBe(admin.id);
+      expect(row.createdAt).toBeInstanceOf(Date);
+      expect(row.data).toMatchObject({
+        key: 'payments.tabby.minAmountMinor', previous: 10_100, next: 15_050,
+        outcome: 'APPLIED', requestId: 'req-audit-0001', role: 'ADMIN',
+      });
+      // الحدّ الجديد يسري مباشرة: ١٥٠ ريالاً صارت دون ١٥٠٫٥٠.
+      const camp = await course(150);
+      const res = await payCourse({ courseId: camp.id }).expect(422);
+      expect(JSON.stringify(res.body)).toContain('150.50 ريال');
+    });
+
+    it('معرّف طلب غير آمن لا يُسجَّل كما هو — يُولَّد بديل', async () => {
+      const admin = await account('ADMIN');
+      for (const unsafe of ['bad id <script>alert(1)</script>', 'x'.repeat(300)]) {
+        await patchSettings(admin.token, { 'payments.tabby.minAmountMinor': 10_200 }, unsafe).expect(200);
+        const row = (await audits('payments.tabby.minAmountMinor')).at(-1)!;
+        expect((row.data as { requestId: string }).requestId).toMatch(/^[0-9a-f-]{36}$/);
+      }
+    });
+
+    it.each(['FINANCE', 'STUDENT'] as const)('دور %s لا يعدّل الحدّ ولا يُكتب شيء', async (role) => {
+      const user = await account(role);
+      const before = await audits('payments.tabby.minAmountMinor');
+      await patchSettings(user.token, { 'payments.tabby.minAmountMinor': 100 }).expect(403);
+      expect(await audits('payments.tabby.minAmountMinor')).toHaveLength(before.length);
+      const stored = await prisma.setting.findUnique({ where: { key: 'payments.tabby.minAmountMinor' } });
+      expect(stored?.value).not.toBe(100);
+    });
+
+    it('الخدمة نفسها ترفض تعديلاً مالياً بلا صلاحية — لا مسار داخلي يتجاوز التدقيق', async () => {
+      const finance = await account('FINANCE');
+      const settings = app.get(SettingsService);
+      const before = (await audits('payments.tabby.minAmountMinor')).length;
+      // بلا فاعل، وبفاعل لا يملك FINANCE_SETTINGS_MANAGE، وبفاعل بلا دور.
+      await expect(settings.update({ 'payments.tabby.minAmountMinor': 100 })).rejects.toThrow(ForbiddenException);
+      await expect(settings.update({ 'payments.tabby.minAmountMinor': 100 }, finance.id, { role: 'FINANCE' }))
+        .rejects.toThrow(ForbiddenException);
+      await expect(settings.update({ 'payments.tabby.minAmountMinor': 100 }, finance.id)).rejects.toThrow(ForbiddenException);
+      expect(await audits('payments.tabby.minAmountMinor')).toHaveLength(before);
+      // والإعدادات غير المالية لا تتأثّر بهذا الشرط.
+      await expect(settings.update({ 'student.verificationMonths': 12 })).resolves.toBeDefined();
+    });
+
+    it('القيمة تُتحقَّق: أقلّ من ريال أو كسر هللة ⇒ ٤٠٠ ولا تغيير', async () => {
+      const admin = await account('ADMIN');
+      const stored = await prisma.setting.findUnique({ where: { key: 'payments.tabby.minAmountMinor' } });
+      for (const bad of [99, 101.5, -1, '10100']) {
+        await patchSettings(admin.token, { 'payments.tabby.minAmountMinor': bad }).expect(400);
+      }
+      expect((await prisma.setting.findUnique({ where: { key: 'payments.tabby.minAmountMinor' } }))?.value).toEqual(stored?.value);
+    });
+
+    it('كل مفتاح مالي يُدقَّق (نسبة المرشد)، وغير المالي لا يُكتب له سجلّ مالي', async () => {
+      const admin = await account('ADMIN');
+      await patchSettings(admin.token, { 'finance.mentorSharePct': 40, 'student.verificationMonths': 12 }).expect(200);
+      expect((await audits('finance.mentorSharePct')).at(-1)?.data).toMatchObject({ next: 40, outcome: 'APPLIED' });
+      expect(await audits('student.verificationMonths')).toEqual([]);
+    });
+
+    it('فشل التعديل داخل المعاملة ⇒ لا تغيير، وسجلّ بالنتيجة FAILED', async () => {
+      const admin = await account('ADMIN');
+      const stored = await prisma.setting.findUnique({ where: { key: 'payments.tabby.minAmountMinor' } });
+      // شرائح سفراء متعارضة تُرفض داخل معاملة التعديل نفسها.
+      await patchSettings(admin.token, {
+        'payments.tabby.minAmountMinor': 30_000,
+        'ambassadors.tier1.minSales': 50, 'ambassadors.tier2.minSales': 10,
+      }).expect((res) => expect(res.status).toBeGreaterThanOrEqual(400));
+      expect((await prisma.setting.findUnique({ where: { key: 'payments.tabby.minAmountMinor' } }))?.value).toEqual(stored?.value);
+      const row = (await audits('payments.tabby.minAmountMinor')).at(-1)!;
+      expect(row.data).toMatchObject({ next: 30_000, outcome: 'FAILED' });
+    });
   });
 });

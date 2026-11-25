@@ -17,6 +17,7 @@ function eligibleAtSar(amount: number, rule = TABBY_RULE): boolean {
 describe('أهلية التقسيط بالمبلغ النهائي — جدول القبول', () => {
   it.each([
     [0, false],
+    [39.99, false],
     [50, false],
     [99.99, false],
     [100, false],

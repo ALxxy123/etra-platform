@@ -15,6 +15,22 @@
  * صحيحة **من تمثيله العشري بمنزلتين** ثم يُقارَن عدداً بعدد.
  */
 
+/**
+ * رموز أخطاء الدفع الثابتة — يقرؤها الخادم والواجهة من هنا وحدها.
+ *
+ * الواجهة تقرّر بالرمز لا برقم حالة HTTP: ٤٠٠ وحده لا يميّز «جوال ناقص» من
+ * «كوبون مرفوض» من «فشل تحقق»، وتفسيره بأحدها كان يعرض خطأً لا يخصّ المشتري.
+ */
+export const PAYMENT_ERROR_CODES = {
+  /** المبلغ النهائي خارج حدود الوسيلة (تابي دون الحدّ الأدنى). */
+  METHOD_AMOUNT_INELIGIBLE: 'PAYMENT_METHOD_AMOUNT_INELIGIBLE',
+  /** تابي يحتاج جوالاً سعودياً صالحاً لهذا المشتري. */
+  TABBY_PHONE_REQUIRED: 'TABBY_PHONE_REQUIRED',
+  /** تابي غير مهيّأ أو غير متاح لهذا الحساب. */
+  TABBY_UNAVAILABLE: 'TABBY_UNAVAILABLE',
+} as const;
+export type PaymentErrorCode = (typeof PAYMENT_ERROR_CODES)[keyof typeof PAYMENT_ERROR_CODES];
+
 /** أكبر مبلغ نقبله بالهللة (~١٠٠ مليار ريال) — يبقى عدداً صحيحاً آمناً في JS. */
 const MAX_MINOR = 10_000_000_000_000;
 

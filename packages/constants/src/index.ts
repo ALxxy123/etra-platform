@@ -44,6 +44,12 @@ export const PERMISSIONS = {
   FINANCE_RECORD: 'finance:record',
   FINANCE_REFUND: 'finance:refund',
   FINANCE_REFUND_OVERRIDE: 'finance:refund-override',
+  /**
+   * تعديل الإعدادات المالية (مجموعة `finance` في كتالوج الإعدادات: حدّ تابي،
+   * نسبة المرشد، خصم الطالب، صلاحية روابط الدفع). يُفحص في الخدمة نفسها ويُدقَّق
+   * كل تعديل. الأدمن يملكه ضمناً، ودور المالية لا يملكه.
+   */
+  FINANCE_SETTINGS_MANAGE: 'finance:settings.manage',
   ACCESS_GRANT: 'access:grant',
   WALLET_READ: 'wallet.read',
   WALLET_DETAILS: 'wallet.details',

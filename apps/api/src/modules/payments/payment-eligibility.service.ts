@@ -2,6 +2,7 @@ import { Injectable, Optional, UnprocessableEntityException } from '@nestjs/comm
 import {
   evaluatePaymentAmount,
   formatMinorAsSar,
+  PAYMENT_ERROR_CODES,
   sarToMinor,
   UNBOUNDED_AMOUNT_RULE,
   type PaymentAmountEligibility,
@@ -10,6 +11,7 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { SETTINGS_CATALOG } from '../settings/settings.catalog';
 import type { CheckoutMethod } from './payment-gateway.registry';
+import { GatewayDeclinedError } from './providers/gateway-errors';
 
 /**
  * أهلية وسائل الدفع — المكان الوحيد الذي يقرّر «هل تُتاح هذه الوسيلة لهذا
@@ -52,8 +54,39 @@ export type MethodEligibility =
       minAmountMinor: number | null;
     };
 
-/** رمز ثابت تقرؤه الواجهة والاختبارات — النصّ للعرض قد يتغيّر. */
-export const PAYMENT_METHOD_INELIGIBLE = 'PAYMENT_METHOD_AMOUNT_INELIGIBLE';
+/** رمز ثابت تقرؤه الواجهة والاختبارات — النصّ للعرض قد يتغيّر. من الحزمة المشتركة. */
+export const PAYMENT_METHOD_INELIGIBLE = PAYMENT_ERROR_CODES.METHOD_AMOUNT_INELIGIBLE;
+
+type Ineligible = Extract<MethodEligibility, { eligible: false }>;
+
+/**
+ * ردّ ٤٢٢ واحد لعدم أهلية المبلغ في **كل** الطبقات (معاملة الشراء و`openGateway`):
+ * رسالة عربية بالحدّ الفعلي، ورمز ثابت، ولا تفاصيل داخلية.
+ */
+export function ineligibleException(result: Ineligible): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    message: result.message,
+    code: PAYMENT_METHOD_INELIGIBLE,
+    method: result.method,
+    reason: result.reason,
+    minAmountMinor: result.minAmountMinor,
+  });
+}
+
+/**
+ * رفض أهلية في طبقة `openGateway`. يرث `GatewayDeclinedError` كي يمرّ بمعالجتها
+ * («رفض تجاري لا عطل»: الدفعة `FAILED` بلا حجز كوبون ولا تنبيه)، ثم يُحوَّل
+ * إلى الردّ الموحّد نفسه.
+ */
+export class PaymentMethodIneligibleError extends GatewayDeclinedError {
+  constructor(readonly eligibility: Ineligible) {
+    super(`method_${eligibility.reason.toLowerCase()}`, eligibility.message);
+    this.name = 'PaymentMethodIneligibleError';
+  }
+}
+
+/** طريقة قراءة الحدّ: المخزَّن مؤقتاً للعرض، أو من القاعدة الآن لنقاط الفرض. */
+export type RuleReadOptions = { fresh?: boolean };
 
 /** القيمة الافتراضية من الكتالوج نفسه — لا رقم ثانٍ يُكتب في الكود. */
 export const DEFAULT_TABBY_MIN_AMOUNT_MINOR = SETTINGS_CATALOG['payments.tabby.minAmountMinor'].default;
@@ -80,15 +113,22 @@ export class PaymentEligibilityService {
   constructor(@Optional() private readonly settings?: SettingsService) {}
 
   /**
-   * قاعدة وسيلة واحدة. الثابتة (البطاقة) بلا أي قراءة؛ وتابي من الإعدادات
-   * (مخزّنة مؤقتاً ٣٠ ثانية، فلا كلفة تُذكر لكل طلب).
+   * قاعدة وسيلة واحدة. الثابتة (البطاقة) بلا أي قراءة؛ وتابي من الإعدادات.
+   *
+   * `fresh` لنقاط **الفرض** (معاملة الشراء و`openGateway`): تُقرأ من القاعدة
+   * متجاوزةً كاش الإعدادات (٣٠ ثانية)، فتعديل الأدمن على نسخة أخرى من التطبيق
+   * يسري على أول جلسة بعده — لا إعداد قديم يفتح جلسة. والعرض (الأهلية للواجهة
+   * و`/payments/methods`) يكتفي بالمخزَّن: أسوأ أثره عرضٌ يرفضه الفرض بعده.
    */
-  async ruleFor(method: CheckoutMethod): Promise<PaymentAmountRule> {
+  async ruleFor(method: CheckoutMethod, options: RuleReadOptions = {}): Promise<PaymentAmountRule> {
     const fixed = STATIC_RULES[method];
     if (fixed) return fixed;
-    const minAmountMinor = this.settings
-      ? await this.settings.get('payments.tabby.minAmountMinor')
-      : DEFAULT_TABBY_MIN_AMOUNT_MINOR;
+    const key = 'payments.tabby.minAmountMinor';
+    const minAmountMinor = !this.settings
+      ? DEFAULT_TABBY_MIN_AMOUNT_MINOR
+      : options.fresh
+        ? await this.settings.getFresh(key)
+        : await this.settings.get(key);
     return { minAmountMinor, maxAmountMinor: null };
   }
 
@@ -124,20 +164,13 @@ export class PaymentEligibilityService {
   /** كالسابق، ويرمي ٤٢٢ برسالة قابلة للعرض ورمز ثابت. */
   assertEligible(rule: PaymentAmountRule, method: CheckoutMethod, amountSar: number): void {
     const result = this.evaluate(rule, method, amountSar);
-    if (result.eligible) return;
-    throw new UnprocessableEntityException({
-      message: result.message,
-      code: PAYMENT_METHOD_INELIGIBLE,
-      method,
-      reason: result.reason,
-      minAmountMinor: result.minAmountMinor,
-    });
+    if (!result.eligible) throw ineligibleException(result);
   }
 
-  /** للطبقة الأخيرة (`openGateway`): بالبوابة والمبلغ المُرسَل إليها حرفياً. */
+  /** للطبقة الأخيرة (`openGateway`): بالبوابة والمبلغ المُرسَل إليها حرفياً، وبحدّ طازج. */
   async evaluateForProvider(providerName: string, amountSar: number): Promise<MethodEligibility> {
     const method = this.methodForProvider(providerName);
-    return this.evaluate(await this.ruleFor(method), method, amountSar);
+    return this.evaluate(await this.ruleFor(method, { fresh: true }), method, amountSar);
   }
 }
 

@@ -374,7 +374,10 @@ export const SETTINGS_CATALOG = {
     default: 10_100,
     group: 'finance',
     publicRead: false,
-    label: 'أقل مبلغ نهائي للتقسيط مع تابي (بالهللة — 10100 = 101 ريال)',
+    label: 'أقل مبلغ نهائي للتقسيط مع تابي (بالريال السعودي)',
+    // يُخزَّن هللات صحيحة ويُعرض ويُدخَل ريالاً: لوحة الأدمن تحوّل بالدالة
+    // المشتركة `sarToMinor`، فلا يُكتب 101 حيث المقصود 10100.
+    adminFormat: 'sarMinor',
   },
   // عدد الروابط في كل دورة (كل ٥ دقائق) — يحدّ ضغط الترحيل على البوابة.
   'payments.checkout.linkDeactivationBatchSize': {

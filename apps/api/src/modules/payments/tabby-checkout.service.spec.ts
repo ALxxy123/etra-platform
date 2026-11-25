@@ -107,3 +107,14 @@ describe('TabbyCheckoutService.contactFor', () => {
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 });
+
+describe('رمز خطأ الجوال الثابت', () => {
+  it('جوال ناقص أو غير سعودي ⇒ ٤٠٠ برمز TABBY_PHONE_REQUIRED (الواجهة تقرّر بالرمز)', async () => {
+    for (const [user, input] of [[{ ...baseUser, phone: null }, undefined], [baseUser, '0123']] as const) {
+      const { service } = harness(user);
+      const error = await service.buyerFor('user-1', null, input).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toMatchObject({ code: 'TABBY_PHONE_REQUIRED' });
+    }
+  });
+});

@@ -70,13 +70,23 @@ describeE2E('checkout lifecycle (database)', () => {
   let inspect: MockInstance<NonNullable<IPaymentProvider['inspectPaymentLink']>>;
   let notifyAdmins: MockInstance<NotificationsService['notifyAdmins']>;
 
+  /**
+   * Financial settings (group `finance`) need an identified operator holding
+   * FINANCE_SETTINGS_MANAGE and are audited (1.97.0); the suite acts as an admin.
+   */
+  let operatorId = '';
+  const configure = (input: Record<string, unknown>) =>
+    settings.update(input as never, operatorId, { role: 'ADMIN' });
   const setMode = (mode: 'off' | 'dry-run' | 'live') =>
-    settings.update({ 'payments.checkout.linkDeactivationMode': mode } as never);
+    configure({ 'payments.checkout.linkDeactivationMode': mode });
 
   beforeAll(async () => {
     applyTestEnv();
     resetTestSchema();
     ({ app, prisma } = await createTestApp());
+    operatorId = (await prisma.user.create({ data: {
+      email: `${randomUUID()}@operator.test`, fullName: 'Checkout operator', role: 'ADMIN', status: 'ACTIVE',
+    } })).id;
     payments = app.get(PaymentsService);
     coupons = app.get(CouponsService);
     checkouts = app.get(CheckoutSessionsService);
@@ -968,7 +978,7 @@ describeE2E('checkout lifecycle (database)', () => {
   });
 
   it('failing links cannot starve newer checkouts (fair selection)', async () => {
-    await settings.update({ 'payments.checkout.linkDeactivationBatchSize': 2 } as never);
+    await configure({ 'payments.checkout.linkDeactivationBatchSize': 2 });
     try {
       const failing = await Promise.all(
         [1, 2].map(async () => (await checkout((await buyer()).id, (await course()).id)).payment),
@@ -988,7 +998,7 @@ describeE2E('checkout lifecycle (database)', () => {
       await payments.expireStaleCheckouts(at(TTL + 2 * MIN)); // the newer one is now selected
       expect((await reload(fresh.id)).linkDeactivatedAt).not.toBeNull();
     } finally {
-      await settings.update({ 'payments.checkout.linkDeactivationBatchSize': 25 } as never);
+      await configure({ 'payments.checkout.linkDeactivationBatchSize': 25 });
     }
   });
 

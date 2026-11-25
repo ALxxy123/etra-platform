@@ -218,7 +218,10 @@ function build(
     mentorSharePct: vi.fn().mockResolvedValue(40),
   };
 
-  const settings = { get: vi.fn().mockResolvedValue(options.minAmountMinor) };
+  const settings = {
+    get: vi.fn().mockResolvedValue(options.minAmountMinor),
+    getFresh: vi.fn().mockResolvedValue(options.minAmountMinor),
+  };
   const eligibility =
     options.minAmountMinor === undefined ? undefined : new PaymentEligibilityService(settings as never);
 
@@ -824,7 +827,7 @@ describe("حدّ مبلغ التقسيط — الفرض على الخادم", ()
     });
   }
 
-  it.each([0, 50, 99.99, 100, 100.99])(
+  it.each([0, 39.99, 50, 99.99, 100, 100.99])(
     "المبلغ النهائي %s ريال ⇒ ٤٢٢، بلا دفعة ولا جلسة تابي ولا طلب جوال",
     async (price) => {
       const h = build({ payment: null, price });
@@ -890,7 +893,8 @@ describe("حدّ مبلغ التقسيط — الفرض على الخادم", ()
     const h = build({ payment: null, price: 90, minAmountMinor: 5_000 });
     await h.service.createCoursePayment("user-1", tabbyBody, QA_EMAIL);
     expect(h.tabby.createPayment.mock.calls[0]![0].amount).toBe(90);
-    expect(h.settings.get).toHaveBeenCalledWith("payments.tabby.minAmountMinor");
+    // نقطة فرض: الحدّ من القاعدة الآن لا من الكاش.
+    expect(h.settings.getFresh).toHaveBeenCalledWith("payments.tabby.minAmountMinor");
   });
 
   it("الحدّ إعدادٌ: رفعه إلى ٢٠٠ ريال يمنع ١٥٠", async () => {
@@ -927,6 +931,13 @@ describe("حدّ مبلغ التقسيط — الفرض على الخادم", ()
       h.tabby,
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(UnprocessableEntityException);
+    // الردّ نفسه الذي ترسله معاملة الشراء — رمز ثابت لا نصّ يُطابَق.
+    expect((error as UnprocessableEntityException).getResponse()).toMatchObject({
+      code: PAYMENT_METHOD_INELIGIBLE,
+      method: "tabby",
+      reason: "BELOW_MINIMUM",
+      minAmountMinor: 10_100,
+    });
     expect((error as Error).message).toContain("101");
     expect(h.tabby.createPayment).not.toHaveBeenCalled();
     expect(h.current()!.status).toBe("FAILED");

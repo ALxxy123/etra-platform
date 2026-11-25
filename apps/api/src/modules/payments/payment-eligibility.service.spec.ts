@@ -8,7 +8,7 @@ import {
 } from './payment-eligibility.service';
 
 function withMinimum(minAmountMinor: number) {
-  const settings = { get: vi.fn().mockResolvedValue(minAmountMinor) };
+  const settings = { get: vi.fn().mockResolvedValue(minAmountMinor), getFresh: vi.fn().mockResolvedValue(minAmountMinor) };
   return { service: new PaymentEligibilityService(settings as never), settings };
 }
 
@@ -22,6 +22,7 @@ describe('PaymentEligibilityService — قاعدة تابي بالمبلغ ال�
 
   it.each([
     [0, false],
+    [39.99, false],
     [50, false],
     [99.99, false],
     [100, false],
@@ -49,6 +50,16 @@ describe('PaymentEligibilityService — قاعدة تابي بالمبلغ ال�
     settings.get.mockResolvedValue(5_000);
     expect(service.evaluate(await service.ruleFor('tabby'), 'tabby', 60).eligible).toBe(true);
     expect(settings.get).toHaveBeenCalledWith('payments.tabby.minAmountMinor');
+  });
+
+  it('نقاط الفرض تقرأ الحدّ من القاعدة الآن (fresh)، والعرض يكتفي بالمخزَّن مؤقتاً', async () => {
+    // الكاش ما زال يحمل ١٠١ بعد أن رفع أدمن على نسخة أخرى الحدّ إلى ٢٠٠.
+    const settings = { get: vi.fn().mockResolvedValue(10_100), getFresh: vi.fn().mockResolvedValue(20_000) };
+    const service = new PaymentEligibilityService(settings as never);
+    await expect(service.evaluateForProvider('TABBY', 150)).resolves.toMatchObject({ eligible: false, minAmountMinor: 20_000 });
+    expect(settings.getFresh).toHaveBeenCalledWith('payments.tabby.minAmountMinor');
+    await expect(service.ruleFor('tabby', { fresh: true })).resolves.toEqual({ minAmountMinor: 20_000, maxAmountMinor: null });
+    await expect(service.ruleFor('tabby')).resolves.toEqual({ minAmountMinor: 10_100, maxAmountMinor: null });
   });
 
   it('بلا إعدادات مُحقَنة ⇒ الحدّ الافتراضي، لا غياب القاعدة (fail closed)', async () => {
@@ -87,11 +98,15 @@ describe('PaymentEligibilityService — قاعدة تابي بالمبلغ ال�
   });
 
   it('البطاقة لا تقرأ الإعدادات أصلاً — عطلها لا يوقف الدفع بالبطاقة', async () => {
-    const settings = { get: vi.fn().mockRejectedValue(new Error('settings down')) };
+    const settings = {
+      get: vi.fn().mockRejectedValue(new Error('settings down')),
+      getFresh: vi.fn().mockRejectedValue(new Error('settings down')),
+    };
     const service = new PaymentEligibilityService(settings as never);
     await expect(service.ruleFor('card')).resolves.toEqual({ minAmountMinor: null, maxAmountMinor: null });
     await expect(service.evaluateForProvider('STREAMPAY', 50)).resolves.toMatchObject({ eligible: true });
     expect(settings.get).not.toHaveBeenCalled();
+    expect(settings.getFresh).not.toHaveBeenCalled();
     // وتابي يفشل مغلقاً: لا قاعدة ⇒ لا جلسة.
     await expect(service.evaluateForProvider('TABBY', 500)).rejects.toThrow('settings down');
   });

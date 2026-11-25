@@ -74,8 +74,13 @@ import {
   type TabbyRejectionReason,
 } from "./providers/tabby/tabby.messages";
 import type { PrescoreResult } from "./providers/tabby/tabby.provider";
-import { PaymentGatewayRegistry } from "./payment-gateway.registry";
-import { PaymentEligibilityService } from "./payment-eligibility.service";
+import { PaymentGatewayRegistry, TABBY_UNAVAILABLE_MESSAGE } from "./payment-gateway.registry";
+import { PAYMENT_ERROR_CODES } from "@etra/validators";
+import {
+  ineligibleException,
+  PaymentEligibilityService,
+  PaymentMethodIneligibleError,
+} from "./payment-eligibility.service";
 import { TabbyCheckoutService } from "./tabby-checkout.service";
 import {
   CheckoutSessionsService,
@@ -516,9 +521,10 @@ export class PaymentsService {
     const gateway = isTabby
       ? (this.gateways?.forMethod("tabby", email) ??
         (() => {
-          throw new BadRequestException(
-            "التقسيط غير متاح حالياً — اختر الدفع بالبطاقة.",
-          );
+          throw new BadRequestException({
+            message: TABBY_UNAVAILABLE_MESSAGE,
+            code: PAYMENT_ERROR_CODES.TABBY_UNAVAILABLE,
+          });
         })())
       : this.provider;
 
@@ -529,7 +535,8 @@ export class PaymentsService {
      * عن مشترٍ — ثم داخل المعاملة على المبلغ النهائي نفسه الذي سيُحفظ.
      */
     const method = isTabby ? "tabby" : "card";
-    const methodRule = await this.methodEligibility.ruleFor(method);
+    // من القاعدة الآن لا من الكاش: نقطة فرض، فلا حدّ قديم يفتح جلسة.
+    const methodRule = await this.methodEligibility.ruleFor(method, { fresh: true });
     this.methodEligibility.assertEligible(methodRule, method, cut.afterStudent);
 
     const buyer =
@@ -1111,9 +1118,7 @@ export class PaymentsService {
        * الرفض «رفض تجاري» لا عطل: الدفعة `FAILED` بلا حجز كوبون، و٤٢٢ برسالته.
        */
       const allowed = await this.methodEligibility.evaluateForProvider(gateway.name, params.amount);
-      if (!allowed.eligible) {
-        throw new GatewayDeclinedError(`method_${allowed.reason.toLowerCase()}`, allowed.message);
-      }
+      if (!allowed.eligible) throw new PaymentMethodIneligibleError(allowed);
       return await gateway.createPayment(params);
     } catch (error) {
       await this.prisma.payment
@@ -1147,6 +1152,11 @@ export class PaymentsService {
        * رفضُ تابي نتيجة لا عطل (قائمة اعتمادهم): رسالتهم المعتمدة للعميل،
        * و٤٢٢ لا ٥٠٢ — الطلب سليم والمشتري غير مؤهَّل له، ولا تنبيه.
        */
+      // الردّ نفسه الذي ترسله معاملة الشراء: رمز ثابت ورسالة بالحدّ الفعلي.
+      if (error instanceof PaymentMethodIneligibleError) {
+        this.logger.log(`${gateway.name}: الدفعة ${payment.id} خارج حدود الوسيلة (${error.reason})`);
+        throw ineligibleException(error.eligibility);
+      }
       if (error instanceof GatewayDeclinedError) {
         this.logger.log(
           `${gateway.name} رفض الدفعة ${payment.id} (${error.reason})`,
