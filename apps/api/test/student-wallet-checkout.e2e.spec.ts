@@ -125,7 +125,7 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
 
   afterAll(async () => { vi.restoreAllMocks(); await app?.close(); });
 
-  it('buys a course fully from the wallet over HTTP: one debit, enrollment, invoice at sale value, mentor share', async () => {
+  it('buys a course fully from the wallet over HTTP: one debit, enrollment, invoice at sale value, no mentor share', async () => {
     const camp = await course();
     await grant(ownerId, '50000');
     const quote = await http().post('/api/payments/quote').set('Authorization', `Bearer ${ownerToken}`)
@@ -152,8 +152,14 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
 
     const invoice = await prisma.invoice.findUniqueOrThrow({ where: { paymentId: first.id } });
     expect(Number(invoice.total)).toBe(400);
-    const share = await prisma.walletTransaction.findFirst({ where: { referenceId: first.id } });
-    expect(Number(share?.amount)).toBeGreaterThan(0);
+    // Approved financial policy (1.85.0, docs/finance/mentor-share-policy.md): the mentor's
+    // share is a percentage of gateway cash only. A purchase funded entirely from the wallet
+    // keeps the mentor attribution but earns no share and writes no mentor wallet entry.
+    // (Written before 1.85.0, this assertion expected a credit and was never re-run on Postgres.)
+    const stored = await prisma.payment.findUniqueOrThrow({ where: { id: first.id } });
+    expect(stored.earningMentorId).toBe(mentorId);
+    expect(Number(stored.mentorShareAmount)).toBe(0);
+    expect(await prisma.walletTransaction.count({ where: { referenceId: first.id } })).toBe(0);
     expect((await wallet.reconcile(ownerId)).passed).toBe(true);
   });
 
@@ -171,11 +177,98 @@ describeE2E('student wallet checkout, settlement and refund (database)', () => {
     });
     try {
       const { payment } = await buy(buyer.id, camp.id);
+      // The snapshot is the point of this test: attribution follows the mentor current
+      // inside the wallet transaction, not the one read at preflight.
       expect(payment.earningMentorId).toBe(nextMentor.id);
-      expect(await prisma.walletTransaction.findFirst({ where: {
-        referenceId: payment.id, wallet: { userId: nextMentor.id }, type: 'CREDIT',
-      } })).not.toBeNull();
+      expect(payment.mentorSharePctSnapshot).not.toBeNull();
+      // Fully wallet-funded ⇒ no share and no credit to either mentor (cash-only policy).
+      // The credit-to-the-snapshot-mentor path is covered with cash by the policy suite below.
+      expect(Number(payment.mentorShareAmount)).toBe(0);
+      expect(await prisma.walletTransaction.count({ where: { referenceId: payment.id } })).toBe(0);
     } finally { transaction.mockRestore(); }
+  });
+
+  /*
+   * ETRA mentor-share policy (approved business rule, docs/finance/mentor-share-policy.md):
+   * the mentor earns `mentorSharePct` of the cash actually paid through a payment gateway,
+   * never of the part paid from the ETRA wallet. Regression guard for the policy table.
+   */
+  describe('mentor share is a percentage of gateway cash only (policy table, 40%)', () => {
+    const pricedCourse = async (price: number) => {
+      const camp = await course();
+      return prisma.course.update({ where: { id: camp.id }, data: { price } });
+    };
+    const mentorCredits = (paymentId: string) =>
+      prisma.walletTransaction.findMany({ where: { referenceId: paymentId, wallet: { userId: mentorId } } });
+    /** Pays the gateway part (if any) twice — a replayed webhook — and returns the stored payment. */
+    const purchase = async (price: number, walletMinor: number, couponCode?: string) => {
+      await flags({ mixedSpendEnabled: true, providerFinalityVerified: true });
+      const [buyer, camp] = await Promise.all([user(), pricedCourse(price)]);
+      if (walletMinor > 0) await grant(buyer.id, String(walletMinor));
+      const totalMinor = String(Math.round(price * 100));
+      const { payment } = walletMinor > 0
+        ? await buy(buyer.id, camp.id, `wallet-${randomUUID()}`, totalMinor)
+        : await payments.createCoursePayment(buyer.id, { courseId: camp.id, ...(couponCode ? { couponCode } : {}) } as never, null);
+      if (payment.status !== 'PAID') {
+        await paidWebhook(payment);
+        await paidWebhook(payment);
+      }
+      return { buyer, camp, payment: await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }) };
+    };
+
+    it.each([
+      // order, cash, wallet (minor), expected mentor share
+      [100, 100, 0, 40],
+      [100, 0, 10_000, 0],
+      [100, 70, 3_000, 28],
+      [100, 50, 5_000, 20],
+      [150, 100, 5_000, 40],
+    ])('order %s SAR, cash %s SAR, wallet %s halalas ⇒ mentor share %s SAR', async (price, cash, walletMinor, expected) => {
+      const { payment } = await purchase(price, walletMinor);
+      expect(payment.status).toBe('PAID');
+      expect(Number(payment.amount)).toBe(cash);
+      expect(Number(payment.mentorShareAmount)).toBe(expected);
+      const credits = await mentorCredits(payment.id);
+      // Replayed webhook above: exactly one credit, never two.
+      expect(credits.filter((entry) => entry.type === 'CREDIT')).toHaveLength(expected > 0 ? 1 : 0);
+      if (expected > 0) expect(Number(credits[0]!.amount)).toBe(expected);
+    });
+
+    it('a coupon lowers the cash, so the share follows it: 100 − 20 = 80 by card ⇒ 32', async () => {
+      const coupon = await prisma.coupon.create({ data: {
+        code: `MENTOR${randomUUID().slice(0, 8).toUpperCase()}`, type: 'FIXED', value: 20, courseIds: [], maxPerUser: 5,
+      } });
+      const { payment } = await purchase(100, 0, coupon.code);
+      expect(Number(payment.amount)).toBe(80);
+      expect(Number(payment.mentorShareAmount)).toBe(32);
+      expect((await mentorCredits(payment.id)).map((entry) => Number(entry.amount))).toEqual([32]);
+    });
+
+    it('settlement retries never credit twice (unique ledger key)', async () => {
+      const { payment } = await purchase(100, 3_000);
+      await prisma.payment.update({ where: { id: payment.id }, data: { settlementPending: true, settlementRetryAt: new Date(0) } });
+      await payments.retryPendingSettlements();
+      await paidWebhook(payment);
+      expect((await mentorCredits(payment.id)).filter((entry) => entry.type === 'CREDIT')).toHaveLength(1);
+    });
+
+    it.each([
+      [100, 0, 40],
+      [100, 3_000, 28],
+    ])('a full refund reverses exactly the credited share once (order %s, wallet %s ⇒ −%s)', async (price, walletMinor, share) => {
+      const { payment } = await purchase(price, walletMinor);
+      await refundByAdmin(payment);
+      await refundByAdmin(payment).catch(() => undefined);
+      const entries = await mentorCredits(payment.id);
+      expect(entries.filter((entry) => entry.type === 'CREDIT').map((entry) => Number(entry.amount))).toEqual([share]);
+      expect(entries.filter((entry) => entry.type === 'DEBIT').map((entry) => Number(entry.amount))).toEqual([share]);
+    });
+
+    it('a full-wallet refund has no mentor entry to reverse', async () => {
+      const { payment } = await purchase(100, 10_000);
+      await refundByAdmin(payment);
+      expect(await mentorCredits(payment.id)).toEqual([]);
+    });
   });
 
   it('settles a personal ambassador coupon with wallet funding and keeps referrals separate', async () => {
