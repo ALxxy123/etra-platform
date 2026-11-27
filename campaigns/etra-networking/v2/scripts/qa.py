@@ -57,4 +57,11 @@ md = ['# ٤ — تقرير الجودة التقنية', '', 'مولَّد آل�
 for r in rows:
     name, w, h, fr, d, br, mb, li, tp, qr, ch = r
     md.append(f'| `{name}` | {w}×{h} | {fr} | {d:.2f}s | {br} | {mb} | {li} | {tp} | {"✓ كلها" if all(ch.values()) else "✗ " + ", ".join(k for k, ok in ch.items() if not ok)} |')
-md += ['', 'الفحوص لكل ملف: H.264 High · المقاس الصحيح (4K = 3840×2160) · 60fps ثابت · yuv420p · 
+md += ['', 'الفحوص لكل ملف: H.264 High · المقاس الصحيح (4K = 3840×2160) · 60fps ثابت · yuv420p · عدد الإطارات = المدة × 60 · لا سواد غير مقصود (أي سواد أطول من 0.5ث؛ الانتقالات المصممة أقصر) · AAC 48kHz ستيريو · ‎−14 ±1 LUFS وTrue peak ≤ ‎−0.9 dBTP.', '']
+if arows:
+    md += ['## ملفات الصوت', '', '| الملف | Hz | bit | قنوات | المدة | LUFS | dBTP |', '|---|---|---|---|---|---|---|']
+    md += [f'| `{n}` | {sr} | {b} | {c} | {d}s | {li} | {tp} |' for n, sr, b, c, d, li, tp in arows]
+md += ['', '**النتيجة:** ' + ('كل البوابات التقنية ناجحة.' if not fails else 'فشل: ' + '; '.join(fails)), '']
+open(os.path.join(ROOT, 'docs', '04-qa-report.md'), 'w').write('\n'.join(md))
+print('\n'.join(md))
+sys.exit(1 if fails else 0)
