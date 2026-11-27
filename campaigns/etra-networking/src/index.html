@@ -480,7 +480,14 @@ function sceneReveal(c, lt, sg) {
 // ======================================================================= SCENE 3 — the real lab (ETRA UI)
 let UI = null       // states.json for this format
 const IMGS = {}
-function img(name) { const k = name; if (!IMGS[k]) { const im = new Image(); im.src = `../work/ui-${V ? 'v' : 'h'}/${name}.png`; IMGS[k] = im.decode().then(() => im) } return IMGS[k] }
+const IMG_ORDER = []
+function img(name) { // small LRU: only the few captured screens in use stay decoded
+  const k = name
+  if (!IMGS[k]) { const im = new Image(); im.src = `../work/ui-${V ? 'v' : 'h'}/${name}.png`; IMGS[k] = im.decode().then(() => im); IMGS[k].im = im }
+  const i = IMG_ORDER.indexOf(k); if (i >= 0) IMG_ORDER.splice(i, 1); IMG_ORDER.push(k)
+  while (IMG_ORDER.length > 10) { const old = IMG_ORDER.shift(); delete IMGS[old] }
+  return IMGS[k]
+}
 const ST = n => UI.byName[n]
 // IOS output of each step, as returned by the agent — used to place the line-by-line reveal
 const LAB_STEPS = [
