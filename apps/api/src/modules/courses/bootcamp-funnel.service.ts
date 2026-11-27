@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 export type FunnelDays = 7 | 30 | 90;
@@ -35,11 +36,62 @@ export class BootcampFunnelService {
 
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
-  async funnel(courseId: string, days: FunnelDays) {
+  private async bootcamp(courseId: string) {
     const course = await this.prisma.course.findFirst({
       where: { id: courseId, kind: 'BOOTCAMP', deletedAt: null }, select: { isFree: true },
     });
     if (!course) throw new NotFoundException('المعسكر غير موجود.');
+    return course;
+  }
+
+  async learning(courseId: string, days: FunnelDays, now = new Date()) {
+    await this.bootcamp(courseId);
+    const since = new Date(now.getTime() - days * 86_400_000);
+    const riyadhDay = (timestamp: Prisma.Sql) => Prisma.sql`(${timestamp} AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Riyadh')::date`;
+    const [counts] = await this.prisma.$queryRaw<{
+      enrolled: number;
+      attempted: number;
+      passed: number;
+      returned: number;
+    }[]>`
+      WITH cohort AS (
+        SELECT "studentId", "enrolledAt" FROM "enrollments"
+        WHERE "courseId" = ${courseId}::uuid AND "deletedAt" IS NULL
+          AND "status" IN ('ACTIVE', 'COMPLETED', 'EXPIRED')
+          AND "enrolledAt" BETWEEN ${since} AND ${now}
+      ), attempts AS (
+        SELECT a."userId", a."createdAt" AS started_at, 'sim:' || a."scenarioId" AS lab,
+          CASE WHEN a."passed" = true THEN a."submittedAt" END AS passed_at
+        FROM "network_lab_attempts" a JOIN cohort c ON c."studentId" = a."userId"
+        WHERE a."courseId" = ${courseId}::uuid AND NOT a."preview"
+          AND a."createdAt" BETWEEN c."enrolledAt" AND ${now}
+        UNION ALL
+        SELECT a."userId", a."createdAt", 'live:' || a."labId"::text, a."firstPassedAt"
+        FROM "network_live_attempts" a
+        JOIN "network_live_labs" l ON l.id = a."labId"
+        JOIN cohort c ON c."studentId" = a."userId"
+        WHERE l."courseId" = ${courseId}::uuid AND NOT a."preview"
+          AND a."createdAt" BETWEEN c."enrolledAt" AND ${now}
+      ), first_pass AS (
+        SELECT DISTINCT ON ("userId") "userId", lab, passed_at
+        FROM attempts WHERE passed_at BETWEEN started_at AND ${now}
+        ORDER BY "userId", passed_at, lab
+      )
+      SELECT
+        (SELECT COUNT(*)::int FROM cohort) AS enrolled,
+        (SELECT COUNT(DISTINCT "userId")::int FROM attempts) AS attempted,
+        (SELECT COUNT(*)::int FROM first_pass) AS passed,
+        (SELECT COUNT(*)::int FROM first_pass f WHERE EXISTS (
+          SELECT 1 FROM attempts a
+          WHERE a."userId" = f."userId" AND a.lab <> f.lab
+            AND ${riyadhDay(Prisma.sql`a.started_at`)} > ${riyadhDay(Prisma.sql`f.passed_at`)}
+        )) AS returned
+    `;
+    return { days, asOf: now.toISOString(), ...counts };
+  }
+
+  async funnel(courseId: string, days: FunnelDays) {
+    const course = await this.bootcamp(courseId);
     const project = this.config.get<string>('POSTHOG_PROJECT_ID')?.trim();
     const token = this.config.get<string>('POSTHOG_QUERY_KEY')?.trim();
     const region = this.config.get<string>('POSTHOG_REGION')?.trim() || 'eu';

@@ -4,6 +4,11 @@ import { ROLES } from '@etra/constants';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { BootcampFunnelService } from './bootcamp-funnel.service';
 
+function reportDays(days: number) {
+  if (days !== 7 && days !== 30 && days !== 90) throw new BadRequestException('فترة التقرير غير مدعومة.');
+  return days;
+}
+
 @ApiTags('bootcamp-funnel')
 @ApiBearerAuth()
 @Roles(ROLES.ADMIN)
@@ -16,7 +21,14 @@ export class BootcampFunnelController {
     @Param('courseId', ParseUUIDPipe) courseId: string,
     @Query('days', new DefaultValuePipe(30), ParseIntPipe) days: number,
   ) {
-    if (days !== 7 && days !== 30 && days !== 90) throw new BadRequestException('فترة التقرير غير مدعومة.');
-    return this.funnel.funnel(courseId, days);
+    return this.funnel.funnel(courseId, reportDays(days));
+  }
+
+  @Get('learning')
+  learning(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Query('days', new DefaultValuePipe(30), ParseIntPipe) days: number,
+  ) {
+    return this.funnel.learning(courseId, reportDays(days));
   }
 }

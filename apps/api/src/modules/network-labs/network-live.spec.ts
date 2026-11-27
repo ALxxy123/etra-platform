@@ -236,6 +236,18 @@ describe("Cisco lab authorization and input boundaries", () => {
       data: { state: "starting", score: null, passed: null },
     });
   });
+  it("records the first learner pass without replacing a previous pass", async () => {
+    const f = fixture();
+    Object.assign(f.db, { $transaction: async (callback: (tx: typeof f.db) => unknown) => callback(f.db) });
+    f.db.networkLiveAttempt.findFirst.mockResolvedValue(running());
+    await f.service.action(student, "a", "submit");
+    expect(f.db.networkLiveAttempt.update).toHaveBeenCalledWith({
+      where: { id: "a" }, data: { score: 100, passed: true },
+    });
+    expect(f.db.networkLiveAttempt.updateMany).toHaveBeenCalledWith({
+      where: { id: "a", firstPassedAt: null }, data: { firstPassedAt: expect.any(Date) },
+    });
+  });
   it("records a session the worker already expired", async () => {
     const f = fixture();
     f.db.networkLiveAttempt.findFirst.mockResolvedValue(running());

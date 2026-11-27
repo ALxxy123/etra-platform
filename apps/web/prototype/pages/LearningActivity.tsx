@@ -48,7 +48,7 @@ export function LearningActivityPage() {
         <div>
           <p className="student-page__eyebrow">خطوة كل يوم</p>
           <h1>نشاط التعلّم</h1>
-          <p>يُحتسب اليوم عند إكمال درس أو تسليم واجب أو تسجيل حضور جلسة، بتوقيت الرياض.</p>
+          <p>يُحتسب اليوم عند إكمال درس أو تسليم واجب أو تسجيل حضور جلسة أو اجتياز مختبر، بتوقيت الرياض.</p>
         </div>
       </header>
       {message ? <p role={message.error ? 'alert' : 'status'}>{message.text}</p> : null}

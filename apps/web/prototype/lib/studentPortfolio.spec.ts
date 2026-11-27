@@ -83,13 +83,13 @@ describe('student achievement portfolio', () => {
     })
   })
 
-  it('keeps a live cohort next step ahead of asynchronous feedback', () => {
+  it('links directly to returned work even when the current bootcamp is live', () => {
     expect(
       selectDashboardAction(
         [{ id: 'returned', status: 'RETURNED', assignment: { title: 'مشروع' } }],
         { courseId: 'live', title: 'المعسكر المباشر', recorded: false },
-      ).kind,
-    ).toBe('learning')
+      ),
+    ).toMatchObject({ kind: 'feedback', href: '/student/assignments/returned' })
   })
 
   it('does not claim the account is clear when assignments are unavailable', () => {

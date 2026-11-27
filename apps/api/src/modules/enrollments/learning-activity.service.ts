@@ -4,21 +4,36 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { riyadhDate, shiftDate, streakSummary } from './learning-activity';
 
-function activityFor(student: Prisma.Sql, start: Date | null, now: Date) {
+function activityFor(studentId: string | null, start: Date | null, now: Date) {
   const since = (column: Prisma.Sql) => start ? Prisma.sql`AND ${column} >= ${start}` : Prisma.empty;
+  const learner = (column: Prisma.Sql) => studentId ? Prisma.sql`AND ${column} = ${studentId}::uuid` : Prisma.empty;
+  const studentFilter = learner(Prisma.sql`p."studentId"`);
+  const labFilter = learner(Prisma.sql`p."userId"`);
   return Prisma.sql`
     SELECT p."studentId", p."completedAt" AS occurred FROM "lesson_progress" p
     WHERE p."status" = 'COMPLETED' AND p."completedAt" <= ${now}
-      ${student} ${since(Prisma.sql`p."completedAt"`)}
+      ${studentFilter} ${since(Prisma.sql`p."completedAt"`)}
     UNION ALL
     SELECT p."studentId", p."submittedAt" AS occurred FROM "assignment_submissions" p
     WHERE p."status" IN ('SUBMITTED', 'REVIEWED', 'GRADED', 'RETURNED') AND p."submittedAt" <= ${now}
-      ${student} ${since(Prisma.sql`p."submittedAt"`)}
+      ${studentFilter} ${since(Prisma.sql`p."submittedAt"`)}
     UNION ALL
     SELECT p."studentId", s."startAt" AS occurred FROM "session_participants" p
     JOIN "live_sessions" s ON s.id = p."sessionId"
     WHERE p."attended" = true AND s."deletedAt" IS NULL AND s."startAt" <= ${now}
-      ${student} ${since(Prisma.sql`s."startAt"`)}
+      ${studentFilter} ${since(Prisma.sql`s."startAt"`)}
+    UNION ALL
+    SELECT p."userId", p."submittedAt" FROM "network_lab_attempts" p
+    WHERE NOT p."preview" AND p."passed" = true AND p."submittedAt" <= ${now}
+      ${labFilter} ${since(Prisma.sql`p."submittedAt"`)}
+    UNION ALL
+    SELECT p."userId", p."firstPassedAt" FROM "network_live_attempts" p
+    WHERE NOT p."preview" AND p."firstPassedAt" <= ${now}
+      ${labFilter} ${since(Prisma.sql`p."firstPassedAt"`)}
+    UNION ALL
+    SELECT p."userId", p."submittedAt" FROM "guidance_lab_attempts" p
+    WHERE p."passed" = true AND p."reviewedAt" <= ${now} AND p."submittedAt" <= ${now}
+      ${labFilter} ${since(Prisma.sql`p."submittedAt"`)}
   `;
 }
 
@@ -37,12 +52,12 @@ export class LearningActivityService {
       }),
       this.prisma.$queryRaw<{ day: string }[]>`
         SELECT DISTINCT ((a.occurred AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Riyadh')::date)::text AS day
-        FROM (${activityFor(Prisma.sql`AND p."studentId" = ${studentId}::uuid`, null, now)}) a
+        FROM (${activityFor(studentId, null, now)}) a
       `,
       this.prisma.$queryRaw<{ studentId: string; days: number; rank: number }[]>`
         WITH totals AS (
           SELECT a."studentId", COUNT(DISTINCT (a.occurred AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Riyadh')::date)::int AS days
-          FROM (${activityFor(Prisma.empty, weekStart, now)}) a
+          FROM (${activityFor(null, weekStart, now)}) a
           JOIN "users" u ON u.id = a."studentId"
           WHERE u."learningLeaderboardOptIn" = true AND u."status" = 'ACTIVE' AND u."role" = 'STUDENT' AND u."deletedAt" IS NULL
           GROUP BY a."studentId"

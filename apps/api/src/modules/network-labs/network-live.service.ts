@@ -511,9 +511,17 @@ export class NetworkLiveService {
     }
     if (typeof result.passed !== "boolean" || result.score !== (result.passed ? 100 : 0))
       throw new ServiceUnavailableException("نتيجة التقييم غير صالحة");
-    await this.db.networkLiveAttempt.update({
-      where: { id },
-      data: { score: result.score, passed: result.passed },
+    await this.db.$transaction(async (tx) => {
+      await tx.networkLiveAttempt.update({
+        where: { id },
+        data: { score: result.score, passed: result.passed },
+      });
+      if (result.passed && !attempt.preview) {
+        await tx.networkLiveAttempt.updateMany({
+          where: { id, firstPassedAt: null },
+          data: { firstPassedAt: new Date() },
+        });
+      }
     });
     return result;
   }

@@ -1,5 +1,6 @@
 .admin-bootcamp-funnel__range { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
 .admin-bootcamp-funnel__card { padding: clamp(16px, 3vw, 28px); background: #fff; border: 1px solid #e7dff2; border-radius: 14px; }
+.admin-bootcamp-funnel__card + .admin-bootcamp-funnel__card { margin-block-start: 16px; }
 .admin-bootcamp-funnel__card h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .admin-bootcamp-funnel__card p { margin: 8px 0; }
 .admin-bootcamp-funnel__steps { display: grid; gap: 14px; list-style: none; margin: 20px 0; padding: 0; }

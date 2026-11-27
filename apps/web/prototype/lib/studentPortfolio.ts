@@ -85,7 +85,6 @@ export function selectDashboardAction(
   course: { courseId: string; title: string; recorded: boolean } | null,
   assignmentsAvailable = true
 ): DashboardAction {
-  if (course && !course.recorded) return { kind: 'learning', title: `استعد لخطوتك التالية في «${course.title}»`, detail: 'افتح المعسكر للاطلاع على الجلسات والمهام المطلوبة.', href: `/student/bootcamps/${course.courseId}`, action: 'اعرض الخطوة التالية' };
   if (!assignmentsAvailable && !course) return { kind: 'assignments', title: 'تعذّر تحديد خطوتك التالية', detail: 'لم نتمكن من تحميل حالة تسليماتك الآن.', href: '/student/assignments', action: 'حاول من صفحة الواجبات' };
   const returned = submissions.find(
     (submission) => submission.status === 'RETURNED',
@@ -110,7 +109,7 @@ export function selectDashboardAction(
         : `استعد لخطوتك التالية في «${course.title}»`,
       detail: course.recorded
         ? 'افتح المعسكر للانتقال إلى الدرس التالي في مسارك.'
-        : 'افتح المعسكر لترى موعد الجلسة القادمة والمهام المطلوبة.',
+        : 'افتح المعسكر للاطلاع على الجلسات والمهام المطلوبة.',
       href: `/student/bootcamps/${course.courseId}`,
       action: course.recorded ? 'تابع التعلّم' : 'اعرض الخطوة التالية',
     }

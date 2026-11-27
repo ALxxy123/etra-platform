@@ -9,6 +9,7 @@ import { useBackendResource } from '../lib/useBackendResource'
 import './admin-bootcamp-funnel.css'
 
 type Report = { status: 'not_configured' } | { status: 'ready'; asOf: string; steps: { event: string; count: number }[] }
+type LearningReport = { enrolled: number; attempted: number; passed: number; returned: number }
 const labels: Record<string, string> = {
   course_viewed: 'زار صفحة المعسكر',
   checkout_started: 'بدأ الدفع',
@@ -24,9 +25,13 @@ export function AdminBootcampFunnel() {
     path: courseId ? `/courses/bootcamps/admin/${courseId}/funnel?days=${days}` : null,
     initial: null, isEmpty: (report) => !report, errorMessage: 'تعذّر تحميل قمع التحويل.',
   })
+  const learning = useBackendResource<LearningReport | null>({
+    path: courseId ? `/courses/bootcamps/admin/${courseId}/funnel/learning?days=${days}` : null,
+    initial: null, isEmpty: (report) => !report, errorMessage: 'تعذّر تحميل نشاط المختبرات.',
+  })
   return (
     <Container className="admin-bootcamp-funnel">
-      <PageHeader title="قمع التحويل" subtitle="تتبّع انتقال الزوار من صفحة المعسكر إلى التسجيل."
+      <PageHeader title="قمع التحويل" subtitle="تتبّع التسجيل والتطبيق داخل مختبرات المعسكر."
         actions={<Button variant="secondary" to={`/admin/bootcamps/${courseId}`}>العودة إلى المعسكر</Button>} />
       <div className="admin-bootcamp-funnel__range" role="group" aria-label="الفترة الزمنية">
         {[7, 30, 90].map((range) => (
@@ -68,6 +73,32 @@ export function AdminBootcampFunnel() {
           )
         }}
       </DashboardResourceState>
+      <section className="admin-bootcamp-funnel__card" aria-labelledby="learning-steps">
+        <h2 id="learning-steps">التطبيق بعد التسجيل</h2>
+        <DashboardResourceState state={learning} onRetry={learning.retry} emptyTitle="لا يوجد تقرير لنشاط المختبرات">
+          {(report) => {
+            if (!report) return null
+            const steps = [
+              { label: 'سجّلوا في المعسكر', count: report.enrolled },
+              { label: 'بدأوا محاولة في مختبر المعسكر', count: report.attempted },
+              { label: 'اجتازوا أول مختبر', count: report.passed },
+              { label: 'عادوا لمختبر آخر في يوم لاحق', count: report.returned },
+            ]
+            return (
+              <>
+                <ol className="admin-bootcamp-funnel__steps">
+                  {steps.map(({ label, count }) => (
+                    <li key={label}><div><strong>{label}</strong><b>{formatArNumber(count)}</b></div></li>
+                  ))}
+                </ol>
+                <p className="admin-bootcamp-funnel__meta">
+                  يشمل من سجّلوا خلال الفترة المحددة. تُحسب العودة بعد أول اجتياز، في يوم مختلف بتوقيت الرياض.
+                </p>
+              </>
+            )
+          }}
+        </DashboardResourceState>
+      </section>
     </Container>
   )
 }

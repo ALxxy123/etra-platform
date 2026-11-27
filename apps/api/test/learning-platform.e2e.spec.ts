@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../src/database/prisma/prisma.service';
 import { OpenRouterClient } from '../src/modules/ai-support/openrouter.client';
+import { BootcampFunnelService } from '../src/modules/courses/bootcamp-funnel.service';
 import { BootcampWaitlistService } from '../src/modules/courses/bootcamp-waitlist.service';
 import { LearningActivityService } from '../src/modules/enrollments/learning-activity.service';
 import { applyTestEnv, createTestApp, hasTestDatabase, resetTestSchema, unwrap } from './e2e-setup';
@@ -96,6 +97,47 @@ describeE2E('learning platform extensions', () => {
     expect(JSON.stringify(summary)).not.toContain(a.fullName);
     await activity.setOptIn(a.id, false);
     expect((await activity.summary(b.id, now)).leaders).toEqual([]);
+  });
+
+  it('counts confirmed lab activity and a return to a different lab on a later Riyadh day', async () => {
+    const [camp, learner, other, reviewer] = await Promise.all([course(), student(), student(), student('ADMIN')]);
+    const joined = new Date('2026-11-24T08:00:00Z');
+    const passed = new Date('2026-11-24T20:58:00Z');
+    const later = new Date('2026-11-24T21:05:00Z');
+    const now = new Date('2026-11-25T12:00:00Z');
+    await prisma.enrollment.createMany({ data: [learner.id, other.id].map((studentId) => ({
+      studentId, courseId: camp.id, enrolledAt: joined,
+    })) });
+    const liveLab = await prisma.networkLiveLab.create({ data: {
+      title: 'مختبر', description: 'مختبر الاختبار', courseId: camp.id, createdById: reviewer.id,
+    } });
+    await prisma.networkLiveAttempt.createMany({ data: [
+      { userId: learner.id, firstPassedAt: passed },
+      { userId: other.id, firstPassedAt: later, preview: true },
+    ].map((row) => ({ ...row, labId: liveLab.id, createdAt: joined, expiresAt: now, state: 'stopped' })) });
+    const simulation = {
+      userId: learner.id, courseId: camp.id, scenarioId: 'vlan', payload: {}, createdAt: later,
+    };
+    await prisma.networkLabAttempt.create({ data: { ...simulation, preview: true } });
+    await prisma.networkLiveAttempt.create({ data: {
+      userId: learner.id, labId: liveLab.id, createdAt: later, expiresAt: now,
+    } });
+
+    const activity = app.get(LearningActivityService);
+    expect(await activity.summary(learner.id, now)).toMatchObject({ current: 1, longest: 1 });
+    expect(await activity.summary(other.id, now)).toMatchObject({ current: 0, longest: 0 });
+    const path = `/api/courses/bootcamps/admin/${camp.id}/funnel/learning?days=7`;
+    await http().get(path).set('Authorization', auth(learner.id)).expect(403);
+    const response = await http().get(path).set('Authorization', auth(reviewer.id)).expect(200);
+    expect(unwrap(response.body)).toMatchObject({ days: 7 });
+    const funnel = app.get(BootcampFunnelService);
+    expect(await funnel.learning(camp.id, 7, now)).toMatchObject({
+      enrolled: 2, attempted: 1, passed: 1, returned: 0,
+    });
+    await prisma.networkLabAttempt.create({ data: simulation });
+    expect(await funnel.learning(camp.id, 7, now)).toMatchObject({
+      enrolled: 2, attempted: 1, passed: 1, returned: 1,
+    });
   });
 
   it('publishes only reviewed public project fields and hides the project after certificate revocation', async () => {
