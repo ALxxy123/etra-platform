@@ -648,7 +648,7 @@ function sceneJourney(c, lt) {
     f.material.color.copy(col) })
   grow(trunkB, vlanOn); trunkB.material.color.copy(VLANC[20]).multiplyScalar(.9)
   // routed packet p1 → s1 → r1 → r2 → s2 → p4 and OSPF hellos
-  if (ospf > 0 && c < 10.9) { const path = [['s1', 'p1', 1], ['r1', 's1', 1], ['r1', 'r2', 0], ['r2', 's2', 0], ['s2', 'p4', 0]], u = ((c - 8.4) / 1.6) % 1 * path.length, i = Math.floor(u)
+  if (ospf > 0 && c >= 8.4 && c < 10.9) { const path = [['s1', 'p1', 1], ['r1', 's1', 1], ['r1', 'r2', 0], ['r2', 's2', 0], ['s2', 'p4', 0]], u = ((c - 8.4) / 1.6) % 1 * path.length, i = Math.floor(u)
     const [a, b, rev] = path[i], f = NLINKS.find(x => x.userData.ab[0] === a && x.userData.ab[1] === b); pulse(f.userData.curve, rev ? 1 - (u - i) : u - i, 0xffffff, .38, 3.5 * ospf)
     const fr = NLINKS[0]; for (let h = 0; h < 2; h++) pulse(fr.userData.curve, h ? 1 - ((c * .9) % 1) : (c * .9 + .5) % 1, C.lav, .26, 2.5 * ospf) }
   // BPDU Guard: a frame from an unknown switch bounces off the user port
