@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ETRA Networking Bootcamp</title>
+<style>
+@font-face { font-family: Thmanyah; src: url(assets/thmanyah-sans-regular.woff2) format('woff2'); font-weight: 400 }
+@font-face { font-family: Thmanyah; src: url(assets/thmanyah-sans-medium.woff2) format('woff2'); font-weight: 500 }
+@font-face { font-family: Thmanyah; src: url(assets/thmanyah-sans-bold.woff2) format('woff2'); font-weight: 700 }
+@font-face { font-family: Thmanyah; src: url(assets/thmanyah-sans-black.woff2) format('woff2'); font-weight: 900 }
+html, body { margin: 0; background: #0C0914; overflow: hidden }
+#stage { position: absolute; left: 0; top: 0; overflow: hidden; background: #0C0914; font-family: Thmanyah, sans-serif; color: #F8F7FB }
+#stage canvas { position: absolute; left: 0; top: 0 }
+.layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none }
+#persp { perspective: 1600px }
+#panel { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 20px; background: #fff; overflow: hidden;
+  box-shadow: 0 60px 140px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08), 0 0 120px rgba(158,89,205,.28); will-change: transform }
+#chrome { position: absolute; left: 0; top: 0; width: 100%; background: #F4F2F9; border-bottom: 1px solid #E3DEEE; display: flex; align-items: center; direction: ltr }
+#chrome .dots { display: flex; gap: 8px; margin-left: 18px }
+#chrome .dots i { width: 11px; height: 11px; border-radius: 50%; background: #D9D3E6; display: block }
+#chrome .url { margin: 0 auto; transform: translateX(-30px); background: #fff; border: 1px solid #E3DEEE; border-radius: 999px; padding: 6px 18px; font: 500 14px Thmanyah; color: #4b4560; display: flex; gap: 8px; align-items: center }
+#chrome .url b { color: #5234B7; font-weight: 700 }
+#pv { position: absolute; left: 0; overflow: hidden }
+#pv img, #pv .ov img { position: absolute; left: 0; top: 0; display: block }
+#pv .ov { position: absolute; overflow: hidden }
+#pv .mask { position: absolute; background: #fff }
+#pv .caret { position: absolute; width: 2px; background: #5234B7 }
+#pv .glow { position: absolute; border-radius: 8px; box-shadow: 0 0 0 2px rgba(182,130,217,.95), 0 0 26px 6px rgba(158,89,205,.65); background: rgba(158,89,205,.16) }
+#cursor { position: absolute; left: 0; top: 0; width: 26px; height: 32px; transform-origin: 0 0 }
+#cursor .ring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #9E59CD }
+.cap { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1.25; text-shadow: 0 4px 30px rgba(12,9,20,.6) }
+.cap .wm { display: inline-block; overflow: hidden; vertical-align: bottom; padding: .14em .05em .22em; margin: -.14em -.05em -.22em }
+.cap .wi { display: inline-block; will-change: transform }
+.cap .hl { background: linear-gradient(100deg, #E4CCFA 0%, #B682D9 45%, #9E59CD 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: .14em .04em .22em; margin: -.14em -.04em -.22em }
+.cap .mono { font-family: "JetBrains Mono", ui-monospace, monospace; direction: ltr; unicode-bidi: isolate }
+.chip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 14px; padding: 14px 26px; border-radius: 999px; background: rgba(23,20,31,.72);
+  border: 1px solid rgba(182,130,217,.28); font-weight: 700; white-space: nowrap; backdrop-filter: blur(8px) }
+.chip small { font: 500 .78em "JetBrains Mono", ui-monospace, monospace; color: #B682D9; direction: ltr }
+.chip i { width: 12px; height: 12px; border-radius: 50%; background: #9E59CD; box-shadow: 0 0 14px #9E59CD; display: block }
+#logo { position: absolute; left: 0; top: 0; transform-origin: 50% 50% }
+#vig { background: radial-gradient(ellipse at 50% 50%, rgba(12,9,20,0) 55%, rgba(6,4,12,.55) 100%) }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg"></canvas>
+  <div id="persp" class="layer">
+    <div id="panel">
+      <div id="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">🔒 <span><b>etra.sa</b>/student/network-labs</span></div></div>
+      <div id="pv">
+        <div id="pwrap" style="position:absolute;left:0;top:0;transform-origin:0 0">
+          <img id="imA"><img id="imB">
+          <div class="ov" id="ovR"><img id="imR"></div>
+          <div class="mask" id="mask"></div><div id="typed" style="position:absolute;overflow:hidden;direction:ltr;white-space:pre"><span style="display:inline-block"></span></div><div class="caret" id="caret"></div>
+          <div class="glow" id="glow1"></div><div class="glow" id="glow2"></div>
+          <svg id="cursor" viewBox="0 0 26 32"><path d="M2 2 L2 26 L8.5 20 L13 30 L17 28.2 L12.6 18.6 L21.5 18.6 Z" fill="#17141F" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+          <div id="cursorRing" class="ring" style="position:absolute;border-radius:50%;border:3px solid #9E59CD"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <canvas id="fx"></canvas>
+  <img id="logo" src="assets/etra-logo-white.png">
+  <div id="text" class="layer"></div>
+  <div id="vig" class="layer"></div>
+  <canvas id="grain"></canvas>
+</div>
+<script src="timeline.js"></script>
+<script>
+'use strict'
+// ======================================================================= setup
+const Q = new URLSearchParams(location.search)
+const FORMAT = Q.get('format') || 'h', CUT = Q.get('cut') || '68'
+const V = FORMAT === 'v'
+const W = V ? 1080 : 1920, H = V ? 1920 : 1080
+const DPR = window.devicePixelRatio || 1
+const TL = ETRA_TIMELINE.TIMELINES[CUT]
+const stage = document.getElementById('stage'); stage.style.width = W + 'px'; stage.style.height = H + 'px'
+function canvas(id) { const c = document.getElementById(id); c.width = W * DPR; c.height = H * DPR; c.style.width = W + 'px'; c.style.height = H + 'px'; return c.getContext('2d') }
+const g = canvas('bg'), f = canvas('fx'), gr = canvas('grain')
+document.getElementById('persp').style.perspectiveOrigin = `${W / 2}px ${H / 2}px`
+const PERSP = 1600
+const $ = id => document.getElementById(id)
+const TEXT = $('text')
+
+// ======================================================================= math
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, t) => a + (b - a) * t
+const sm = t => { t = clamp(t); return t * t * (3 - 2 * t) }
+const eo = t => 1 - Math.pow(1 - clamp(t), 3)
+const eio = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 }
+const eback = t => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2) }
+const brand = t => { // cubic-bezier(.22,1,.36,1) — the ETRA house curve
+  t = clamp(t); let lo = 0, hi = 1, u = t
+  for (let i = 0; i < 18; i++) { u = (lo + hi) / 2; const x = 3 * (1 - u) * (1 - u) * u * .22 + 3 * (1 - u) * u * u * .36 + u * u * u; if (x < t) lo = u; else hi = u }
+  return 3 * (1 - u) * (1 - u) * u * 1 + 3 * (1 - u) * u * u * 1 + u * u * u
+}
+const win = (c, a, b, fi = .35, fo = .35) => Math.min(sm((c - a) / fi), 1 - sm((c - (b - fo)) / fo))
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
+function keys(list, c) { // [[t, {props}]...] → smooth (eio) interpolation
+  if (c <= list[0][0]) return { ...list[0][1] }
+  for (let i = 1; i < list.length; i++) {
+    const [t0, a] = list[i - 1], [t1, b] = list[i]
+    if (c <= t1) { const k = eio((c - t0) / (t1 - t0)); const o = {}; for (const p in b) o[p] = lerp(a[p] ?? b[p], b[p], k); return o }
+  }
+  return { ...list[list.length - 1][1] }
+}
+const warpOf = (w, l) => { if (!w) return l; if (l <= w[0][0]) return w[0][1]; for (let i = 1; i < w.length; i++) { const [a0, b0] = w[i - 1], [a1, b1] = w[i]; if (l <= a1) return b0 + (b1 - b0) * (l - a0) / (a1 - a0) } const [a, b] = w[w.length - 1]; return b + (l - a) }
+
+// ======================================================================= colours
+const BG = [12, 9, 20], PUR = [82, 52, 183], VIO = [158, 89, 205], LAV = [182, 130, 217], INK = [23, 20, 31], WHITE = [248, 247, 251]
+const VLAN = { 10: [182, 130, 217], 20: [94, 200, 229], 30: [240, 179, 90] }
+const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`
+const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+const SPR = {}
+function sprite(c) { // soft glow sprite, cached per colour
+  const k = c.join(); if (SPR[k]) return SPR[k]
+  const s = document.createElement('canvas'); s.width = s.height = 128; const x = s.getContext('2d')
+  const gg = x.createRadialGradient(64, 64, 0, 64, 64, 64)
+  gg.addColorStop(0, rgba(mix(c, WHITE, .5), 1)); gg.addColorStop(.18, rgba(c, .75)); gg.addColorStop(.5, rgba(c, .18)); gg.addColorStop(1, rgba(c, 0))
+  x.fillStyle = gg; x.fillRect(0, 0, 128, 128); return SPR[k] = s
+}
+function glow(ctx, x, y, r, c, a = 1) { if (r <= .5 || a <= 0) return; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp(a); ctx.drawImage(sprite(c), x - r, y - r, 2 * r, 2 * r); ctx.restore() }
+function reset(ctx) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none' }
+
+// ======================================================================= 3D camera
+const CAM = { p: [0, 1, -5], r: [1, 0, 0], u: [0, 1, 0], fw: [0, 0, 1], foc: 1000 }
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const norm3 = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+function camera(pos, look, fov = 50, roll = 0) {
+  CAM.p = pos; CAM.fw = norm3(sub3(look, pos))
+  let r = norm3(cross3([0, 1, 0], CAM.fw)); let u = cross3(CAM.fw, r)
+  if (roll) { const c = Math.cos(roll), s = Math.sin(roll); [r, u] = [[r[0] * c + u[0] * s, r[1] * c + u[1] * s, r[2] * c + u[2] * s], [u[0] * c - r[0] * s, u[1] * c - r[1] * s, u[2] * c - r[2] * s]] }
+  CAM.r = r; CAM.u = u; CAM.foc = (H / 2) / Math.tan(fov * Math.PI / 360) * (V ? .62 : 1)
+}
+function P(x, y, z) {
+  const d = [x - CAM.p[0], y - CAM.p[1], z - CAM.p[2]]
+  const Z = dot3(d, CAM.fw); if (Z < .05) return null
+  const k = CAM.foc / Z
+  return { x: W / 2 + dot3(d, CAM.r) * k, y: H / 2 - dot3(d, CAM.u) * k, z: Z, k }
+}
+const FOG = { near: 4, far: 30 }
+const fogT = z => clamp((z - FOG.near) / (FOG.far - FOG.near)) ** 1.2
+let DQ = []   // depth queue for painter's sorting
+function flush(ctx) { DQ.sort((a, b) => b.z - a.z); for (const d of DQ) d.fn(ctx); DQ = [] }
+function poly(ctx, pts, fill, stroke, lw = 1) {
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath()
+  if (fill) { ctx.fillStyle = fill; ctx.fill() } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke() }
+}
+// axis-aligned box. faces: shade per normal; `front` = callback(ctx, project(u,v)) for the face that faces +x/-x/-z
+function box(cx, cy, cz, sx, sy, sz, col, opts = {}) {
+  const hx = sx / 2, hz = sz / 2
+  const v = (i, j, k) => [cx + (i ? hx : -hx), cy + (j ? sy : 0), cz + (k ? hz : -hz)]
+  const faces = [
+    { n: [0, 1, 0], q: [v(0, 1, 0), v(1, 1, 0), v(1, 1, 1), v(0, 1, 1)], sh: 1.25, id: 'top' },
+    { n: [0, 0, -1], q: [v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0)], sh: .9, id: 'nz' },
+    { n: [0, 0, 1], q: [v(1, 0, 1), v(0, 0, 1), v(0, 1, 1), v(1, 1, 1)], sh: .7, id: 'pz' },
+    { n: [-1, 0, 0], q: [v(0, 0, 1), v(0, 0, 0), v(0, 1, 0), v(0, 1, 1)], sh: .8, id: 'nx' },
+    { n: [1, 0, 0], q: [v(1, 0, 0), v(1, 0, 1), v(1, 1, 1), v(1, 1, 0)], sh: .8, id: 'px' },
+  ]
+  for (const fc of faces) {
+    const center = fc.q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0])
+    if (dot3(fc.n, sub3(CAM.p, center)) <= 0) continue
+    const pts = fc.q.map(p => P(...p)); if (pts.some(p => !p)) continue
+    const z = Math.max(...pts.map(p => p.z)) * .5 + dot3(sub3(center, CAM.p), CAM.fw) * .5 + (opts.bias || 0)
+    const fog = fogT(z) * (opts.fog ?? 1), a = opts.alpha ?? 1
+    DQ.push({ z, fn: ctx => {
+      ctx.globalAlpha = a
+      poly(ctx, pts, rgba(mix(mix(col, [0, 0, 0], 1 - clamp(fc.sh * (opts.light ?? 1), 0, 1.4)), BG, fog)), opts.edge ? rgba(mix(opts.edge, BG, fog), .9) : null, opts.edgeW || 1)
+      if (fc.sh > 1 && fc.id === 'top' && opts.topEdge) poly(ctx, pts, null, rgba(mix(opts.topEdge, BG, fog), .9), 1.2)
+      if (opts.face && opts.face[fc.id]) opts.face[fc.id](ctx, (u, w) => { // u,w ∈ [0,1] across the face
+        const [a0, a1, a2, a3] = fc.q
+        const p = [0, 1, 2].map(i => lerp(lerp(a0[i], a1[i], u), lerp(a3[i], a2[i], u), w)); return P(...p)
+      }, fog)
+      ctx.globalAlpha = 1
+    } })
+  }
+}
+function line3(ctx, a, b, c, w, al = 1) { const p = P(...a), q = P(...b); if (!p || !q) return; ctx.strokeStyle = rgba(c, al); ctx.lineWidth = w * Math.min(p.k, q.k) / 100; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke() }
+function glow3(ctx, x, y, z, r, c, a = 1) { const p = P(x, y, z); if (p) glow(ctx, p.x, p.y, r * p.k, c, a * (1 - fogT(p.z) * .8)); return p }
+
+// ======================================================================= text system
+const CAPS = {}
+function capEl(key, text, size, weight, align) {
+  if (CAPS[key]) return CAPS[key]
+  const el = document.createElement('div'); el.className = 'cap'; el.style.fontSize = size + 'px'; el.style.fontWeight = weight
+  const words = []
+  for (const line of text.split('\n')) {
+    const row = document.createElement('div'); row.style.textAlign = align
+    let inHL = false
+    line.split(' ').forEach((w, i, arr) => {
+      const wm = document.createElement('span'); wm.className = 'wm'; const wi = document.createElement('span'); wi.className = 'wi'
+      let s = w
+      if (s.startsWith('{')) { s = s.slice(1); inHL = true }
+      const hl = inHL
+      if (s.includes('}')) { s = s.replace('}', ''); inHL = false }
+      wi.textContent = s; if (hl) wi.classList.add('hl')
+      wm.appendChild(wi); row.appendChild(wm); if (i < arr.length - 1) row.appendChild(document.createTextNode(' ')); words.push(wi)
+    })
+    el.appendChild(row)
+  }
+  TEXT.appendChild(el); return CAPS[key] = { el, words }
+}
+const SHOWN = new Set()
+// at: number (auto stagger) or per-word array of times; out: exit time. layout {x, y, size, weight, align:'center'|'right'|'left', anchor y center}
+function say(key, text, lt, at, out, L) {
+  const c = capEl(key, text, L.size, L.weight || 700, L.align || 'center')
+  const n = c.words.length
+  const t0 = Array.isArray(at) ? at : c.words.map((_, i) => at + i * (L.st ?? .085))
+  if (lt < t0[0] - .05 || lt > out + .9) return
+  SHOWN.add(key)
+  const el = c.el; el.style.display = 'block'
+  const w = el.offsetWidth, h = el.offsetHeight
+  const ax = L.align === 'right' ? L.x - w : L.align === 'left' ? L.x : L.x - w / 2
+  el.style.transform = `translate(${ax}px, ${L.y - h / 2}px)`
+  el.style.opacity = L.alpha ?? 1
+  c.words.forEach((wi, i) => {
+    const pin = brand((lt - t0[i]) / .62), pout = eio((lt - out - i * .03) / .5)
+    const y = (1 - pin) * 105 - pout * 105
+    wi.style.transform = `translateY(${y}%)`; wi.style.opacity = clamp(pin * 1.4) * (1 - pout)
+  })
+}
+const CHIPS = {}
+function chip(key, label, sub, x, y, a, s = 1, size = 30) {
+  let el = CHIPS[key]
+  if (!el) { el = document.createElement('div'); el.className = 'chip'; el.innerHTML = `<i></i><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}`; el.style.fontSize = size + 'px'; TEXT.appendChild(el); CHIPS[key] = el }
+  if (a <= 0.001) { el.style.display = 'none'; return }
+  SHOWN.add('chip:' + key); el.style.display = 'flex'
+  const w = el.offsetWidth, h = el.offsetHeight
+  el.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scale(${s})`; el.style.opacity = a
+  return el
+}
+function hideUnshown() {
+  for (const k in CAPS) if (!SHOWN.has(k)) CAPS[k].el.style.display = 'none'
+  for (const k in CHIPS) if (!SHOWN.has('chip:' + k)) CHIPS[k].style.display = 'none'
+  SHOWN.clear()
+}
+
+// ======================================================================= backgrounds
+function base(ctx, glows = []) {
+  ctx.fillStyle = rgba(BG); ctx.fillRect(0, 0, W, H)
+  for (const [x, y, r, c, a] of glows) { const gg = ctx.createRadialGradient(x, y, 0, x, y, r); gg.addColorStop(0, rgba(c, a)); gg.addColorStop(1, rgba(c, 0)); ctx.fillStyle = gg; ctx.fillRect(0, 0, W, H) }
+}
+const GRAIN = [0, 1, 2].map(s => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); const d = x.createImageData(256, 256)
+  for (let i = 0; i < d.data.length; i += 4) { const v = hash(i * .37 + s * 91.3) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255 } x.putImageData(d, 0, 0); return c })
+function grain(t) {
+  reset(gr); gr.clearRect(0, 0, W, H); gr.globalAlpha = .045; gr.globalCompositeOperation = 'overlay'
+  const fr = Math.floor(t * 30), pat = gr.createPattern(GRAIN[fr % 3], 'repeat')
+  gr.translate((fr * 37) % 256, (fr * 59) % 256); gr.fillStyle = pat; gr.fillRect(-256, -256, W + 512, H + 512); reset(gr)
+}
+
+// ======================================================================= network device drawing (journey / project / cta)
+function device(ctx, kind, x, y, z, s, col, a = 1, lit = 0) {
+  // kinds: router (puck), l3 (switch with router badge), l2 (flat switch), pc (monitor)
+  const e = mix(col, WHITE, .2)
+  if (kind === 'router') {
+    const r = .55 * s, hgt = .32 * s, N = 26
+    const top = [], bot = []
+    for (let i = 0; i < N; i++) { const an = i / N * Math.PI * 2; top.push(P(x + Math.cos(an) * r, y + hgt, z + Math.sin(an) * r)); bot.push(P(x + Math.cos(an) * r, y, z + Math.sin(an) * r)) }
+    if (top.some(p => !p) || bot.some(p => !p)) return
+    const zc = P(x, y, z).z
+    DQ.push({ z: zc, fn: c => {
+      c.globalAlpha = a
+      // side band
+      const pts = []; let i0 = 0, i1 = 0, minx = 1e9, maxx = -1e9
+      top.forEach((p, i) => { if (p.x < minx) { minx = p.x; i0 = i } if (p.x > maxx) { maxx = p.x; i1 = i } })
+      c.fillStyle = rgba(mix(mix(col, [0, 0, 0], .45), BG, fogT(zc)))
+      c.beginPath(); c.moveTo(top[i0].x, top[i0].y); c.lineTo(bot[i0].x, bot[i0].y)
+      for (let k = 0; k <= N; k++) { const i = (i0 + k) % N; if (bot[i].y >= Math.min(bot[i0].y, bot[i1].y) - 1 || true) c.lineTo(bot[i].x, bot[i].y); if (i === i1) break }
+      c.lineTo(top[i1].x, top[i1].y); c.closePath(); c.fill()
+      poly(c, top, rgba(mix(mix(col, WHITE, .05 + lit * .3), BG, fogT(zc))), rgba(mix(e, BG, fogT(zc)), .8), 1.2)
+      // arrows glyph on top
+      const ctr = P(x, y + hgt, z); c.strokeStyle = rgba(WHITE, .85 * a); c.lineWidth = Math.max(1, ctr.k * .028 * s)
+      for (let k = 0; k < 4; k++) { const an = k * Math.PI / 2 + .785; const p1 = P(x + Math.cos(an) * r * .2, y + hgt, z + Math.sin(an) * r * .2), p2 = P(x + Math.cos(an) * r * .62, y + hgt, z + Math.sin(an) * r * .62); c.beginPath(); c.moveTo(p1.x, p1.y); c.lineTo(p2.x, p2.y); c.stroke() }
+      c.globalAlpha = 1
+    } })
+    if (lit) glow3(ctx, x, y + hgt, z, 1.4 * s, col, lit * .6 * a)
+  } else if (kind === 'l2' || kind === 'l3') {
+    box(x, y, z, 1.3 * s, .24 * s, .62 * s, mix(col, [30, 24, 44], kind === 'l2' ? .35 : .1), { alpha: a, edge: e, light: 1 + lit * .3, face: { top: (c, F, fog) => {
+      // port LEDs on the top front edge
+      for (let k = 0; k < 8; k++) { const p = F(.12 + k * .108, .18); if (p) { c.fillStyle = rgba(mix(k % 3 ? LAV : [120, 230, 160], BG, fog), a); c.fillRect(p.x - p.k * .02, p.y - p.k * .012, p.k * .04, p.k * .024) } }
+      if (kind === 'l3') { const p = F(.5, .65); if (p) { c.strokeStyle = rgba(WHITE, .8 * a); c.lineWidth = Math.max(1, p.k * .02); c.beginPath(); c.arc(p.x, p.y, p.k * .07, 0, 7); c.stroke() } }
+    } } })
+    if (lit) glow3(ctx, x, y + .2 * s, z, 1.3 * s, col, lit * .5 * a)
+  } else if (kind === 'pc') {
+    box(x, y, z, .14 * s, .22 * s, .14 * s, [60, 54, 80], { alpha: a })
+    box(x, y + .22 * s, z, .62 * s, .4 * s, .05 * s, mix(col, [24, 20, 36], .55), { alpha: a, edge: e, face: { nz: (c, F, fog) => { const p0 = F(.08, .12), p1 = F(.92, .88); if (p0 && p1) { c.fillStyle = rgba(mix(col, BG, fog), .55 * a); c.fillRect(Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.abs(p1.x - p0.x), Math.abs(p1.y - p0.y)) } } } })
+    if (lit) glow3(ctx, x, y + .42 * s, z, .9 * s, col, lit * .5 * a)
+  }
+}
+function link(ctx, a, b, col, w, al = 1, dash = null, stripes = null) {
+  const p = P(...a), q = P(...b); if (!p || !q) return
+  const z = (p.z + q.z) / 2 + .5
+  DQ.push({ z, fn: c => {
+    c.save(); c.lineCap = 'round'
+    if (stripes) { const nx = -(q.y - p.y), ny = q.x - p.x, l = Math.hypot(nx, ny) || 1; stripes.forEach((sc, i) => { const off = (i - (stripes.length - 1) / 2) * w * 1.1; c.strokeStyle = rgba(sc, al); c.lineWidth = w; c.beginPath(); c.moveTo(p.x + nx / l * off, p.y + ny / l * off); c.lineTo(q.x + nx / l * off, q.y + ny / l * off); c.stroke() }) }
+    else { if (dash) c.setLineDash(dash); c.strokeStyle = rgba(col, al); c.lineWidth = w; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke() }
+    c.restore()
+  } })
+}
+function floorGrid(ctx, cx, cz, size, step, a, col = PUR) {
+  ctx.save(); ctx.lineWidth = 1
+  for (let k = -size; k <= size; k += step) {
+    for (const dir of [0, 1]) {
+      const A = dir ? [cx + k, 0, cz - size] : [cx - size, 0, cz + k], B = dir ? [cx + k, 0, cz + size] : [cx + size, 0, cz + k]
+      const seg = 12
+      for (let s = 0; s < seg; s++) {
+        const u0 = s / seg, u1 = (s + 1) / seg
+        const p = P(lerp(A[0], B[0], u0), 0, lerp(A[2], B[2], u0)), q = P(lerp(A[0], B[0], u1), 0, lerp(A[2], B[2], u1)); if (!p || !q) continue
+        const mid = [lerp(A[0], B[0], (u0 + u1) / 2) - cx, lerp(A[2], B[2], (u0 + u1) / 2) - cz]
+        const fall = clamp(1 - Math.hypot(...mid) / size) * (1 - fogT(p.z))
+        ctx.strokeStyle = rgba(col, a * fall); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke()
+      }
+    }
+  }
+  ctx.restore()
+}
+
+// ======================================================================= rack (reveal + lab)
+function rack(ctx, x, z, face, power, seed, opts = {}) {
+  // face: +1 front looks +x, -1 looks -x
+  const hgt = 2.2, wz = .72, dx = 1.0, units = 12
+  const fid = face > 0 ? 'px' : 'nx'
+  box(x, 0, z, dx, hgt, wz, [24, 20, 34], { edge: [60, 50, 84], ...opts, face: { [fid]: (c, F, fog) => {
+    for (let u = 0; u < units; u++) {
+      const v0 = .06 + u * (.88 / units), v1 = v0 + .88 / units * .82
+      const a = F(.06, v0), b = F(.94, v0), cc = F(.94, v1), d = F(.06, v1)
+      if (!a || !b || !cc || !d) continue
+      poly(c, [a, b, cc, d], rgba(mix([34, 29, 48], BG, fog)), rgba(mix([70, 60, 98], BG, fog), .6), 1)
+      for (let k = 0; k < 5; k++) { const p = F(.62 + k * .065, (v0 + v1) / 2); if (!p) continue
+        const on = power > hash(seed * 31 + u * 7 + k) * .9 + .05
+        const blink = .55 + .45 * Math.sin((opts.t || 0) * (2 + hash(u + k * 3 + seed) * 7) + hash(seed + u + k) * 9)
+        const col = k === 0 ? [120, 230, 160] : hash(seed + u * 3 + k) > .5 ? LAV : VIO
+        if (on) { const rr = Math.max(1, p.k * .012); c.fillStyle = rgba(mix(col, BG, fog * .7), blink); c.fillRect(p.x - rr, p.y - rr, rr * 2, rr * 2); if (opts.glowLeds) glow(c, p.x, p.y, rr * 7, col, .35 * blink * (1 - fog)) }
+      }
+      for (let k = 0; k < 4; k++) { const p0 = F(.1 + k * .11, v0 + .02), p1 = F(.18 + k * .11, v1 - .02); if (p0 && p1) { c.fillStyle = rgba(mix([52, 45, 72], BG, fog)); c.fillRect(Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.abs(p1.x - p0.x), Math.abs(p1.y - p0.y)) } }
+      if (opts.mark && opts.mark[u] != null) { const m = opts.mark[u]; const p0 = F(.03, v0 - .005), p2 = F(.97, v1 + .005); if (p0 && p2 && m > 0) { c.strokeStyle = rgba(LAV, m); c.lineWidth = Math.max(1.5, p0.k * .012); c.strokeRect(Math.min(p0.x, p2.x), Math.min(p0.y, p2.y), Math.abs(p2.x - p0.x), Math.abs(p2.y - p0.y)); glow(c, (p0.x + p2.x) / 2, (p0.y + p2.y) / 2, Math.abs(p2.x - p0.x) * .9, VIO, .45 * m) } }
+    }
+  } } })
+}
+
+// ======================================================================= SCENE 1 — the simulator freezes
+const SIM = document.createElement('canvas'); const SW = 1600, SH = 1000; SIM.width = SW * Math.min(DPR, 1.5); SIM.height = SH * Math.min(DPR, 1.5); const simg = SIM.getContext('2d')
+const SIM_DEV = [{ k: 'router', x: 800, y: 330 }, { k: 'switch', x: 800, y: 560 }, { k: 'pc', x: 520, y: 780 }, { k: 'pc', x: 800, y: 800 }, { k: 'pc', x: 1080, y: 780 }]
+function simIcon(c, d, s = 1) {
+  c.save(); c.translate(d.x, d.y); c.scale(s, s); c.lineWidth = 4; c.strokeStyle = '#5c6474'; c.fillStyle = '#9aa3b2'
+  if (d.k === 'router') { c.beginPath(); c.ellipse(0, 0, 62, 30, 0, 0, 7); c.fill(); c.stroke(); c.strokeStyle = '#eef0f4'; for (const [a, b] of [[-30, -6], [30, 6]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(a * .3, b * .3); c.stroke() } }
+  else if (d.k === 'switch') { c.beginPath(); c.roundRect(-70, -26, 140, 52, 8); c.fill(); c.stroke(); c.strokeStyle = '#eef0f4'; for (const y of [-8, 8]) { c.beginPath(); c.moveTo(-36, y); c.lineTo(36, y); c.stroke() } }
+  else { c.beginPath(); c.roundRect(-44, -36, 88, 62, 6); c.fill(); c.stroke(); c.fillStyle = '#cfd5de'; c.fillRect(-34, -27, 68, 44); c.fillStyle = '#9aa3b2'; c.fillRect(-10, 26, 20, 12); c.fillRect(-26, 38, 52, 6) }
+  c.restore()
+}
+function drawSim(c, k) { // k = sim clock (seconds)
+  const S = SIM.width / SW; c.setTransform(S, 0, 0, S, 0, 0)
+  c.fillStyle = '#e8eaee'; c.fillRect(0, 0, SW, SH)
+  c.fillStyle = '#d3d7de'; c.fillRect(0, 0, SW, 64); c.fillStyle = '#c4c9d2'; c.fillRect(0, SH - 120, SW, 120)
+  for (let i = 0; i < 7; i++) { c.fillStyle = '#b5bbc6'; c.beginPath(); c.roundRect(24 + i * 58, 16, 40, 32, 6); c.fill() }
+  for (let i = 0; i < 9; i++) { c.fillStyle = '#e1e4e9'; c.beginPath(); c.roundRect(40 + i * 120, SH - 96, 96, 72, 10); c.fill(); simIcon(c, { k: ['router', 'switch', 'pc'][i % 3], x: 88 + i * 120, y: SH - 60 }, .45) }
+  c.fillStyle = '#b5bbc6'; c.beginPath(); c.roundRect(SW - 260, 16, 230, 32, 16); c.fill(); c.fillStyle = '#8b93a1'; c.beginPath(); c.moveTo(SW - 238, 24); c.lineTo(SW - 238, 40); c.lineTo(SW - 224, 32); c.fill()
+  c.fillStyle = 'rgba(120,128,142,.25)'; for (let x = 40; x < SW; x += 40) for (let y = 100; y < SH - 130; y += 40) c.fillRect(x, y, 2, 2)
+  c.setLineDash([10, 8]); c.lineWidth = 3; c.strokeStyle = '#6a7282'
+  const L = [[0, 1], [1, 2], [1, 3]]
+  for (const [a, b] of L) { c.beginPath(); c.moveTo(SIM_DEV[a].x, SIM_DEV[a].y); c.lineTo(SIM_DEV[b].x, SIM_DEV[b].y); c.stroke() }
+  // the cable being dragged to the 3rd PC
+  const drag = clamp((k - .6) / 1.6), d = SIM_DEV[4], sw = SIM_DEV[1]
+  const cx = lerp(sw.x + 60, d.x, eio(drag)), cy = lerp(sw.y + 10, d.y - 20, eio(drag)) - Math.sin(drag * Math.PI) * 60
+  if (k > .6) { c.beginPath(); c.moveTo(sw.x, sw.y); c.lineTo(cx, cy); c.stroke() }
+  c.setLineDash([])
+  SIM_DEV.forEach(dv => simIcon(c, dv))
+  // toy packet crawling along the cable
+  if (k > 2.3) { const u = clamp((k - 2.3) / 2.2); const a = u < .5 ? SIM_DEV[3] : SIM_DEV[1], b = u < .5 ? SIM_DEV[1] : SIM_DEV[0], v = (u % .5) * 2
+    const px = lerp(a.x, b.x, v), py = lerp(a.y, b.y, v); c.fillStyle = '#c9b36a'; c.strokeStyle = '#7d6f43'; c.lineWidth = 3; c.beginPath(); c.roundRect(px - 26, py - 17, 52, 34, 4); c.fill(); c.stroke(); c.beginPath(); c.moveTo(px - 26, py - 17); c.lineTo(px, py + 3); c.lineTo(px + 26, py - 17); c.stroke() }
+  // mouse cursor
+  const mx = k < .6 ? lerp(1180, sw.x + 60, eio(k / .6)) : k < 2.2 ? cx : lerp(cx, cx + 80, eio((k - 2.2) / .6)), my = k < .6 ? lerp(300, sw.y + 10, eio(k / .6)) : k < 2.2 ? cy : lerp(cy, cy + 40, eio((k - 2.2) / .6))
+  c.save(); c.translate(mx, my); c.scale(1.6, 1.6); c.fillStyle = '#111'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 22); c.lineTo(6, 17); c.lineTo(10, 26); c.lineTo(13.5, 24.5); c.lineTo(9.6, 16); c.lineTo(17, 16); c.closePath(); c.fill(); c.stroke(); c.restore()
+  // lag: a busy spinner once it starts to stall
+  if (k > 3.7) { const sp = k * 7; c.lineWidth = 8; c.lineCap = 'round'; for (let i = 0; i < 10; i++) { c.strokeStyle = `rgba(90,98,112,${(i + 1) / 10})`; const an = sp + i * .5; c.beginPath(); c.arc(mx + 60, my + 50, 24, an, an + .3); c.stroke() } c.lineCap = 'butt' }
+}
+const SHARDS = (() => { const out = [], nx = 9, ny = 6, pts = []
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const edge = i === 0 || j === 0 || i === nx || j === ny; pts.push([i / nx + (edge ? 0 : (hash(i * 13 + j) - .5) * .09), j / ny + (edge ? 0 : (hash(i + j * 29) - .5) * .12)]) }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = pts[j * (nx + 1) + i], b = pts[j * (nx + 1) + i + 1], c = pts[(j + 1) * (nx + 1) + i + 1], d = pts[(j + 1) * (nx + 1) + i]
+    const flip = hash(i * 7 + j * 3) > .5; (flip ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]).forEach((tr, q) => out.push({ tr, seed: i * 11 + j * 5 + q })) }
+  return out })()
+function sceneHook(c, lt, sg) {
+  reset(g); reset(f); f.clearRect(0, 0, W, H)
+  base(g, [[W / 2, H * .45, W * .7, PUR, .22]])
+  const FRZ = 4.22, simK = c < 3.6 ? c : c < FRZ ? 3.6 + Math.floor((c - 3.6) * 7) / 7 * .35 : 3.6 + (FRZ - 3.6) * .35
+  drawSim(simg, simK)
+  const sw = V ? 1000 : 1500, sh = sw * SH / SW
+  const push = 1 + .06 * eio(c / 5) + (c > 4.9 ? .02 * sm((c - 4.9) / .4) : 0)
+  const cx = W / 2, cy = V ? 760 : H / 2 - 30
+  const x0 = cx - sw * push / 2, y0 = cy - sh * push / 2, ww = sw * push, hh = sh * push
+  const frozen = c >= FRZ, shatter = clamp((c - 5.25) / .75)
+  // glow of the screen into the room
+  glow(g, cx, cy, ww * .7, [150, 160, 190], .18 * (1 - shatter))
+  g.save()
+  if (frozen) g.filter = `grayscale(${sm((c - FRZ) / .25)}) contrast(1.15) brightness(${1 - .25 * sm((c - FRZ) / .5)})`
+  if (shatter <= 0) {
+    g.beginPath(); g.roundRect(x0, y0, ww, hh, 18); g.clip(); g.drawImage(SIM, x0, y0, ww, hh)
+    if (frozen && c < FRZ + .5) { // glitch slices at the freeze
+      for (let i = 0; i < 9; i++) { const yy = y0 + hash(i + Math.floor(c * 30)) * hh, hgt = 6 + hash(i * 3 + Math.floor(c * 30)) * 40, off = (hash(i * 7 + Math.floor(c * 30)) - .5) * 70 * (1 - sm((c - FRZ) / .5))
+        g.drawImage(SIM, 0, (yy - y0) / hh * SIM.height, SIM.width, hgt / hh * SIM.height, x0 + off, yy, ww, hgt) }
+    }
+  }
+  g.restore()
+  if (frozen && shatter <= 0) { // cracks spreading from the impact point
+    const k = sm((c - 4.75) / .45); if (k > 0) { f.save(); f.strokeStyle = 'rgba(255,255,255,.85)'; f.lineWidth = 2
+      const ix = cx + ww * .08, iy = cy - hh * .05
+      for (let i = 0; i < 14; i++) { let px = ix, py = iy; const an = i / 14 * Math.PI * 2 + hash(i) * .4; f.beginPath(); f.moveTo(px, py)
+        for (let s = 1; s <= 6; s++) { const r = s / 6 * k * ww * (.35 + hash(i * 5) * .3); px = ix + Math.cos(an + (hash(i * 9 + s) - .5) * .5) * r; py = iy + Math.sin(an + (hash(i * 9 + s) - .5) * .5) * r; f.lineTo(px, py) } f.stroke() }
+      glow(f, ix, iy, 180 * k, WHITE, .5 * k); f.restore() }
+  }
+  if (shatter > 0) { // shards fly past the camera
+    const ix = cx + ww * .08, iy = cy - hh * .05
+    for (const sh of SHARDS) {
+      const ctr = sh.tr.reduce((a, p) => [a[0] + p[0] / 3, a[1] + p[1] / 3], [0, 0])
+      const sx = x0 + ctr[0] * ww, sy = y0 + ctr[1] * hh
+      const dirx = sx - ix, diry = sy - iy, dl = Math.hypot(dirx, diry) || 1
+      const delay = dl / ww * .35, u = clamp((shatter - delay) / (1 - delay)), e = u * u
+      const sc = 1 + e * (2 + hash(sh.seed) * 3), rot = e * (hash(sh.seed * 3) - .5) * 4
+      const tx = dirx / dl * e * W * (.5 + hash(sh.seed * 5)), ty = diry / dl * e * H * (.5 + hash(sh.seed * 7)) + e * e * 200
+      f.save(); f.globalAlpha = 1 - sm((u - .55) / .45)
+      f.translate(sx + tx, sy + ty); f.rotate(rot); f.scale(sc, sc); f.translate(-sx, -sy)
+      f.beginPath(); sh.tr.forEach((p, i) => { const X = x0 + p[0] * ww, Y = y0 + p[1] * hh; i ? f.lineTo(X, Y) : f.moveTo(X, Y) }); f.closePath(); f.clip()
+      f.filter = 'grayscale(1) brightness(.75)'; f.drawImage(SIM, x0, y0, ww, hh); f.filter = 'none'
+      f.strokeStyle = 'rgba(255,255,255,.7)'; f.lineWidth = 2 / sc; f.stroke(); f.restore()
+    }
+    glow(f, ix, iy, W * .5 * shatter, LAV, .5 * Math.sin(shatter * Math.PI))
+  }
+  // the line
+  const L = V ? { x: W / 2, y: 1390, size: 76, st: .1 } : { x: W / 2, y: 930, size: 66 }
+  const words = sg.cut15 ? [1.15, 1.24, 1.33, 1.45, 2.82, 2.92, 3.45] : [1.25, 1.34, 1.43, 1.55, 3.6, 3.72, 4.22]
+  const text = V ? 'ماذا لو تعلّمت الشبكات\nخارج حدود {المحاكاة؟}' : 'ماذا لو تعلّمت الشبكات خارج حدود {المحاكاة؟}'
+  if (!V && lt < (sg.cut15 ? 4.4 : 5.4)) { const gg = g.createLinearGradient(0, H * .62, 0, H); gg.addColorStop(0, 'rgba(12,9,20,0)'); gg.addColorStop(1, 'rgba(12,9,20,.92)'); g.fillStyle = gg; g.fillRect(0, H * .62, W, H * .38) }
+  say('hook', text, lt, words, sg.cut15 ? 4.05 : 5.05, L)
+}
+
+// ======================================================================= SCENE 2 — the infrastructure
+function aisle(ctx, t, power, z0 = 0, opts = {}) {
+  floorGrid(ctx, 0, 12, 14, 1, .16)
+  for (const side of [-1, 1]) for (let k = 0; k < 18; k++) {
+    const z = z0 + 2 + k * .78, pw = clamp((power - k * .045) / .3)
+    rack(ctx, side * 1.75, z, -side, pw, k * 2 + (side > 0 ? 1 : 0), { t, glowLeds: true, mark: opts.mark && opts.mark(side, k) })
+  }
+  flush(ctx)
+  // floor light strips + overhead cable tray pulses
+  for (const side of [-1, 1]) {
+    for (let s = 0; s < 40; s++) { const z = z0 + 1 + s * .38; const p = P(side * 1.1, .002, z); if (!p) continue; glow(ctx, p.x, p.y, p.k * .14, VIO, .55 * power * (1 - fogT(p.z))) }
+    for (let s = 0; s < 6; s++) { const zz = z0 + 1 + ((t * 5 + s * 2.4) % 14); glow3(ctx, side * 1.75, 2.45, zz, .18, LAV, .9 * power) }
+    line3(ctx, [side * 1.75, 2.45, z0], [side * 1.75, 2.45, z0 + 16], mix(PUR, BG, .3), 3, .5 * power)
+  }
+}
+function sceneReveal(c, lt, sg) {
+  reset(g); reset(f); f.clearRect(0, 0, W, H)
+  base(g, [[W / 2, H * .35, W * .8, PUR, .25]])
+  const fly = sm((c - 5.15) / 1.45)
+  const cam = keys([[0, { x: 0, y: 1.25, z: -1.6, lx: 0, ly: 1.2, lz: 8 }], [5.15, { x: .05, y: 1.18, z: 3.2, lx: 0, ly: 1.15, lz: 12 }]], c)
+  // the dive: towards one glowing server unit on the right
+  const tgt = [1.2, 1.38, 8.24]
+  const pos = [lerp(cam.x, tgt[0] - .35, fly ** 2), lerp(cam.y, tgt[1], fly), lerp(cam.z, tgt[2] - .02, fly)]
+  const look = [lerp(cam.lx, tgt[0] + .5, fly), lerp(cam.ly, tgt[1], fly), lerp(cam.lz, tgt[2], fly)]
+  camera(pos, look, 58, -.04 + .03 * Math.sin(c * .6))
+  const power = sm((c - .15) / 1.9)
+  aisle(g, c, power, 0, { mark: (side, k) => side > 0 && k === 8 ? { 7: sm((c - 3.6) / .8) } : null })
+  { const ty = V ? 1000 : 610, hh = V ? 300 : 170, a = win(c, 1.5, 5.1, .5, .4) * .75; const gg = g.createLinearGradient(0, ty - hh, 0, ty + hh); gg.addColorStop(0, 'rgba(12,9,20,0)'); gg.addColorStop(.5, `rgba(12,9,20,${a})`); gg.addColorStop(1, 'rgba(12,9,20,0)'); g.fillStyle = gg; g.fillRect(0, ty - hh, W, 2 * hh) }
+  // light burst as the shards clear
+  glow(f, W / 2, H / 2, W * .8, LAV, .6 * (1 - sm(c / .5)))
+  glow(f, W / 2, H / 2, W * (.2 + fly), WHITE, .9 * sm((fly - .55) / .45))
+  // logo + line
+  const lg = $('logo'), lw = V ? 560 : 520, lA = win(c, .95, 5.1, .5, .45)
+  const ly = V ? 760 : 400
+  lg.style.display = lA > 0 ? 'block' : 'none'
+  lg.style.width = lw + 'px'
+  lg.style.transform = `translate(${W / 2 - lw / 2}px, ${ly - lw * .124 - 18 * (1 - eo((c - .95) / .9))}px) scale(${.94 + .06 * eo((c - .95) / 1.2)})`
+  lg.style.opacity = lA; lg.style.filter = `drop-shadow(0 0 ${30 + 20 * Math.sin(c * 2)}px rgba(158,89,205,.75))`
+  const L = V ? { x: W / 2, y: 1000, size: 68 } : { x: W / 2, y: 610, size: 62 }
+  say('reveal', V ? '{إترا}.. تأخذ تجربة تعلّم الشبكات\nإلى {مستوى آخر.}' : '{إترا}.. تأخذ تجربة تعلّم الشبكات إلى {مستوى آخر.}', lt, 1.75, 4.9, L)
+}
+
+// ======================================================================= SCENE 3 — the real lab (ETRA UI)
+let UI = null       // states.json for this format
+const IMGS = {}
+function img(name) { const k = name; if (!IMGS[k]) { const im = new Image(); im.src = `../work/ui-${V ? 'v' : 'h'}/${name}.png`; IMGS[k] = im.decode().then(() => im) } return IMGS[k] }
+const ST = n => UI.byName[n]
+// IOS output of each step, as returned by the agent — used to place the line-by-line reveal
+const LAB_STEPS = [
+  // node, cmd, typing start (choreo s), chars/s, reply lines
+  ['d2', 'show ip ospf neighbor', 3.85, 30, 1],
+  ['core', 'configure terminal', 5.45, 34, 2],
+  ['core', 'router ospf 1', 6.2, 34, 1],
+  ['core', 'no network 10.255.2.0 0.0.0.3 area 1', 6.85, 44, 1],
+  ['core', 'network 10.255.2.0 0.0.0.3 area 0', 7.95, 40, 1],
+  ['core', 'end', 9.05, 20, 1],
+  ['core', 'write memory', 9.35, 34, 3],
+  ['d2', 'show ip ospf neighbor', 10.35, 34, 3],
+  ['d1', 'ping 10.10.20.1', 11.85, 34, 5],
+]
+const TABSW = { 0: 3.5, 1: 5.15, 7: 10.05, 8: 11.55 }
+const SEND_GAP = .12, BUSY = .2
+function labTimes() {
+  return LAB_STEPS.map(([node, cmd, t0, cps, lines], i) => { const te = t0 + cmd.length / cps; return { i, node, cmd, t0, te, send: te + SEND_GAP, out: te + SEND_GAP + BUSY, lines } })
+}
+const LT = labTimes()
+// which captured state is on screen at choreo time c, plus overlay parameters
+function labState(c) {
+  const s = { name: 'list', typed: -1, reveal: null, step: -1 }
+  if (c < 1.65) return s
+  if (c < 3.3) { s.name = 'boot'; return s }
+  s.name = 'ws0'
+  for (const st of LT) {
+    if (TABSW[st.i] != null && c >= TABSW[st.i]) s.name = `tab${st.i}`
+    if (c >= st.t0) { s.name = `type${st.i}`; s.typed = Math.min(st.cmd.length, Math.floor((c - st.t0) / (st.te - st.t0) * st.cmd.length + .001)); s.step = st.i }
+    if (c >= st.send) { s.name = `busy${st.i}`; s.typed = -1 }
+    if (c >= st.out) { s.name = `out${st.i}`; s.reveal = { st, k: clamp((c - st.out) / (.07 + st.lines * .06)) } }
+  }
+  if (c >= 13.35) { s.name = 'grading'; s.reveal = null }
+  if (c >= 13.75) s.name = 'graded'
+  return s
+}
+const prevOf = n => { const st = LT[n]; return TABSW[n] != null ? `tab${n}` : `out${n - 1}` }
+let PANEL = { pw: 1440, ph: 944, chrome: 44, vh: 900 }
+function panelMap(u, v, T) { // panel-local px → screen px, mirroring the CSS transform below
+  const s = T.s, rx = T.rx * Math.PI / 180, ry = T.ry * Math.PI / 180
+  let x = (u - PANEL.pw / 2) * s, y = (v - PANEL.ph / 2) * s, z = 0
+  const y1 = y * Math.cos(rx) - z * Math.sin(rx), z1 = y * Math.sin(rx) + z * Math.cos(rx)
+  const x2 = x * Math.cos(ry) + z1 * Math.sin(ry), z2 = -x * Math.sin(ry) + z1 * Math.cos(ry)
+  const X = T.x + x2, Y = T.y + y1, Z = (T.z || 0) + z2, k = PERSP / (PERSP - Z)
+  return { x: W / 2 + (X - W / 2) * k, y: H / 2 + (Y - H / 2) * k }
+}
+function setPanel(T, a) {
+  const el = $('panel'); el.style.display = a > 0 ? 'block' : 'none'
+  el.style.width = PANEL.pw + 'px'; el.style.height = PANEL.ph + 'px'; el.style.opacity = a
+  el.style.transform = `translate3d(${T.x}px,${T.y}px,${T.z || 0}px) rotateY(${T.ry}deg) rotateX(${T.rx}deg) scale(${T.s}) translate(${-PANEL.pw / 2}px,${-PANEL.ph / 2}px)`
+}
+function box2(el, r, pad = 0) { if (!r) { el.style.display = 'none'; return } el.style.display = 'block'; el.style.left = r.x - pad + 'px'; el.style.top = r.y - pad + 'px'; el.style.width = r.w + 2 * pad + 'px'; el.style.height = r.h + 2 * pad + 'px' }
+const toView = (n, r) => { if (!r) return r; const st = ST(n); const sy = V ? 0 : st.scroll.y; return { x: r.x, y: r.y - sy, w: r.w, h: r.h } }
+async function labUI(c, a, T, scrollY = 0) {
+  setPanel(T, a); if (a <= 0) return
+  const s = labState(c)
+  const A = $('imA'), B = $('imB'), R = $('imR'), ovR = $('ovR'), mask = $('mask'), caret = $('caret')
+  const iw = PANEL.pw
+  $('pwrap').style.transform = `translateY(${-scrollY}px)`
+  const im = await img(s.name); if (A.src !== im.src) A.src = im.src
+  A.style.width = iw + 'px'; A.style.height = (V ? ST(s.name).page.h : PANEL.vh) + 'px'
+  B.style.display = 'none'; ovR.style.display = 'none'; mask.style.display = 'none'; caret.style.display = 'none'
+  // typing: hide the not-yet-typed characters of the real command in the real input
+  const ty = $('typed'); ty.style.display = 'none'
+  if (s.typed >= 0) {
+    const st = ST(s.name), it = st.inputText, r = toView(s.name, st.input)
+    if (s.typed === 0) { const pim = await img(prevOf(s.step)); A.src = pim.src }
+    else {
+      const avail = r.x + r.w - it.x0 - 6, wNow = it.adv[s.typed - 1], shift = Math.max(0, wNow - avail)
+      mask.style.display = 'block'; mask.style.left = it.x0 - 3 + 'px'; mask.style.top = r.y + 2 + 'px'; mask.style.width = r.x + r.w - it.x0 + 3 + 'px'; mask.style.height = r.h - 4 + 'px'; mask.style.background = st.promptBg
+      ty.style.display = 'block'; ty.style.left = it.x0 + 'px'; ty.style.top = r.y + 'px'; ty.style.width = avail + 6 + 'px'; ty.style.height = r.h + 'px'; ty.style.lineHeight = r.h + 'px'
+      ty.firstChild.textContent = it.value.slice(0, s.typed); ty.firstChild.style.font = it.font; ty.firstChild.style.color = it.color; ty.firstChild.style.transform = `translateX(${-shift}px)`
+      if (true) { caret.style.display = 'block'; caret.style.left = it.x0 + wNow - shift + 1 + 'px'; caret.style.top = r.y + 9 + 'px'; caret.style.height = r.h - 18 + 'px' }
+    }
+    if (s.typed === 0 && Math.floor(c * 2.4) % 2 === 0) { caret.style.display = 'block'; caret.style.left = it.x0 + 1 + 'px'; caret.style.top = r.y + 9 + 'px'; caret.style.height = r.h - 18 + 'px' }
+  }
+  // output reveal: the new lines appear one by one (unrevealed rows still show the previous frame)
+  if (s.reveal && s.reveal.k < 1) {
+    const st = ST(s.name), tr = toView(s.name, st.terminal), tt = st.termText
+    const prevName = `busy${s.reveal.st.i}`
+    const totalLines = tt.lines, newStart = totalLines - s.reveal.st.lines - 1
+    const shown = newStart + Math.floor(s.reveal.k * (s.reveal.st.lines + 1))
+    const yCut = tr.y + tt.padTop + shown * tt.lineH - tt.scrollTop
+    const pim = await img(prevName); R.src = pim.src
+    ovR.style.display = 'block'; ovR.style.left = tr.x + 'px'; ovR.style.top = yCut + 'px'; ovR.style.width = tr.w + 'px'; ovR.style.height = Math.max(0, tr.y + tr.h - yCut - 2) + 'px'
+    R.style.width = iw + 'px'; R.style.height = A.style.height; R.style.left = -tr.x + 'px'; R.style.top = -yCut + 'px'
+  }
+  // highlights (ad overlays, outside the UI's own pixels)
+  const g1 = $('glow1'), g2 = $('glow2'); g1.style.display = g2.style.display = 'none'
+  const term = (n, line, col0, col1, al) => { const st = ST(n), tr = toView(n, st.terminal), tt = st.termText; box2(g1, { x: tr.x + tt.padLeft + col0 * tt.charW, y: tr.y + tt.padTop + line * tt.lineH, w: (col1 - col0) * tt.charW, h: tt.lineH }, 4); g1.style.opacity = al }
+  if (s.name === 'out4') term('out4', 7, 0, 33, win(c, LT[4].out + .1, LT[5].t0 - .05, .2, .25))
+  if (s.name === 'out7') term('out7', 3, 21, 29, win(c, LT[7].out + .3, LT[8].t0 - .3, .25, .25))
+  if (s.name === 'out8') term('out8', 3, 0, 5, win(c, LT[8].out + .3, 13.3, .2, .3))
+  if (s.name === 'graded') { box2(g1, toView('graded', ST('graded').status), 2); g1.style.opacity = win(c, 13.8, 99, .3) }
+  if ((s.name === 'out7' || s.name === 'out8') && !V) { const st = ST(s.name), tp = st.topo; if (tp && tp.length === 3) { const a2 = toView(s.name, tp[s.name === 'out7' ? 1 : 0]), b2 = toView(s.name, tp[2]); box2(g2, { x: a2.x, y: a2.y, w: b2.x + b2.w - a2.x, h: a2.h }, 6); g2.style.opacity = s.name === 'out7' ? win(c, LT[7].out + .3, 99, .3) : win(c, LT[8].out + .45, 99, .3) } }
+  // pointer for clicks (start lab, tabs, submit)
+  const cur = $('cursor'), ring = $('cursorRing')
+  const clicks = [[1.5, 'list', 'start'], [TABSW[0], 'ws0', 'tab', 'D2'], [TABSW[1], 'out0', 'tab', 'CORE'], [TABSW[7], 'out6', 'tab', 'D2'], [TABSW[8], 'out7', 'tab', 'D1'], [13.3, 'out8', 'submit']]
+  let shown = false
+  for (const [tc, n, what, id] of clicks) {
+    if (c < tc - .55 || c > tc + .35) continue
+    const st = ST(n); let r = what === 'tab' ? st.tabs.find(t => t.id.toUpperCase().startsWith(id)) : st[what]; r = toView(n, r); if (!r) continue
+    const k = eio((c - (tc - .55)) / .5), x = r.x + r.w * .55, y = r.y + r.h * .55
+    cur.style.display = 'block'; cur.style.transform = `translate(${lerp(x + 120, x, k)}px, ${lerp(y + 90, y, k)}px) scale(${c > tc - .05 && c < tc + .08 ? .88 : 1})`
+    const rk = clamp((c - tc) / .35); ring.style.display = rk > 0 && rk < 1 ? 'block' : 'none'; ring.style.left = x - 22 + 'px'; ring.style.top = y - 22 + 'px'; ring.style.width = ring.style.height = '44px'; ring.style.transform = `scale(${.4 + rk * 1.4})`; ring.style.opacity = 1 - rk
+    shown = true
+  }
+  if (!shown) { cur.style.display = 'none'; ring.style.display = 'none' }
+}
+// the rack the lab runs on (Cisco IOL on ETRA lab servers) — three units light as the devices boot
+function labRack(c, a, sx) {
+  if (a <= 0) return
+  camera([-3.6, 1.15, 1.55], [0, 1.1, 2.2], 40)
+  const off = V ? 0 : sx
+  g.save(); g.globalAlpha = a; g.translate(off, V ? -560 : 20)
+  const lit = u => sm((c - (1.95 + u * .38)) / .3)
+  rack(g, 0, 2.2, -1, 1, 41, { t: c, glowLeds: true, fog: .2, mark: { 3: lit(0), 5: lit(1), 7: lit(2) } })
+  flush(g); g.restore()
+  // unit labels
+  const lab = ['D1', 'CORE', 'D2'], units = [3, 5, 7]
+  f.save(); f.globalAlpha = a; f.translate(off, V ? -560 : 20)
+  for (let i = 0; i < 3; i++) {
+    const v0 = .06 + units[i] * (.88 / 12) + .04
+    const p = P(-.5, 2.2 * (1 - v0), 2.2 + .36)
+    if (!p) continue
+    const k = lit(i); if (k <= 0) continue
+    f.direction = 'ltr'; f.textAlign = 'right'
+    f.strokeStyle = rgba(LAV, .7 * k); f.lineWidth = 1.5; f.beginPath(); f.moveTo(p.x - 6, p.y); f.lineTo(p.x - 60, p.y); f.stroke()
+    f.font = `700 ${V ? 34 : 28}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(WHITE, k); f.fillText(lab[i], p.x - 72, p.y + 4)
+    f.font = `500 ${V ? 24 : 18}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(LAV, k * .9); f.fillText('Cisco IOL', p.x - 72, p.y + (V ? 36 : 30))
+  }
+  f.restore()
+}
+// keyframes: focus point (u,v) in panel px is placed at screen (sx,sy) at scale s
+const LABCAM_H = [
+  [0, { u: 720, v: 472, sx: 960, sy: 560, s: .55, z: -2400, rx: 10, ry: -8 }], [1.0, { u: 720, v: 472, sx: 720, sy: 540, s: .64, z: 0, rx: 3, ry: -6 }],
+  [3.2, { u: 720, v: 472, sx: 700, sy: 540, s: .66, z: 0, rx: 2, ry: -7 }],
+  [3.75, { u: 517, v: 440, sx: 640, sy: 545, s: 1.3, z: 0, rx: 1, ry: -4 }], [9.9, { u: 517, v: 440, sx: 660, sy: 540, s: 1.34, z: 0, rx: .5, ry: -2 }],
+  [10.6, { u: 711, v: 440, sx: 960, sy: 520, s: 1.12, z: 0, rx: 1, ry: 1 }], [12.9, { u: 711, v: 440, sx: 960, sy: 515, s: 1.14, z: 0, rx: 1, ry: 2 }],
+  [13.6, { u: 720, v: 472, sx: 960, sy: 470, s: .9, z: 0, rx: 1, ry: 1 }], [15.2, { u: 720, v: 472, sx: 960, sy: 465, s: .87, z: 0, rx: 1.5, ry: 2.5 }],
+]
+const LABCAM_V = [
+  [0, { u: 215, v: 365, sx: 540, sy: 1180, s: 1.4, z: -2400, rx: 10, ry: 0 }], [1.0, { u: 215, v: 365, sx: 540, sy: 1150, s: 2.05, z: 0, rx: 2, ry: 0 }],
+  [3.2, { u: 215, v: 365, sx: 540, sy: 1150, s: 2.05, z: 0, rx: 2, ry: 0 }], [3.75, { u: 215, v: 365, sx: 540, sy: 1140, s: 2.1, z: 0, rx: 1, ry: 0 }],
+  [15.2, { u: 215, v: 365, sx: 540, sy: 1130, s: 2.05, z: 0, rx: 1.5, ry: 0 }],
+]
+function camT(K) { return { x: K.sx - (K.u - PANEL.pw / 2) * K.s, y: K.sy - (K.v - PANEL.ph / 2) * K.s, z: K.z, s: K.s, rx: K.rx, ry: K.ry } }
+async function sceneLab(c, lt, sg) {
+  reset(g); reset(f); f.clearRect(0, 0, W, H)
+  base(g, [[W * .3, H * .5, W * .7, PUR, .26], [W * .85, H * .4, W * .5, VIO, .12]])
+  camera([0, 2.2, -8], [0, 0, 4], 50); floorGrid(g, 0, 4, 12, 1, .1)
+  const T = camT(keys(V ? LABCAM_V : LABCAM_H, c))
+  const a = sm(c / .5)
+  // the rack is visible while the devices boot
+  labRack(c, win(c, .7, 3.75, .6, .45), W * .37)
+  // emerge glow
+  glow(f, W / 2, H / 2, W * .7, LAV, .7 * (1 - sm(c / .6)))
+  // in 9:16 the page scrolls: brief (top) → console
+  const scroll = V ? (c < 1.65 ? 0 : c < 3.3 ? 120 : keys([[3.3, { y: 120 }], [3.75, { y: 330 }], [13.4, { y: 330 }], [13.8, { y: 360 }]], c).y) : 0
+  await labUI(c, a, T, scroll)
+  if (!V) { const k = win(c, 3.6, 10.45, .35, .4); if (k > 0) {
+    const sy = ST('ws0').scroll.y, ch = PANEL.chrome, a0 = panelMap(160, 92 + ch, T), a1 = panelMap(872, 92 + ch, T), a2 = panelMap(872, 700 + ch, T), a3 = panelMap(160, 700 + ch, T)
+    f.save(); f.filter = 'blur(26px)'; f.fillStyle = `rgba(12,9,20,${.74 * k})`; f.beginPath(); f.rect(-100, -100, W + 200, H + 200)
+    f.moveTo(a0.x, a0.y); f.lineTo(a3.x, a3.y); f.lineTo(a2.x, a2.y); f.lineTo(a1.x, a1.y); f.closePath(); f.fill('evenodd'); f.restore() } }
+  // captions — the three phrases of the brief
+  const R = V ? { x: W / 2, size: 74, align: 'center' } : { x: 1860, size: 64, align: 'right' }
+  const y1 = V ? 250 : 985, y2 = V ? 250 : 540
+  if (sg.cut15) {
+    say('lab1', 'سيرفرات {حقيقية.}', lt, 1.2, 2.45, { ...R, y: y1 })
+    say('lab2', V ? 'أوامر {فعلية.}' : 'أوامر\n{فعلية.}', lt, 2.6, 5.2, { ...R, y: V ? 300 : 540, x: V ? W / 2 : 1800, size: V ? 74 : 92, weight: 900 })
+  } else {
+    say('lab1', 'سيرفرات {حقيقية.}', lt, 2.05, 4.9, { ...R, y: y1 })
+    say('lab2', V ? 'أوامر {فعلية.}' : 'أوامر\n{فعلية.}', lt, 5.25, 9.6, { ...R, y: y2, x: V ? W / 2 : 1800, align: V ? 'center' : 'right', size: V ? 74 : 92, weight: 900 })
+    say('lab3', V ? 'تجربة عملية\nتتجاوز {المحاكاة.}' : 'تجربة عملية تتجاوز {المحاكاة.}', lt, 13.85, 15.1, { ...R, y: V ? 230 : 990, x: W / 2, align: 'center', size: V ? 70 : 66 })
+  }
+  if (!V && c > 13.4) { const gg = g.createLinearGradient(0, H * .7, 0, H); gg.addColorStop(0, 'rgba(12,9,20,0)'); gg.addColorStop(1, 'rgba(12,9,20,.9)'); f.fillStyle = gg; f.globalAlpha = sm((c - 13.4) / .5); f.fillRect(0, H * .7, W, H * .3); f.globalAlpha = 1 }
+  // data pulses up from the console when a command is sent (the device answers from the server)
+  for (const st of LT) { const k = (c - st.send) / .32; if (k > 0 && k < 1) { const r = ST(`type${st.i}`).send; if (!r) continue; const p = panelMap(r.x + r.w / 2, r.y - (V ? 0 : ST('ws0').scroll.y) + PANEL.chrome - scroll + r.h / 2, T); glow(f, p.x, p.y, 70 * (1 - k) + 20, LAV, .7 * (1 - k)) } }
+}
+
+// ======================================================================= SCENE 4 — the learning journey
+const NET = {
+  r1: [-1.25, 0, -.3], r2: [1.25, 0, -.3], s1: [-2.1, 0, 1.7], s2: [2.1, 0, 1.7],
+  p1: [-3.1, 0, 3.5], p2: [-1.3, 0, 3.6], p3: [1.3, 0, 3.6], p4: [3.1, 0, 3.5],
+}
+const LINKS = [['r1', 'r2'], ['r1', 's1'], ['r2', 's2'], ['s1', 's2'], ['s1', 'p1'], ['s1', 'p2'], ['s2', 'p3'], ['s2', 'p4']]
+const UPY = { r1: .16, r2: .16, s1: .12, s2: .12, p1: .3, p2: .3, p3: .3, p4: .3 }
+const at3 = k => [NET[k][0], UPY[k], NET[k][2]]
+function sceneJourney(c, lt, sg) {
+  reset(g); reset(f); f.clearRect(0, 0, W, H)
+  base(g, [[W / 2, H * .55, W * .7, PUR, .2]])
+  const yaw = lerp(-.42, .3, sm(c / 13.5)), dist = (lerp(7.5, 9.6, eio((c - 3.6) / 2.4)) - (c < 3.6 ? 2.6 * (1 - c / 3.6) : 0)) * (V ? .78 : 1)
+  const tgt = [V ? 0 : 1.3, .2, 1.5]
+  camera([tgt[0] + Math.sin(yaw) * dist, 5.2 + (V ? 2.4 : 0), tgt[2] - Math.cos(yaw) * dist], tgt, V ? 46 : 34)
+  FOG.near = 8; FOG.far = 30
+  floorGrid(g, 0, 1.6, 9, .6, .2)
+  const appear = { p2: 3.62, s1: 4.7, r1: 5.0, r2: 5.25, s2: 5.5, p1: 5.75, p3: 5.95, p4: 6.15 }
+  const kA = n => eback((c - appear[n]) / .55)
+  const vlanOn = sm((c - 7.35) / .5), ospf = sm((c - 8.35) / .4), sec = sm((c - 9.3) / .4), fault = c > 10.9 && c < 12.25
+  const PCV = { p1: 10, p2: 20, p3: 10, p4: 20 }
+  // links
+  for (const [a, b] of LINKS) {
+    const k = Math.min(kA(a), kA(b)); if (k <= 0) continue
+    const A = at3(a), B = at3(b), dr = clamp((c - Math.max(appear[a], appear[b]) - .15) / .4)
+    const Bp = [lerp(A[0], B[0], dr), lerp(A[1], B[1], dr), lerp(A[2], B[2], dr)]
+    const isPC = b.startsWith('p'), vl = isPC ? VLAN[PCV[b]] : null
+    let col = mix(LAV, WHITE, .1), al = .75
+    if (isPC && vlanOn > 0) col = mix(col, vl, vlanOn)
+    const broken = fault && a === 's1' && b === 'p2'
+    if (broken) { col = [240, 90, 110]; al = .6 + .4 * Math.sin(c * 18) }
+    if (a === 's1' && b === 's2' && vlanOn > 0) link(g, A, Bp, null, 5, .95, null, [VLAN[10], VLAN[20]])
+    else link(g, A, Bp, col, 3.5, al, broken ? [10, 10] : null)
+    const fixed = sm((c - 12.25) / .3) * (1 - sm((c - 13) / .4)); if (a === 's1' && b === 'p2' && fixed > 0) { const m = [(A[0] + B[0]) / 2, .3, (A[2] + B[2]) / 2]; glow3(f, ...m, 1.4, [120, 230, 160], fixed) }
+  }
+  // devices
+  for (const n in NET) { const k = kA(n); if (k <= 0) continue; const s = k
+    const kind = n.startsWith('r') ? 'router' : n.startsWith('s') ? 'l2' : 'pc'
+    const col = kind === 'pc' && vlanOn > 0 ? mix(VIO, VLAN[PCV[n]], vlanOn) : kind === 'router' ? PUR : VIO
+    device(g, kind, NET[n][0], 0, NET[n][2], s, col, clamp(k * 2), n === 'p2' && c < 4.7 ? 1 : .2) }
+  flush(g)
+  // the one dot it all starts from
+  if (c > 3.2 && c < 4.6) { const p = P(...at3('p2')); if (p) glow(f, p.x, p.y - 20, 160 * eback((c - 3.3) / .5), LAV, 1 - sm((c - 4.1) / .5)) }
+  // routing: a packet p1 → s1 → r1 → r2 → s2 → p4, plus OSPF hellos between r1 and r2
+  if (ospf > 0 && c < 10.9) { const path = ['p1', 's1', 'r1', 'r2', 's2', 'p4'], u = ((c - 8.4) / 1.6) % 1 * (path.length - 1), i = Math.floor(u)
+    if (u >= 0) { const A = at3(path[i]), B = at3(path[i + 1]); glow3(f, lerp(A[0], B[0], u - i), .4, lerp(A[2], B[2], u - i), .55, WHITE, ospf) }
+    for (let h = 0; h < 2; h++) { const v = ((c * .9 + h * .5) % 1); glow3(f, lerp(NET.r1[0], NET.r2[0], h ? 1 - v : v), .5, NET.r1[2], .35, LAV, ospf * .9) } }
+  // security: a packet that does not get through
+  if (sec > 0 && c < 11.2) { const v = ((c - 9.35) / 1.1) % 1, P0 = [3.9, .4, 5.2], P1 = at3('p4'), u = v < .6 ? v / .6 : 1 - (v - .6) / .4 * .35
+    glow3(f, lerp(P0[0], P1[0], u * .8), .4, lerp(P0[2], P1[2], u * .8), .5, [240, 90, 110], sec * (1 - sm((c - 10.7) / .4)))
+    const sp = P(lerp(P0[0], P1[0], .8), .5, lerp(P0[2], P1[2], .8)); if (sp) { f.save(); f.globalAlpha = sec * (1 - sm((c - 10.7) / .4)); f.strokeStyle = rgba(LAV); f.lineWidth = 3; const r = sp.k * .28
+      f.beginPath(); f.moveTo(sp.x, sp.y - r); f.quadraticCurveTo(sp.x + r * .9, sp.y - r * .8, sp.x + r * .8, sp.y); f.quadraticCurveTo(sp.x + r * .6, sp.y + r * .8, sp.x, sp.y + r * 1.1); f.quadraticCurveTo(sp.x - r * .6, sp.y + r * .8, sp.x - r * .8, sp.y); f.quadraticCurveTo(sp.x - r * .9, sp.y - r * .8, sp.x, sp.y - r); f.stroke(); glow(f, sp.x, sp.y, r * 2.4, VIO, .5); f.restore() } }
+  // troubleshooting lens
+  if (c > 10.9 && c < 13.2) { const A = at3('s1'), B = at3('p2'), u = .5 + .25 * Math.sin((c - 10.9) * 3), p = P(lerp(A[0], B[0], u), .35, lerp(A[2], B[2], u))
+    if (p) { const a = win(c, 10.95, 13.1, .25, .3), r = p.k * .45; f.save(); f.globalAlpha = a; f.strokeStyle = rgba(WHITE, .95); f.lineWidth = 4; f.beginPath(); f.arc(p.x, p.y, r, 0, 7); f.stroke(); f.beginPath(); f.moveTo(p.x + r * .7, p.y + r * .7); f.lineTo(p.x + r * 1.4, p.y + r * 1.4); f.lineWidth = 8; f.stroke(); f.restore() } }
+  // IP labels (design) — real private addressing, a /24 split into four /26 subnets
+  const ipA = sm((c - 5.7) / .4) * (1 - sm((c - 7.2) / .3))
+  if (ipA > 0) { const IP = { p1: '192.168.10.11', p2: '192.168.10.12', p3: '192.168.10.75', p4: '192.168.10.76' }; f.save(); f.font = `600 ${V ? 22 : 17}px "JetBrains Mono", ui-monospace, monospace`; f.textAlign = 'center'; f.direction = 'ltr'
+    for (const n in IP) { const p = P(NET[n][0], .9, NET[n][2]); if (!p) continue; f.fillStyle = rgba(INK, .75 * ipA); const tw = f.measureText(IP[n]).width + 18; f.beginPath(); f.roundRect(p.x - tw / 2, p.y - 18, tw, 30, 8); f.fill(); f.fillStyle = rgba(WHITE, ipA); f.fillText(IP[n], p.x, p.y + 4) } f.restore() }
+  // subnetting bar — 192.168.10.0/24 → four /26
+  const sb = win(c, 5.85, 7.3, .3, .35)
+  if (sb > 0) { const bw = V ? 860 : 820, bx = W / 2 - bw / 2, by = V ? 1450 : 900, sp = eio((c - 6.3) / .5)
+    f.save(); f.globalAlpha = sb; f.font = `700 ${V ? 30 : 26}px "JetBrains Mono", ui-monospace, monospace`; f.textAlign = 'center'; f.direction = 'ltr'
+    const subs = ['.0/26', '.64/26', '.128/26', '.192/26']
+    for (let i = 0; i < 4; i++) { const w4 = bw / 4, gap = sp * 14, x = bx + i * w4 + gap / 2 + (i - 1.5) * sp * 10; f.fillStyle = rgba(mix(PUR, VIO, i / 3), .9); f.beginPath(); f.roundRect(x, by, w4 - gap, 60, 12); f.fill()
+      f.fillStyle = rgba(WHITE, sp); f.fillText(subs[i], x + (w4 - gap) / 2, by + 40) }
+    f.fillStyle = rgba(WHITE, 1 - sp); f.fillText('192.168.10.0/24', W / 2, by + 40); f.restore() }
+  // labels on links
+  const lbl = (txt, x, y, z, a) => { const p = P(x, y, z); if (!p || a <= 0) return; f.save(); f.globalAlpha = a; f.font = `700 ${V ? 24 : 19}px "JetBrains Mono", ui-monospace, monospace`; f.textAlign = 'center'; f.direction = 'ltr'; const tw = f.measureText(txt).width + 24; f.fillStyle = rgba(INK, .82); f.beginPath(); f.roundRect(p.x - tw / 2, p.y - 20, tw, 34, 17); f.fill(); f.strokeStyle = rgba(LAV, .5); f.stroke(); f.fillStyle = rgba(WHITE); f.fillText(txt, p.x, p.y + 4); f.restore() }
+  lbl('VLAN 10', NET.p1[0], .95, NET.p1[2], win(c, 7.5, 10.8, .3, .4)); lbl('VLAN 20', NET.p2[0], .95, NET.p2[2], win(c, 7.6, 10.8, .3, .4))
+  lbl('802.1Q Trunk', 0, .55, 1.7, win(c, 7.7, 10.8, .3, .4)); lbl('OSPF · Area 0', 0, .75, -.3, win(c, 8.5, 12.8, .3, .4))
+  lbl('Et0/2 down', -1.7, .9, 2.65, win(c, 11.0, 12.25, .2, .15)); lbl('Et0/2 up', -1.7, .9, 2.65, win(c, 12.25, 13.3, .15, .3))
+  // curriculum chips
+  const CH = [['تصميم العناوين', 'IP · Subnetting', 5.7], ['تقسيم الشبكة', 'VLANs · Trunking', 7.37], ['التوجيه', 'Static · OSPF', 8.37], ['الاستقرار والحماية', 'STP · BPDU Guard', 9.31], ['اكتشاف الأعطال وحلّها', 'Troubleshooting', 10.9]]
+  CH.forEach(([l, s, t0], i) => {
+    const on = eback((c - t0) / .5), next = CH[i + 1] ? CH[i + 1][2] : 99, active = c < next ? 1 : .55
+    const out = 1 - sm((c - 13.0) / .4)
+    if (V) chip('j' + i, l, s, W / 2, 1560 + (i - 0) * 0 + 0, on > 0 && c < next + .3 ? out * clamp(on) * (c < next ? 1 : 1 - sm((c - next) / .3)) : 0, .8 + .2 * clamp(on), 36)
+    else chip('j' + i, l, s, 1590, 250 + i * 104, out * clamp(on) * active, .85 + .15 * clamp(on), 30)
+  })
+  if (V) { const done = CH.filter(x => c >= x[2]).length; for (let i = 0; i < 5; i++) { const x = W / 2 + (i - 2) * 46; f.fillStyle = rgba(i < done ? VIO : [60, 50, 84], (1 - sm((c - 13) / .4))); f.beginPath(); f.arc(x, 1660, 9, 0, 7); f.fill() } }
+  // captions
+  const L = V ? { x: W / 2, y: 300, size: 62 } : { x: W / 2 - 160, y: 140, size: 52 }
+  say('j1', V ? 'معسكر أساسيات\nشبكات المؤسسات' : 'معسكر أساسيات شبكات المؤسسات', lt, .3, 3.05, { ...L, weight: 700 })
+  say('j2', 'تبدأ من {الصفر}', lt, [3.1, 3.5, 3.64], 4.55, { ...L, size: V ? 88 : 78 })
+}
+
+// ======================================================================= SCENE 5 — days, first command, the enterprise network
+const TIER = (() => { const n = {}
+  n.c1 = [-1.4, 3.0, 0, 'router']; n.c2 = [1.4, 3.0, 0, 'router']
+  n.d1 = [-2.4, 1.85, .6, 'l3']; n.d2 = [2.4, 1.85, .6, 'l3']
+  n.a1 = [-3.2, .75, 1.3, 'l2']; n.a2 = [3.2, .75, 1.3, 'l2']
+  for (let i = 0; i < 12; i++) { const side = i < 6 ? -1 : 1, j = i % 6; n['h' + i] = [side * (1.6 + j * .62), 0, 2.9 + (j % 2) * .5, 'pc', [10, 20, 30][j % 3]] }
+  return n })()
+const TLINKS = [['c1', 'c2'], ['c1', 'd1'], ['c1', 'd2'], ['c2', 'd1'], ['c2', 'd2'], ['d1', 'd2'], ['d1', 'a1'], ['d1', 'a2'], ['d2', 'a1'], ['d2', 'a2'],
+  ...Array.from({ length: 12 }, (_, i) => [i < 6 ? 'a1' : 'a2', 'h' + i])]
+const TAPPEAR = k => k[0] === 'c' ? 6.3 + (k === 'c2' ? .12 : 0) : k[0] === 'd' ? 6.75 + (k === 'd2' ? .12 : 0) : k[0] === 'a' ? 7.2 + (k === 'a2' ? .12 : 0) : 7.55 + +k.slice(1) * .06
+const top3 = k => { const d = TIER[k]; return [d[0], d[1] + (d[3] === 'router' ? .16 : d[3] === 'pc' ? .3 : .12), d[2]] }
+function enterprise(c, alpha = 1, live = 0, build = true) {
+  for (const [a, b] of TLINKS) {
+    const ka = build ? clamp((c - TAPPEAR(a) - .2) / .35) : 1, kb = build ? clamp((c - TAPPEAR(b) - .2) / .35) : 1, k = Math.min(ka, kb); if (k <= 0) continue
+    const A = top3(a), B = top3(b), Bp = [lerp(A[0], B[0], k), lerp(A[1], B[1], k), lerp(A[2], B[2], k)]
+    const host = TIER[b][3] === 'pc'
+    link(g, A, Bp, host ? VLAN[TIER[b][4]] : a[0] === 'c' && b[0] === 'c' ? WHITE : LAV, host ? 2.4 : 3.4, .8 * alpha)
+    if (live > 0 && k >= 1) { const u = ((c * (.35 + hash(a.length + b.charCodeAt(1)) * .3) + hash(a.charCodeAt(1) * 3 + b.charCodeAt(1))) % 1); glow3(f, lerp(A[0], B[0], u), lerp(A[1], B[1], u), lerp(A[2], B[2], u), .22, host ? VLAN[TIER[b][4]] : LAV, live * alpha) }
+  }
+  for (const k in TIER) {
+    const d = TIER[k], e = build ? eback((c - TAPPEAR(k)) / .5) : 1; if (e <= 0) continue
+    const drop = build ? (1 - clamp((c - TAPPEAR(k)) / .4)) * 1.2 : 0
+    device(g, d[3], d[0], d[1] + drop, d[2], e, d[3] === 'pc' ? mix(VIO, VLAN[d[4]], .7) : d[3] === 'router' ? PUR : VIO, clamp(e * 2) * alpha, .15 + live * .2)
+  }
+  flush(g)
+}
+function sceneProject(c, lt, sg) {
+  reset(g); reset(f); f.clearRect(0, 0, W, H)
+  base(g, [[W / 2, H * .5, W * .7, PUR, .22]])
+  // 1) five days, fifteen live hours
+  const dA = win(c, .2, 4.35, .3, .4)
+  if (dA > 0) {
+    const cx = W / 2, cy = V ? 860 : 470
+    const ag = (key, txt, x, y, size, a, w = 900) => { say(key, txt, lt, a, 4.2, { x, y, size, weight: w }) }
+    ag('d5', '5', V ? cx + 230 : cx + 380, cy - (V ? 0 : 10), V ? 230 : 220, [.42], 900)
+    say('d5l', 'أيام', lt, .86, 4.2, { x: V ? cx + 230 : cx + 380, y: cy + (V ? 170 : 150), size: V ? 56 : 52, weight: 700 })
+    say('d15', '{15}', lt, [1.55], 4.2, { x: V ? cx - 200 : cx - 300, y: cy - (V ? 0 : 10), size: V ? 230 : 220, weight: 900 })
+    say('d15l', 'ساعة تدريبية مباشرة', lt, 2.4, 4.2, { x: V ? cx - 200 : cx - 300, y: cy + (V ? 170 : 150), size: V ? 50 : 48, weight: 700, st: .12 })
+    // five day segments filling
+    const bw = V ? 820 : 1100, bx = cx - bw / 2, by = V ? 1180 : 790
+    for (let i = 0; i < 5; i++) { const k = sm((c - (.5 + i * .14)) / .3), x = bx + bw - (i + 1) * bw / 5 + 8
+      g.fillStyle = rgba(mix([44, 36, 64], VIO, k), dA); g.beginPath(); g.roundRect(x, by, bw / 5 - 16, 14, 7); g.fill(); if (k > .5) glow(g, x + (bw / 5 - 16) / 2, by + 7, 90, VIO, .35 * dA * k) }
+    g.save(); g.globalAlpha = dA; g.font = `500 ${V ? 30 : 26}px Thmanyah`; g.fillStyle = rgba(LAV); g.textAlign = 'center'
+    for (let i = 0; i < 5; i++) g.fillText(`اليوم ${i + 1}`, bx + bw - (i + .5) * bw / 5, by + (V ? 60 : 54)); g.restore()
+    const hrs = Math.round(15 * eio((c - 1.55) / 1.1))
+    if (c > 1.4 && c < 2.7) CAPS.d15 && (CAPS.d15.words[0].textContent = String(hrs))
+    else if (CAPS.d15) CAPS.d15.words[0].textContent = '15'
+  }
+  // 2) the first command
+  const cmdA = win(c, 4.45, 6.6, .3, .45)
+  if (cmdA > 0) {
+    const fs = V ? 60 : 64, typed = 'enable'.slice(0, Math.floor(clamp((c - 4.75) / .45) * 6 + .001)), done = c > 5.35
+    f.save(); f.globalAlpha = cmdA; f.font = `700 ${fs}px "JetBrains Mono", ui-monospace, monospace`; f.direction = 'ltr'; f.textAlign = 'left'
+    const y0 = V ? 900 : 560, line1 = 'Router> ' + typed, w1 = f.measureText('Router> enable').width, x0 = W / 2 - w1 / 2
+    const sc = 1 - .35 * sm((c - 6.0) / .6); f.translate(W / 2, y0); f.scale(sc, sc); f.translate(-W / 2, -y0)
+    f.fillStyle = rgba(LAV); f.fillText('Router> ', x0, y0); f.fillStyle = rgba(WHITE); f.fillText(typed, x0 + f.measureText('Router> ').width, y0)
+    if (!done && Math.floor(c * 3) % 2 === 0 || (c > 4.75 && !done)) { f.fillRect(x0 + f.measureText(line1).width + 6, y0 - fs * .8, fs * .5, fs * .95) }
+    if (done) { f.fillStyle = rgba(LAV, sm((c - 5.35) / .2)); f.fillText('Router#', x0, y0 + fs * 1.4) }
+    f.restore()
+  }
+  // 3) the enterprise network (Three-Tier: core · distribution · access)
+  const nA = sm((c - 6.1) / .4)
+  if (nA > 0) {
+    const yaw = lerp(-.25, .28, sm((c - 6) / 6.8)), dist = lerp(10.2, 11.4, sm((c - 6) / 3)) * (V ? .84 : 1)
+    camera([Math.sin(yaw) * dist + (V ? 0 : .5), 5.4 + (V ? 1.0 : 0), 1.4 - Math.cos(yaw) * dist], [V ? 0 : .5, 1.3, 1.4], V ? 54 : 38)
+    FOG.near = 9; FOG.far = 30
+    floorGrid(g, 0, 1.5, 9, .6, .16 * nA)
+    enterprise(c, nA, sm((c - 8.6) / .8))
+    // tier labels
+    const tl = (ar, en, k, a) => { const d = TIER[k], p = P(d[0] - (V ? .3 : .9), d[1] + .2, d[2]); if (!p || a <= 0) return
+      f.save(); f.globalAlpha = a; f.textAlign = 'right'; f.font = `700 ${V ? 32 : 28}px Thmanyah`; f.fillStyle = rgba(WHITE); f.fillText(ar, p.x - 26, p.y)
+      f.font = `500 ${V ? 22 : 19}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(LAV); f.direction = 'ltr'; f.textAlign = 'right'; f.fillText(en, p.x - 26, p.y + (V ? 32 : 28)); f.restore() }
+    const tA = k => win(c, TAPPEAR(k) + .25, 12.3, .3, .5)
+    if (!V) { tl('النواة', 'Core', 'c1', tA('c1')); tl('التوزيع', 'Distribution', 'd1', tA('d1')); tl('الوصول', 'Access', 'a1', tA('a1')) }
+    else { chip('tc', 'النواة · التوزيع · الوصول', 'Three-Tier', W / 2, 1500, win(c, 7.3, 12.3, .3, .5), 1, 34) }
+    // VLAN legend
+    const lgA = win(c, 8.0, 12.3, .3, .5)
+    if (lgA > 0) { f.save(); f.globalAlpha = lgA; f.font = `700 ${V ? 26 : 22}px "JetBrains Mono", ui-monospace, monospace`; f.direction = 'ltr'; f.textAlign = 'left'
+      const lx = V ? W / 2 - 330 : 80, ly = V ? 1610 : H - 90
+      ;[10, 20, 30].forEach((v, i) => { const x = lx + i * (V ? 230 : 190); f.fillStyle = rgba(VLAN[v]); f.beginPath(); f.arc(x + 10, ly - 8, 9, 0, 7); f.fill(); f.fillStyle = rgba(WHITE, .9); f.fillText(`VLAN ${v}`, x + 30, ly) })
+      f.restore() }
+  }
+  const L = V ? { x: W / 2, y: 330, size: 60 } : { x: W / 2, y: 120, size: 54 }
+  say('p1', V ? 'من أول {أمر} تكتبه،\nإلى أول شبكة {مؤسسة} تبنيها.' : 'من أول {أمر} تكتبه، إلى أول شبكة {مؤسسة} تبنيها.', lt, V ? [4.55, 4.75, 4.95, 5.2, 6.15, 6.35, 6.85, 7.3, 7.8] : [4.55, 4.75, 4.95, 5.2, 6.15, 6.35, 6.85, 7.3, 7.8], 8.85, L)
+  // 4) no experience, no hardware
+  const k1 = eback((c - 9.55) / .5), k2 = eback((c - 11.75) / .5), out = 1 - sm((c - 12.3) / .35)
+  if (V) { chip('n1', 'لا تحتاج خبرة سابقة', '', W / 2, 330, clamp(k1) * out, .9 + .1 * clamp(k1), 44); chip('n2', 'ولا أجهزة شبكات تشتريها', '', W / 2, 450, clamp(k2) * out, .9 + .1 * clamp(k2), 44) }
+  else { chip('n1', 'لا تحتاج خبرة سابقة', '', W / 2 + 280, 110, clamp(k1) * out, .9 + .1 * clamp(k1), 38); chip('n2', 'ولا أجهزة شبكات تشتريها', '', W / 2 - 300, 110, clamp(k2) * out, .9 + .1 * clamp(k2), 38) }
+  if (c > 12.2) glow(f, W / 2, H / 2, W * .9 * sm((c - 12.2) / .5), mix(PUR, BG, .2), .5 * sm((c - 12.2) / .5))
+}
+
+// ======================================================================= SCENE 6 — call to action
+function sceneCTA(c, lt, sg) {
+  reset(g); reset(f); f.clearRect(0, 0, W, H)
+  base(g, [[W / 2, H * (V ? .42 : .38), W * .8, PUR, .3], [W / 2, H * 1.05, W * .7, VIO, .18]])
+  // the enterprise network, far behind, gently turning
+  const yaw = .3 + c * .03
+  camera([Math.sin(yaw) * 15, 9 + (V ? 4 : 0), 1.4 - Math.cos(yaw) * 15], [0, 1.6, 1.4], 44)
+  FOG.near = 6; FOG.far = 26
+  g.save(); g.globalAlpha = .35; enterprise(40, .5, .8, false); g.restore()
+  g.fillStyle = 'rgba(12,9,20,.45)'; g.fillRect(0, 0, W, H)
+  const short = !!sg.cut15
+  const lg = $('logo'), lw = V ? 470 : 400, la = sm((c - .1) / .6)
+  lg.style.display = 'block'; lg.style.width = lw + 'px'; lg.style.opacity = la; lg.style.filter = 'drop-shadow(0 0 28px rgba(158,89,205,.6))'
+  lg.style.transform = `translate(${W / 2 - lw / 2}px, ${(V ? 430 : 150) - 20 * (1 - eo(c / .8))}px)`
+  const TY = V ? { t: 760, f: 960, g: 1170, u: 1470 } : { t: 380, f: 500, g: 650, u: 850 }
+  say('c1', V ? 'معسكر إترا\nلأساسيات شبكات المؤسسات' : 'معسكر إترا لأساسيات شبكات المؤسسات', lt, .45, 99, { x: W / 2, y: TY.t, size: V ? 80 : 76, weight: 900, st: .1 })
+  say('c2', '15 ساعة تدريبية  |  5 أيام  |  تطبيق عملي', lt, 1.85, 99, { x: W / 2, y: TY.f, size: V ? 42 : 40, weight: 500, alpha: .92, st: .06 })
+  if (!short) say('c3', V ? 'لا تكتفِ بتعلّم الشبكات…\n{ابدأ ببنائها.}' : 'لا تكتفِ بتعلّم الشبكات… {ابدأ ببنائها.}', lt, [4.42, 4.58, 5.0, 5.5, 6.52, 6.98], 99, { x: W / 2, y: TY.g, size: V ? 70 : 62, weight: 700 })
+  const U = short ? 2.45 : 8.45
+  say('c4', 'سجّل الآن عبر:', lt, U, 99, { x: W / 2, y: TY.u - (V ? 110 : 95), size: V ? 42 : 38, weight: 500, alpha: .85 })
+  // url pill
+  const k = eback((lt - U - .25) / .6)
+  if (k > 0) { const pw = V ? 520 : 460, ph = V ? 120 : 104, x = W / 2 - pw / 2 * k, y = TY.u - ph / 2
+    f.save(); f.globalAlpha = clamp(k); const gg = f.createLinearGradient(x, 0, x + pw, 0); gg.addColorStop(0, rgba(PUR)); gg.addColorStop(1, rgba(VIO)); f.fillStyle = gg; f.beginPath(); f.roundRect(x, y, pw * k, ph, ph / 2); f.fill()
+    glow(f, W / 2, TY.u, pw * .9, VIO, .35 * clamp(k)); const sh = ((lt - U) * .5) % 1.6; if (sh < 1) { f.save(); f.clip(); const sx = x + pw * (sh * 1.6 - .3); const sg2 = f.createLinearGradient(sx - 80, 0, sx + 80, 0); sg2.addColorStop(0, 'rgba(255,255,255,0)'); sg2.addColorStop(.5, 'rgba(255,255,255,.35)'); sg2.addColorStop(1, 'rgba(255,255,255,0)'); f.fillStyle = sg2; f.fillRect(sx - 80, y, 160, ph); f.restore() }
+    f.font = `900 ${V ? 70 : 62}px Thmanyah`; f.fillStyle = rgba(WHITE); f.textAlign = 'center'; f.direction = 'ltr'; f.fillText('etra.sa', W / 2, TY.u + (V ? 24 : 21)); f.restore() }
+  // no fade-out: the end card holds to the last frame (it is the thumbnail and the CTA)
+}
+
+// ======================================================================= sound cue sheet (derived from the choreography above)
+function sceneCues(scene, sg) {
+  const C = [], L = []   // C: choreo-time cues, L: local-time cues (captions)
+  const short = CUT === '15'
+  if (scene === 'hook') {
+    C.push(['room', 0, 6], ['click', .6], ['drag', .62, 1.55], ['click', 2.2], ['blip_toy', 2.35], ['blip_toy', 3.45], ['lag', 3.62, 6], ['freeze', 4.22], ['crack', 4.75], ['shatter', 5.25], ['whoosh_in', 5.05])
+    L.push(['txt', short ? 1.2 : 1.25], ['txt', short ? 2.82 : 3.6])
+  } else if (scene === 'reveal') {
+    C.push(['boom', .02], ['power', .15, 2.0], ['hum', .1, 6.6], ['logo', .95], ['riser', 5.0, 1.45], ['flash', 6.35])
+    L.push(['txt', 1.75])
+  } else if (scene === 'lab') {
+    C.push(['emerge', 0], ['ui', .9], ['click', 1.5], ['boot', 1.65, 1.6], ['led', 1.95], ['led', 2.33], ['led', 2.71], ['hum', .5, 3.4])
+    for (const k in TABSW) C.push(['click', TABSW[k]])
+    for (const st of LT) {
+      for (let i = 0; i < st.cmd.length; i++) C.push(['key', st.t0 + (i + .5) * (st.te - st.t0) / st.cmd.length, hash(st.i * 31 + i)])
+      C.push(['enter', st.send], ['data', st.send + .02], ['resp', st.out])
+    }
+    C.push(['hl', LT[4].out + .1], ['full', LT[7].out + .3])
+    for (let k = 0; k < 5; k++) C.push(['beep', LT[8].out + .2 + k * .075])
+    C.push(['click', 13.3], ['grading', 13.36], ['success', 13.76])
+    L.push(['txt', short ? 1.2 : 2.05], ['txt', short ? 2.6 : 5.25]); if (!short) L.push(['txt', 13.85])
+  } else if (scene === 'journey') {
+    C.push(['dot', 3.62])
+    for (const [n, t] of Object.entries({ s1: 4.7, r1: 5.0, r2: 5.25, s2: 5.5, p1: 5.75, p3: 5.95, p4: 6.15 })) C.push(['pop3d', t, n.length + t])
+    C.push(['split', 6.3], ['paint', 7.35], ['route', 8.4], ['hello', 8.6], ['hello', 9.15], ['block', 9.35 + .66], ['error', 10.9], ['scan', 11.0, 1.2], ['fix', 12.25])
+    ;[5.7, 7.37, 8.37, 9.31, 10.9].forEach(t => C.push(['chip', t]))
+    L.push(['txt', .3], ['txt', 3.1])
+  } else if (scene === 'project') {
+    C.push(['hit', .42], ['hit', 1.55], ['count', 1.55, 1.1, 15])
+    for (let i = 0; i < 5; i++) C.push(['tick', .5 + i * .14])
+    for (let i = 0; i < 6; i++) C.push(['key', 4.75 + (i + .5) * .075, hash(i * 7)])
+    C.push(['enter', 5.32], ['riser', 5.0, 1.25])
+    for (const k of ['c1', 'c2', 'd1', 'd2', 'a1', 'a2']) C.push(['thud', TAPPEAR(k) + .3])
+    for (let i = 0; i < 12; i++) C.push(['pc', TAPPEAR('h' + i) + .25])
+    C.push(['alive', 8.6, 3.6], ['chip', 9.55], ['chip', 11.75])
+    L.push(['txt', 4.55], ['txt', 6.15])
+  } else if (scene === 'cta') {
+    const U = short ? 2.45 : 8.45
+    C.push(['impact_soft', .02], ['logo', .12])
+    L.push(['txt', .45], ['txt', 1.85]); if (!short) L.push(['txt', 4.4], ['sting_final', 6.95])
+    L.push(['url', U + .25]); if (short) L.push(['sting_final', U + .2])
+  }
+  return { C, L }
+}
+window.CUES = () => {
+  const sfx = []
+  for (const sg of TL.segments) {
+    const { C, L } = sceneCues(sg.scene, sg)
+    const w = sg.warp
+    const inv = c => { // choreo → local; null inside skipped (compressed) stretches
+      if (!w) return c
+      for (let i = 1; i < w.length; i++) { const [a0, b0] = w[i - 1], [a1, b1] = w[i]; if (c >= b0 && c <= b1) { const slope = (a1 - a0) / (b1 - b0); return slope < .35 ? null : a0 + (c - b0) * slope } }
+      return null
+    }
+    for (const cue of C) { const l = inv(cue[1]); if (l == null) continue; const t = sg.start + l; if (t >= sg.end) continue; const x = cue.slice(); x[1] = +t.toFixed(3); if (x[2] && typeof x[2] === 'number' && ['room', 'lag', 'drag', 'power', 'hum', 'boot', 'scan', 'alive', 'riser'].includes(x[0])) x[2] = Math.min(x[2], sg.end - t); sfx.push(x) }
+    for (const cue of L) { const t = sg.start + cue[1]; if (t < sg.end) { const x = cue.slice(); x[1] = +t.toFixed(3); sfx.push(x) } }
+  }
+  sfx.sort((a, b) => a[1] - b[1])
+  return { id: TL.id, duration: TL.duration, bpm: TL.bpm, voPrefix: TL.voPrefix, vo: TL.vo, music: TL.music, segments: TL.segments.map(({ scene, start, end }) => ({ scene, start, end })), sfx }
+}
+
+// ======================================================================= driver
+const SCENES = { hook: sceneHook, reveal: sceneReveal, lab: sceneLab, journey: sceneJourney, project: sceneProject, cta: sceneCTA }
+window.META = { duration: TL.duration, format: FORMAT, cut: CUT, W, H, DPR }
+window.READY = (async () => {
+  await Promise.all([400, 500, 700, 900].map(w => document.fonts.load(`${w} 40px Thmanyah`, 'إترا ETRA')))
+  await document.fonts.load('700 20px "JetBrains Mono"', 'show ip ospf')
+  await $('logo').decode()
+  const j = await (await fetch(`../work/ui-${V ? 'v' : 'h'}/states.json`)).json()
+  UI = j; UI.byName = Object.fromEntries(j.states.map(s => [s.name, s]))
+  PANEL = V ? { pw: 430, ph: 730, chrome: 40, vh: 690 } : { pw: 1440, ph: 944, chrome: 44, vh: 900 }
+  $('chrome').style.height = PANEL.chrome + 'px'; $('pv').style.top = PANEL.chrome + 'px'; $('pv').style.width = PANEL.pw + 'px'; $('pv').style.height = PANEL.vh + 'px'
+  if (V) { $('chrome').querySelector('.url').style.fontSize = '11px'; $('chrome').querySelector('.dots').style.marginLeft = '12px' }
+  await Promise.all(['list', 'boot', 'ws0'].map(img))
+  return true
+})()
+window.renderAt = async t => {
+  const sg = TL.segments.find(s => t >= s.start && t < s.end) || TL.segments[TL.segments.length - 1]
+  const lt = t - sg.start, c = warpOf(sg.warp, lt)
+  sg.cut15 = CUT === '15'
+  $('logo').style.display = 'none'
+  if (sg.scene !== 'lab') setPanel({ x: 0, y: 0, s: 1, rx: 0, ry: 0 }, 0)
+  await SCENES[sg.scene](c, lt, sg)
+  // scene-boundary dips (only where there is no in-scene transition)
+  if (sg.scene === 'journey' && lt < .35) { f.fillStyle = `rgba(12,9,20,${1 - sm(lt / .35)})`; f.fillRect(0, 0, W, H) }
+  if (sg.scene === 'lab' && sg.end - t < .4 && !sg.cut15) { f.fillStyle = `rgba(12,9,20,${sm((.4 - (sg.end - t)) / .4)})`; f.fillRect(0, 0, W, H) }
+  if (sg.scene === 'project' && lt < .3) { f.fillStyle = `rgba(12,9,20,${1 - sm(lt / .3)})`; f.fillRect(0, 0, W, H) }
+  if (sg.scene === 'cta' && lt < .35) { f.fillStyle = `rgba(12,9,20,${1 - sm(lt / .35)})`; f.fillRect(0, 0, W, H) }
+  if (t < .35) { f.fillStyle = `rgba(12,9,20,${1 - sm(t / .35)})`; f.fillRect(0, 0, W, H) }
+  hideUnshown(); grain(t)
+}
+</script>
+</body>
+</html>
