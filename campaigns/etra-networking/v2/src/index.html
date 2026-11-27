@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ETRA Networking Bootcamp — v2 (3D)</title>
+<style>
+@font-face { font-family: Thmanyah; src: url(../../src/assets/thmanyah-sans-regular.woff2) format('woff2'); font-weight: 400 }
+@font-face { font-family: Thmanyah; src: url(../../src/assets/thmanyah-sans-medium.woff2) format('woff2'); font-weight: 500 }
+@font-face { font-family: Thmanyah; src: url(../../src/assets/thmanyah-sans-bold.woff2) format('woff2'); font-weight: 700 }
+@font-face { font-family: Thmanyah; src: url(../../src/assets/thmanyah-sans-black.woff2) format('woff2'); font-weight: 900 }
+html, body { margin: 0; background: #07050c; overflow: hidden }
+#stage { position: absolute; left: 0; top: 0; overflow: hidden; background: #07050c; font-family: Thmanyah, sans-serif; color: #F8F7FB }
+#stage canvas { position: absolute; left: 0; top: 0 }
+.layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none }
+.cap { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1.22; text-shadow: 0 6px 40px rgba(7,5,12,.75) }
+.cap .wm { display: inline-block; overflow: hidden; vertical-align: bottom; padding: .14em .05em .22em; margin: -.14em -.05em -.22em }
+.cap .wi { display: inline-block; will-change: transform }
+.cap .hl { background: linear-gradient(100deg, #F1E3FF 0%, #C59BEF 40%, #9E59CD 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: .14em .04em .22em; margin: -.14em -.04em -.22em }
+.eyebrow { position: absolute; left: 0; top: 0; font: 500 22px "JetBrains Mono", ui-monospace, monospace; letter-spacing: .18em; color: #C59BEF; direction: ltr; white-space: nowrap }
+.chip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 14px; padding: 14px 26px; border-radius: 999px; background: rgba(16,12,24,.62);
+  border: 1px solid rgba(197,155,239,.35); font-weight: 700; white-space: nowrap; backdrop-filter: blur(10px); box-shadow: 0 10px 40px rgba(0,0,0,.35) }
+.chip small { font: 500 .78em "JetBrains Mono", ui-monospace, monospace; color: #C59BEF; direction: ltr }
+.chip i { width: 10px; height: 10px; border-radius: 50%; background: #B682D9; box-shadow: 0 0 16px #B682D9; display: block }
+#logo { position: absolute; left: 0; top: 0 }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
+  <img id="logo" src="../../src/assets/etra-logo-white.png">
+  <div id="text" class="layer"></div>
+</div>
+<script src="timeline.js"></script>
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
+<script type="module">
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+
+// ===================================================================== setup
+const Q = new URLSearchParams(location.search)
+const FORMAT = Q.get('format') || 'h', CUT = Q.get('cut') || '68'
+const V = FORMAT === 'v'
+const W = V ? 1080 : 1920, H = V ? 1920 : 1080
+const DPR = window.devicePixelRatio || 1
+const TL = ETRA_TIMELINE.TIMELINES[CUT]
+const $ = id => document.getElementById(id)
+const stage = $('stage'); stage.style.width = W + 'px'; stage.style.height = H + 'px'
+const TEXT = $('text')
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, t) => a + (b - a) * t
+const sm = t => { t = clamp(t); return t * t * (3 - 2 * t) }
+const eo = t => 1 - Math.pow(1 - clamp(t), 3)
+const eio = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 }
+const eback = t => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2) }
+const brand = t => { t = clamp(t); let lo = 0, hi = 1, u = t
+  for (let i = 0; i < 18; i++) { u = (lo + hi) / 2; const x = 3 * (1 - u) * (1 - u) * u * .22 + 3 * (1 - u) * u * u * .36 + u * u * u; if (x < t) lo = u; else hi = u }
+  return 3 * (1 - u) * (1 - u) * u + 3 * (1 - u) * u * u + u * u * u }
+const win = (c, a, b, fi = .35, fo = .35) => Math.min(sm((c - a) / fi), 1 - sm((c - (b - fo)) / fo))
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
+function keys(list, c, ease = eio) {
+  if (c <= list[0][0]) return { ...list[0][1] }
+  for (let i = 1; i < list.length; i++) { const [t0, a] = list[i - 1], [t1, b] = list[i]
+    if (c <= t1) { const k = ease((c - t0) / (t1 - t0)); const o = {}; for (const p in b) o[p] = Array.isArray(b[p]) ? b[p].map((v, j) => lerp(a[p][j], v, k)) : lerp(a[p], b[p], k); return o } }
+  return { ...list[list.length - 1][1] }
+}
+const warpOf = (w, l) => { if (!w) return l; if (l <= w[0][0]) return w[0][1]; for (let i = 1; i < w.length; i++) { const [a0, b0] = w[i - 1], [a1, b1] = w[i]; if (l <= a1) return b0 + (b1 - b0) * (l - a0) / (a1 - a0) } const [a, b] = w[w.length - 1]; return b + (l - a) }
+
+// ===================================================================== renderer + post
+const canvas = $('gl')
+const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true })
+R.setPixelRatio(1); R.setSize(W, H, false); canvas.style.width = W + 'px'; canvas.style.height = H + 'px'
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.0; R.outputColorSpace = THREE.SRGBColorSpace
+const scene = new THREE.Scene()
+const BGC = new THREE.Color(0x07050c)
+scene.background = BGC; scene.fog = new THREE.FogExp2(0x07050c, .045)
+const pmrem = new THREE.PMREMGenerator(R)
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture
+scene.environmentIntensity = .55
+const cam = new THREE.PerspectiveCamera(35, W / H, .05, 300)
+const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType })
+const composer = new EffectComposer(R, rt)
+composer.addPass(new RenderPass(scene, cam))
+const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), .85, .55, .82); composer.addPass(bloom)
+const finalPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vig: { value: .9 }, grain: { value: .045 }, ca: { value: .0012 }, fade: { value: 0 }, fadeCol: { value: new THREE.Color(0x07050c) }, glitch: { value: 0 }, sat: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, vig, grain, ca, fade, glitch, sat; uniform vec3 fadeCol; varying vec2 vUv;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.13) * 43758.5453); }
+  void main(){
+    vec2 uv = vUv;
+    float band = floor(uv.y * 38.0); float g = step(.72, fract(sin(band*91.7 + floor(time*24.)*13.1)*4375.5)) * glitch;
+    uv.x += (fract(sin(band*17.3+floor(time*24.))*9137.1) - .5) * .08 * g;
+    vec2 d = (uv - .5) * (ca + glitch*.012);
+    vec3 col = vec3(texture2D(tDiffuse, uv + d).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - d).b);
+    float l = dot(col, vec3(.299,.587,.114)); col = mix(vec3(l), col, sat);
+    vec2 q = vUv - .5; col *= mix(1., smoothstep(.95, .25, length(q * vec2(1., .9))), vig);
+    col += (h(vUv * 1024.) - .5) * grain;
+    col = mix(col, fadeCol, fade);
+    gl_FragColor = vec4(col, 1.);
+  }` })
+composer.addPass(finalPass)
+composer.addPass(new OutputPass())
+
+// 2D overlay (labels, HUD) at full device resolution
+const ovc = $('ov'); ovc.width = W * DPR; ovc.height = H * DPR; ovc.style.width = W + 'px'; ovc.style.height = H + 'px'
+const o2 = ovc.getContext('2d', { willReadFrequently: false })
+for (const m of ['fillRect', 'fillText', 'fill', 'stroke', 'drawImage', 'strokeRect']) { const f = o2[m].bind(o2); o2[m] = (...a) => { ovDirty = true; return f(...a) } }
+let ovDirty = true
+function ovReset() { if (ovDirty) { ovc.width = W * DPR; ovDirty = false } o2.setTransform(DPR, 0, 0, DPR, 0, 0); o2.globalAlpha = 1 }
+const _ovMark = () => { ovDirty = true }
+const _v = new THREE.Vector3()
+function proj(p) { _v.set(p[0], p[1], p[2]).project(cam); return { x: (_v.x + 1) / 2 * W, y: (1 - _v.y) / 2 * H, ok: _v.z < 1 } }
+
+// ===================================================================== colours + materials
+const C = { pur: 0x5234B7, vio: 0x9E59CD, lav: 0xB682D9, ink: 0x17141F }
+const VLANC = { 10: new THREE.Color(0xC59BEF), 20: new THREE.Color(0x5EC8E5), 30: new THREE.Color(0xF0B35A) }
+const glowMat = (col, k = 1, op = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), toneMapped: false, transparent: op < 1, opacity: op, depthWrite: op >= 1 })
+const MAT = {
+  metal: new THREE.MeshStandardMaterial({ color: 0x17131f, metalness: .85, roughness: .32, envMapIntensity: 1.0 }),
+  metal2: new THREE.MeshStandardMaterial({ color: 0x2a2436, metalness: .8, roughness: .28, envMapIntensity: 1.2 }),
+  face: new THREE.MeshStandardMaterial({ color: 0x0d0b12, metalness: .5, roughness: .55 }),
+  floor: new THREE.MeshStandardMaterial({ color: 0x040307, metalness: .45, roughness: .5, envMapIntensity: .12 }),
+  ground: new THREE.MeshStandardMaterial({ color: 0x030205, metalness: .2, roughness: .85, envMapIntensity: .05 }),
+  grey: new THREE.MeshStandardMaterial({ color: 0x8f949e, metalness: 0, roughness: .9, envMapIntensity: .4 }),
+  greyDark: new THREE.MeshStandardMaterial({ color: 0x5d626c, metalness: 0, roughness: .9, envMapIntensity: .4 }),
+  base: new THREE.MeshStandardMaterial({ color: 0x8e929b, metalness: 0, roughness: .95, envMapIntensity: .3 }),
+}
+
+// soft sprite for particles / glows
+const spriteTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64)
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.6)'); g.addColorStop(.5, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t })()
+function glowSprite(col, size, k = 2) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTex, color: new THREE.Color(col).multiplyScalar(k), toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); return s }
+
+// light beam (volumetric look): additive cone fading along its length
+function beam(col, len, r0, r1, op = .12) {
+  const g = new THREE.CylinderGeometry(r0, r1, len, 32, 1, true); g.translate(0, -len / 2, 0)
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { col: { value: new THREE.Color(col) }, op: { value: op }, len: { value: len } },
+    vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = position.y; vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 col; uniform float op, len; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float a = (1.0 + vY/len); float rim = pow(abs(dot(vN, vV)), 1.5); gl_FragColor = vec4(col * op * a * a * rim, 1.0); }' })
+  return new THREE.Mesh(g, m)
+}
+
+// ===================================================================== DEVICES (premium generic network hardware)
+const GEO = { port: new THREE.BoxGeometry(.05, .03, .02), led: new THREE.BoxGeometry(.018, .018, .01) }
+function device(kind, accent = C.vio) {
+  const g = new THREE.Group()
+  const dims = kind === 'router' ? [1.1, .26, .78] : kind === 'l3' ? [1.5, .2, .66] : kind === 'l2' ? [1.5, .16, .6] : [.5, .34, .05]
+  if (kind === 'pc') {
+    const scr = new THREE.Mesh(new RoundedBoxGeometry(.56, .36, .03, 3, .015), MAT.metal2); scr.position.y = .32; g.add(scr)
+    const disp = new THREE.Mesh(new THREE.PlaneGeometry(.5, .3), glowMat(accent, .9)); disp.position.set(0, .32, -.017); disp.rotation.y = Math.PI; g.add(disp); g.userData.disp = disp
+    const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .14, .05), MAT.metal); st.position.y = .07; g.add(st)
+    const ft = new THREE.Mesh(new RoundedBoxGeometry(.24, .02, .16, 2, .008), MAT.metal); g.add(ft)
+    return g
+  }
+  const body = new THREE.Mesh(new RoundedBoxGeometry(dims[0], dims[1], dims[2], 4, .03), MAT.metal); body.position.y = dims[1] / 2; g.add(body)
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(dims[0] - .06, dims[1] - .05), MAT.face); face.position.set(0, dims[1] / 2, -dims[2] / 2 - .001); face.rotation.y = Math.PI; g.add(face)
+  // accent light strip
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(dims[0] * .5, .012, .01), glowMat(accent, 2.2)); strip.position.set(dims[0] * .18, dims[1] * .78, -dims[2] / 2 - .006); g.add(strip); g.userData.strip = strip
+  // ports with link LEDs
+  const n = kind === 'router' ? 4 : 12, rows = kind === 'router' ? 1 : 2
+  const ports = new THREE.InstancedMesh(GEO.port, new THREE.MeshStandardMaterial({ color: 0x050407, roughness: .6 }), n * rows)
+  const leds = new THREE.InstancedMesh(GEO.led, new THREE.MeshBasicMaterial({ toneMapped: false }), n * rows)
+  const o = new THREE.Object3D(); let i = 0
+  for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) {
+    const x = -dims[0] / 2 + .14 + k * (kind === 'router' ? .12 : .085), y = dims[1] * (rows === 1 ? .42 : r ? .32 : .62)
+    o.position.set(x, y, -dims[2] / 2 - .008); o.updateMatrix(); ports.setMatrixAt(i, o.matrix)
+    o.position.set(x + .03, y + .022, -dims[2] / 2 - .012); o.updateMatrix(); leds.setMatrixAt(i, o.matrix); leds.setColorAt(i, new THREE.Color(0x40ff9a).multiplyScalar(2)); i++
+  }
+  g.add(ports, leds); g.userData.leds = leds; g.userData.nLeds = n * rows; g.userData.kind = kind; g.userData.h = dims[1]
+  if (kind === 'router') { const top = new THREE.Mesh(new THREE.CircleGeometry(.12, 32), glowMat(accent, .9)); top.rotation.x = -Math.PI / 2; top.position.set(0, dims[1] + .002, .05); g.add(top); g.userData.top = top }
+  return g
+}
+function setLeds(dev, t, on = 1, seed = 0) {
+  const L = dev.userData.leds; if (!L) return; const c = new THREE.Color()
+  for (let i = 0; i < dev.userData.nLeds; i++) { const b = on * (.35 + .65 * (Math.sin(t * (5 + hash(i + seed) * 9) + hash(i * 3 + seed) * 7) > .1 ? 1 : 0)); L.setColorAt(i, c.setHex(i % 5 === 4 ? 0xffb347 : 0x40ff9a).multiplyScalar(2.4 * b + .05)) }
+  L.instanceColor.needsUpdate = true
+}
+// fiber cable between two points (catenary-ish), with a travelling light
+function fiber(a, b, col = C.lav, sag = .25, r = .012) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), M = A.clone().lerp(B, .5); M.y -= sag
+  const curve = new THREE.CatmullRomCurve3([A, A.clone().lerp(M, .5).setY(lerp(A.y, M.y, .8)), M, B.clone().lerp(M, .5).setY(lerp(B.y, M.y, .8)), B])
+  const geo = new THREE.TubeGeometry(curve, 64, r, 8, false)
+  const mesh = new THREE.Mesh(geo, glowMat(col, .55)); mesh.userData.curve = curve; mesh.userData.count = geo.index.count
+  return mesh
+}
+function grow(f, k) { f.geometry.setDrawRange(0, Math.floor(f.userData.count * clamp(k) / 6) * 6); f.visible = k > 0 }
+const PULSES = new THREE.Group(); scene.add(PULSES)
+const pulsePool = Array.from({ length: 40 }, () => { const s = glowSprite(0xffffff, .3, 3); s.visible = false; PULSES.add(s); return s })
+let pulseN = 0
+function pulse(curve, u, col, size = .28, k = 3) { if (u < 0 || u > 1) return; const s = pulsePool[pulseN++ % pulsePool.length]; s.visible = true; s.position.copy(curve.getPointAt(clamp(u))); s.material.color.set(col).multiplyScalar(k); s.scale.setScalar(size) }
+
+// ===================================================================== WORLD 1: the simulation in a glass box (hook)
+const HOOK = new THREE.Group(); scene.add(HOOK)
+const BOX = { w: 4.2, h: 2.4, d: 2.6 }
+const simBase = new THREE.Mesh(new RoundedBoxGeometry(BOX.w - .3, .08, BOX.d - .3, 2, .03), MAT.base); simBase.position.y = -BOX.h / 2 + .2; HOOK.add(simBase)
+const simGrid = new THREE.GridHelper(BOX.w - .4, 18, 0x9aa0aa, 0xb3b8c0); simGrid.position.y = simBase.position.y + .045; simGrid.scale.z = (BOX.d - .4) / (BOX.w - .4); HOOK.add(simGrid)
+const simDevs = []
+;[['router', 0, -.6], ['l2', 0, .15], ['pc', -1.2, .85], ['pc', 0, .9], ['pc', 1.2, .85]].forEach(([k, x, z]) => {
+  const g = new THREE.Group(); const y = simBase.position.y + .045
+  let m
+  if (k === 'router') m = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .16, 24), MAT.grey)
+  else if (k === 'l2') m = new THREE.Mesh(new THREE.BoxGeometry(.8, .12, .36), MAT.grey)
+  else { m = new THREE.Mesh(new THREE.BoxGeometry(.34, .24, .04), MAT.greyDark); m.position.y = .2 }
+  if (k !== 'pc') m.position.y = k === 'router' ? .08 : .06
+  g.add(m); g.position.set(x, y, z); HOOK.add(g); simDevs.push(g)
+})
+const simLinks = [[0, 1], [1, 2], [1, 3]].map(([a, b]) => { const A = simDevs[a].position, B = simDevs[b].position
+  const geo = new THREE.BufferGeometry().setFromPoints([A.clone().setY(A.y + .05), B.clone().setY(B.y + .05)])
+  const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: 0x6b7180, dashSize: .08, gapSize: .06 })); l.computeLineDistances(); HOOK.add(l); return l })
+const dragLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0x6b7180, dashSize: .08, gapSize: .06 })); HOOK.add(dragLine)
+const simPacket = new THREE.Mesh(new THREE.BoxGeometry(.16, .1, .12), new THREE.MeshStandardMaterial({ color: 0xc9b36a, roughness: .8 })); HOOK.add(simPacket)
+const simLight = new THREE.HemisphereLight(0xffffff, 0x50545c, .75); HOOK.add(simLight)
+// the glass
+const frostTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 900; i++) { const px = hash(i * 1.7) * 512, py = hash(i * 2.9 + 4) * 512, r = 18 + hash(i * 5.3) * 60; const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(255,255,255,${.05 + hash(i) * .08})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, 2 * r, 2 * r) }
+  const t = new THREE.CanvasTexture(c); return t })()
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xdfe6ff, metalness: .9, roughness: .04, transparent: true, opacity: .1, envMapIntensity: 2.4, depthWrite: false, side: THREE.DoubleSide })
+const frostMat = new THREE.MeshBasicMaterial({ color: 0xdfe8ff, alphaMap: frostTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+const glassGroup = new THREE.Group(); HOOK.add(glassGroup)
+const faces = [[[0, 0, -BOX.d / 2], [0, 0, 0], BOX.w, BOX.h], [[0, 0, BOX.d / 2], [0, Math.PI, 0], BOX.w, BOX.h], [[-BOX.w / 2, 0, 0], [0, Math.PI / 2, 0], BOX.d, BOX.h], [[BOX.w / 2, 0, 0], [0, -Math.PI / 2, 0], BOX.d, BOX.h], [[0, BOX.h / 2, 0], [Math.PI / 2, 0, 0], BOX.w, BOX.d]]
+faces.forEach(([p, r, w, h], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat); m.position.set(...p); m.rotation.set(...r); glassGroup.add(m)
+  const fm = new THREE.Mesh(new THREE.PlaneGeometry(w, h), frostMat); fm.position.set(...p); fm.rotation.set(...r); fm.position.multiplyScalar(.999); glassGroup.add(fm) })
+const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(BOX.w, BOX.h, BOX.d)), new THREE.LineBasicMaterial({ color: new THREE.Color(0xe8eeff).multiplyScalar(1.6), toneMapped: false, transparent: true, opacity: .55 })); glassGroup.add(edges)
+// cracks on the front face (canvas drawn progressively)
+const crackC = document.createElement('canvas'); crackC.width = 2048; crackC.height = 1170; const crackX = crackC.getContext('2d'); const crackTex = new THREE.CanvasTexture(crackC)
+const crackMesh = new THREE.Mesh(new THREE.PlaneGeometry(BOX.w, BOX.h), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.8, 1.8, 2) }))
+crackMesh.position.z = -BOX.d / 2 - .002; HOOK.add(crackMesh)
+const IMPACT = [.62, .42]   // uv of the impact point on the front face
+const CRACKS = Array.from({ length: 18 }, (_, i) => { const an = i / 18 * Math.PI * 2 + hash(i) * .35; const pts = [[0, 0]]; let x = 0, y = 0
+  for (let s = 1; s <= 9; s++) { const a2 = an + (hash(i * 9 + s) - .5) * .6, r = .07 + hash(i * 3 + s) * .05; x += Math.cos(a2) * r; y += Math.sin(a2) * r; pts.push([x, y]) } return pts })
+let crackK = -1
+function drawCracks(k) {
+  if (Math.abs(k - crackK) < .004) return; crackK = k
+  crackX.clearRect(0, 0, 2048, 1170); if (k <= 0) { crackTex.needsUpdate = true; return }
+  crackX.strokeStyle = 'rgba(255,255,255,.95)'; crackX.lineWidth = 3; crackX.lineJoin = 'round'
+  const ix = IMPACT[0] * 2048, iy = IMPACT[1] * 1170
+  for (const pts of CRACKS) { crackX.beginPath(); crackX.moveTo(ix, iy); const n = Math.floor(k * (pts.length - 1)); for (let s = 1; s <= n; s++) crackX.lineTo(ix + pts[s][0] * 1500, iy + pts[s][1] * 1500); crackX.stroke() }
+  for (let ring = 1; ring <= 3; ring++) { if (k < ring * .25) continue; crackX.beginPath(); CRACKS.forEach((pts, i) => { const s = Math.min(pts.length - 1, ring * 2); const p = [ix + pts[s][0] * 1500, iy + pts[s][1] * 1500]; i ? crackX.lineTo(...p) : crackX.moveTo(...p) }); crackX.closePath(); crackX.lineWidth = 1.6; crackX.stroke() }
+  crackTex.needsUpdate = true
+}
+// shards of the front face
+const SHARDS = new THREE.Group(); HOOK.add(SHARDS)
+;(() => { const nx = 10, ny = 6, P = []
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const e = i === 0 || j === 0 || i === nx || j === ny; P.push([(i / nx - .5) * BOX.w + (e ? 0 : (hash(i * 13 + j) - .5) * .3), (j / ny - .5) * BOX.h + (e ? 0 : (hash(i + j * 29) - .5) * .3)]) }
+  const sm2 = new THREE.MeshStandardMaterial({ color: 0xe8eeff, metalness: .95, roughness: .05, transparent: true, opacity: .35, envMapIntensity: 3, side: THREE.DoubleSide, depthWrite: false })
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = P[j * (nx + 1) + i], b = P[j * (nx + 1) + i + 1], c = P[(j + 1) * (nx + 1) + i + 1], d = P[(j + 1) * (nx + 1) + i]
+    for (const tri of (hash(i * 7 + j) > .5 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]])) {
+      const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(tri.flatMap(p => [p[0] - cx, p[1] - cy, 0]), 3)); geo.computeVertexNormals()
+      const m = new THREE.Mesh(geo, sm2); const e2 = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: new THREE.Color(2, 2, 2.3), toneMapped: false, transparent: true, opacity: .8 })); m.add(e2)
+      m.userData = { c: [cx, cy], seed: SHARDS.children.length }; m.position.set(cx, cy, -BOX.d / 2 - .01); SHARDS.add(m) } }
+})()
+SHARDS.visible = false
+const hookKey = new THREE.DirectionalLight(0xffffff, 1.2); hookKey.position.set(3, 5, -4); HOOK.add(hookKey)
+const hookRim = new THREE.PointLight(C.vio, 40, 12); hookRim.position.set(-3, 2, 3); HOOK.add(hookRim)
+const burst = glowSprite(C.lav, 1, 3); burst.position.set((IMPACT[0] - .5) * BOX.w, (.5 - IMPACT[1]) * BOX.h, -BOX.d / 2 - .1); HOOK.add(burst)
+
+// ===================================================================== WORLD 2: the data center (reveal + lab)
+const DC = new THREE.Group(); scene.add(DC)
+const RACK = { n: 14, gap: .78, x: 1.75 }
+const rackGeo = new RoundedBoxGeometry(1.0, 2.3, .72, 3, .03)
+const racks = new THREE.InstancedMesh(rackGeo, MAT.metal, RACK.n * 2)
+const unitGeo = new THREE.BoxGeometry(.02, .15, .64)
+const units = new THREE.InstancedMesh(unitGeo, MAT.metal2, RACK.n * 2 * 11)
+const ledGeo = new THREE.BoxGeometry(.01, .014, .014)
+const NL = 6
+const dcLeds = new THREE.InstancedMesh(ledGeo, new THREE.MeshBasicMaterial({ toneMapped: false }), RACK.n * 2 * 11 * NL)
+;(() => { const o = new THREE.Object3D(); let ri = 0, ui = 0, li = 0
+  for (const sd of [-1, 1]) for (let k = 0; k < RACK.n; k++) { const z = 1.5 + k * RACK.gap
+    o.position.set(sd * RACK.x, 1.15, z); o.rotation.set(0, 0, 0); o.updateMatrix(); racks.setMatrixAt(ri++, o.matrix)
+    for (let u = 0; u < 11; u++) { const y = .2 + u * .19, fx = sd * (RACK.x - .5) - sd * .012
+      o.position.set(fx, y, z); o.updateMatrix(); units.setMatrixAt(ui++, o.matrix)
+      for (let l = 0; l < NL; l++) { o.position.set(fx - sd * .016, y + (l % 2 ? .03 : -.03), z - .22 + Math.floor(l / 2) * .05); o.updateMatrix(); dcLeds.setMatrixAt(li, o.matrix); dcLeds.setColorAt(li, new THREE.Color(0)); li++ } } }
+})()
+DC.add(racks, units, dcLeds)
+const dcFloor = new THREE.Mesh(new THREE.PlaneGeometry(14, 40), MAT.floor); dcFloor.rotation.x = -Math.PI / 2; dcFloor.position.z = 10; DC.add(dcFloor)
+const strips = [-1, 1].map(sd => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.05, 30), glowMat(C.vio, 1.6)); m.rotation.x = -Math.PI / 2; m.position.set(sd * 1.1, .004, 13); DC.add(m); return m })
+const dcCeiling = new THREE.Group(); DC.add(dcCeiling)
+const trays = [-1, 1].map(sd => { const m = new THREE.Mesh(new THREE.BoxGeometry(.5, .06, 30), MAT.metal); m.position.set(sd * RACK.x, 2.55, 13); dcCeiling.add(m); return m })
+const trayFibers = [-1, 1].flatMap(sd => [0, 1, 2].map(i => { const f = fiber([sd * RACK.x - .15 + i * .15, 2.6, -1], [sd * RACK.x - .15 + i * .15, 2.6, 28], [C.lav, C.vio, 0x5ec8e5][i], 0, .01); dcCeiling.add(f); return f }))
+const beams = [3, 7, 11].map(z => { const b = beam(C.lav, 3.2, .05, .9, .06); b.position.set(0, 3.2, z); DC.add(b); return b })
+const dcKey = new THREE.PointLight(C.vio, 7, 7, 2); dcKey.position.set(0, 2.4, 6); DC.add(dcKey)
+const dcKey2 = new THREE.PointLight(0x6d8cff, 4, 7, 2); dcKey2.position.set(0, 2.2, 12); DC.add(dcKey2)
+// logo in the aisle
+const logoTex = new THREE.TextureLoader().load('../../src/assets/etra-logo-white.png'); logoTex.colorSpace = THREE.SRGBColorSpace
+const logoMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { map: { value: logoTex }, op: { value: 0 }, sweep: { value: -1 }, k: { value: .95 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: 'uniform sampler2D map; uniform float op, sweep, k; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); float s = exp(-pow((vUv.x - sweep + vUv.y*.3)*7.0, 2.0)); gl_FragColor = vec4(t.rgb * (k + s * 3.0), t.a * op); }' })
+const logo3 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4 * 232 / 933), logoMat); logo3.position.set(0, 1.55, 6.2); logo3.rotation.y = Math.PI; DC.add(logo3)
+function dcUpdate(t, power, mark = null) {
+  const c = new THREE.Color(); let li = 0
+  for (const sd of [-1, 1]) for (let k = 0; k < RACK.n; k++) { const on = clamp((power * 1.25 - k * .06) / .25)
+    for (let u = 0; u < 11; u++) for (let l = 0; l < NL; l++) {
+      const s = hash(li * 1.37 + 3), blink = Math.sin(t * (2 + s * 9) + s * 40) > -.2 ? 1 : .15
+      let col = l === 0 ? 0x40ff9a : s > .55 ? C.lav : s > .25 ? C.vio : 0x5ec8e5
+      let b = on * blink * (1.2 + s * 1.6)
+      if (mark && mark(sd, k, u)) { b = 4; col = 0xffffff }
+      dcLeds.setColorAt(li++, c.setHex(col).multiplyScalar(b)) } }
+  dcLeds.instanceColor.needsUpdate = true
+  strips.forEach(s => s.material.color.setHex(C.vio).multiplyScalar(.2 + 1.6 * power))
+  trayFibers.forEach((f, i) => { f.material.color.setHex([C.lav, C.vio, 0x5ec8e5][i % 3]).multiplyScalar(.15 + .5 * power) })
+  beams.forEach(b => b.material.uniforms.op.value = .06 * power)
+  dcKey.intensity = 7 * power; dcKey2.intensity = 4 * power
+  for (let i = 0; i < trayFibers.length; i++) for (let j = 0; j < 2; j++) pulse(trayFibers[i].userData.curve, ((t * .09 + hash(i * 7 + j) ) % 1), [C.lav, 0xffffff, 0x5ec8e5][i % 3], .16, 2.5 * power)
+}
+
+// ===================================================================== WORLD 3: the lab (real ETRA UI on a floating screen + the real devices)
+const LAB = new THREE.Group(); scene.add(LAB)
+let UI = null
+const uiC = document.createElement('canvas'), uiX = uiC.getContext('2d')
+const uiTex = new THREE.CanvasTexture(uiC); uiTex.colorSpace = THREE.SRGBColorSpace; uiTex.anisotropy = 8
+const SCR = V ? { w: 1.72, h: 3.4 } : { w: 3.6, h: 2.25 }, MS = V ? .62 : .62
+const monitor = new THREE.Group(); LAB.add(monitor)
+const bezel = new THREE.Mesh(new RoundedBoxGeometry(SCR.w + .08, SCR.h + .08, .05, 4, .04), MAT.metal2); monitor.add(bezel)
+const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.h), new THREE.MeshBasicMaterial({ map: uiTex, toneMapped: false, color: new THREE.Color(.62, .62, .64) }))
+screenMesh.position.z = -.027; screenMesh.rotation.y = Math.PI; monitor.add(screenMesh)
+const scrGlow = glowSprite(C.vio, 6, .25); scrGlow.position.z = .3; monitor.add(scrGlow)
+// hero rack with the three Cisco IOL devices of this attempt (d1 · core · d2)
+const heroRack = new THREE.Group(); LAB.add(heroRack)
+const hrFrame = new THREE.Mesh(new RoundedBoxGeometry(1.3, 2.6, .9, 3, .03), MAT.metal); hrFrame.position.y = 1.3; heroRack.add(hrFrame)
+const HDEV = {}
+;['d2', 'filler1', 'core', 'filler2', 'd1', 'filler3', 'filler4'].forEach((id, i) => { const d = device(id.startsWith('filler') ? 'l2' : 'router', C.vio); d.scale.set(.95, 1, 1); d.position.set(0, .35 + i * .3, -.47); d.rotation.y = 0; heroRack.add(d); HDEV[id] = d })
+heroRack.position.set(0, 0, 10.5)
+const fiberScr = fiber([.3, .3, 6.35], [.3, .3, 10.0], C.lav, -.2, .012); LAB.add(fiberScr)
+// the three devices as a topology (d1 — core — d2)
+const TOPO = new THREE.Group(); LAB.add(TOPO)
+const TD = { d1: device('router'), core: device('router'), d2: device('router') }
+TD.d1.position.set(-2.4, 0, 0); TD.core.position.set(0, 0, 0); TD.d2.position.set(2.4, 0, 0); Object.values(TD).forEach(d => TOPO.add(d))
+const tLinks = { a: fiber([-1.9, .13, 0], [-.5, .13, 0], C.lav, .2, .02), b: fiber([.5, .13, 0], [1.9, .13, 0], C.lav, .2, .02) }
+TOPO.add(tLinks.a, tLinks.b)
+const topoFloor = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0x050408, metalness: .6, roughness: .45, envMapIntensity: .2 })); topoFloor.rotation.x = -Math.PI / 2; topoFloor.position.y = -.01; TOPO.add(topoFloor)
+const topoRing = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.62, 128), glowMat(C.vio, 1.2)); topoRing.rotation.x = -Math.PI / 2; TOPO.add(topoRing)
+const topoLight = new THREE.PointLight(C.vio, 5, 8, 2); topoLight.position.set(0, 2, -1.5); TOPO.add(topoLight)
+TOPO.position.set(0, 0, 40)
+
+// ---- the real UI states, composited exactly as before (typing mask, line-by-line output, highlights)
+const IMGS = {}, ORDER = []
+function img(n) { if (!IMGS[n]) { const im = new Image(); im.src = `../work/ui-${V ? 'v' : 'h'}/${n}.png`; IMGS[n] = im.decode().then(() => im) }
+  const i = ORDER.indexOf(n); if (i >= 0) ORDER.splice(i, 1); ORDER.push(n); while (ORDER.length > 8) delete IMGS[ORDER.shift()]; return IMGS[n] }
+const ST = n => UI.byName[n]
+// command timings for this cut (choreography seconds)
+const STEPS = [
+  { i: 1, t0: 4.45, cps: 46 }, { i: 2, t0: 5.12, cps: 46 }, { i: 3, t0: 5.7, cps: 48 }, { i: 4, t0: 6.85, cps: 46 },
+  { i: 5, t0: 8.0, cps: 30 }, { i: 6, t0: 8.25, cps: 46 }, { i: 7, t0: 10.45, cps: 44 }, { i: 8, t0: 12.0, cps: 44 },
+]
+const CMDS = ['show ip ospf neighbor', 'configure terminal', 'router ospf 1', 'no network 10.255.2.0 0.0.0.3 area 1', 'network 10.255.2.0 0.0.0.3 area 0', 'end', 'write memory', 'show ip ospf neighbor', 'ping 10.10.20.1']
+const REPLY = [1, 2, 1, 1, 1, 1, 3, 3, 5]
+STEPS.forEach(s => { s.cmd = CMDS[s.i]; s.te = s.t0 + s.cmd.length / s.cps; s.send = s.te + .1; s.out = s.send + .16; s.lines = REPLY[s.i] })
+const TABS = { 1: 4.3, 7: 10.3, 8: 11.9 }
+function uiState(c) {
+  const s = { name: c < 1.6 ? 'list' : 'boot', typed: -1, reveal: null, step: null }
+  if (c < 4.2) return s
+  s.name = 'out0'
+  for (const st of STEPS) {
+    if (TABS[st.i] != null && c >= TABS[st.i]) s.name = `tab${st.i}`
+    if (c >= st.t0) { s.name = `type${st.i}`; s.typed = Math.min(st.cmd.length, Math.floor((c - st.t0) / (st.te - st.t0) * st.cmd.length + .001)); s.step = st }
+    if (c >= st.send) { s.name = `busy${st.i}`; s.typed = -1 }
+    if (c >= st.out) { s.name = `out${st.i}`; s.reveal = { st, k: clamp((c - st.out) / (.06 + st.lines * .05)) } }
+  }
+  if (c >= 13.95) { s.name = 'grading'; s.reveal = null }
+  if (c >= 14.3) s.name = 'graded'
+  return s
+}
+const prevOf = st => TABS[st.i] != null ? `tab${st.i}` : `out${st.i - 1}`
+let uiKey = ''
+async function drawUI(c, scroll) {
+  const s = uiState(c), sc = UI.texScale, st = ST(s.name)
+  const key = [s.name, s.typed, s.reveal ? Math.floor(s.reveal.k * 20) : -1, Math.round(scroll), hlKey(c, s.name)].join('|')
+  if (key === uiKey) return; uiKey = key
+  const base = await img(s.typed === 0 ? prevOf(s.step) : s.name)
+  const vw = V ? 430 : 1440, vh = V ? 860 : 900
+  if (uiC.width !== vw * sc) { uiC.width = vw * sc; uiC.height = vh * sc }
+  const sy = V ? scroll : 0, ty = n => V ? 0 : ST(n).scroll.y   // h captures are viewport shots; v captures are full pages
+  uiX.setTransform(1, 0, 0, 1, 0, 0); uiX.drawImage(base, 0, -sy * sc)
+  uiX.setTransform(sc, 0, 0, sc, 0, -sy * sc)
+  const vr = (n, r) => r && { x: r.x, y: r.y - ty(n), w: r.w, h: r.h }
+  if (s.typed > 0) {
+    const it = st.inputText, r = vr(s.name, st.input), avail = r.x + r.w - it.x0 - 6, wNow = it.adv[s.typed - 1], shift = Math.max(0, wNow - avail)
+    uiX.fillStyle = st.promptBg; uiX.fillRect(it.x0 - 3, r.y + 2, r.x + r.w - it.x0 + 3, r.h - 4)
+    uiX.save(); uiX.beginPath(); uiX.rect(it.x0, r.y, avail + 6, r.h); uiX.clip(); uiX.font = it.font; uiX.fillStyle = it.color; uiX.textBaseline = 'middle'; uiX.direction = 'ltr'; uiX.textAlign = 'left'
+    uiX.fillText(it.value.slice(0, s.typed), it.x0 - shift, r.y + r.h / 2 + 1); uiX.restore()
+    uiX.fillStyle = '#5234B7'; uiX.fillRect(it.x0 + wNow - shift + 1, r.y + 9, 2, r.h - 18)
+  }
+  if (s.reveal && s.reveal.k < 1) {
+    const tr = vr(s.name, st.terminal), tt = st.termText, newStart = tt.lines - s.reveal.st.lines - 1, shown = newStart + Math.floor(s.reveal.k * (s.reveal.st.lines + 1))
+    const yCut = tr.y + tt.padTop + shown * tt.lineH - tt.scrollTop, prev = await img(`busy${s.reveal.st.i}`)
+    uiX.save(); uiX.beginPath(); uiX.rect(tr.x, yCut, tr.w, Math.max(0, tr.y + tr.h - yCut - 2)); uiX.clip(); uiX.setTransform(1, 0, 0, 1, 0, 0); uiX.drawImage(prev, 0, -sy * sc); uiX.restore()
+  }
+  // highlights (ad overlays)
+  const hl = (r, a) => { if (!r || a <= 0) return; uiX.save(); uiX.globalAlpha = a; uiX.shadowColor = 'rgba(158,89,205,.9)'; uiX.shadowBlur = 22; uiX.strokeStyle = '#B682D9'; uiX.lineWidth = 2.2; uiX.beginPath(); uiX.roundRect(r.x - 4, r.y - 3, r.w + 8, r.h + 6, 7); uiX.stroke(); uiX.fillStyle = 'rgba(158,89,205,.14)'; uiX.fill(); uiX.restore() }
+  const term = (n, line, c0, c1) => { const st2 = ST(n), tr = vr(n, st2.terminal), tt = st2.termText; return { x: tr.x + tt.padLeft + c0 * tt.charW, y: tr.y + tt.padTop + line * tt.lineH, w: (c1 - c0) * tt.charW, h: tt.lineH } }
+  const S = i => STEPS.find(x => x.i === i)
+  if (s.name === 'out4') hl(term('out4', 7, 0, 33), win(c, S(4).out + .1, 8.0, .2, .2))
+  if (s.name === 'out7') { hl(term('out7', 3, 21, 29), win(c, S(7).out + .2, 11.85, .2, .2)); if (!V) { const tp = st.topo; hl({ x: tp[1].x, y: tp[1].y - ty('out7'), w: tp[2].x + tp[2].w - tp[1].x, h: tp[1].h }, win(c, S(7).out + .3, 11.85, .2, .2)) } }
+  if (s.name === 'out8') hl(term('out8', 3, 0, 5), win(c, S(8).out + .25, 13.9, .2, .2))
+  if (s.name === 'graded') hl(vr('graded', ST('graded').status), win(c, 14.35, 99, .3))
+  uiTex.needsUpdate = true
+}
+function hlKey(c, n) { return n.startsWith('out') || n === 'graded' ? Math.round(c * 20) : 0 }
+
+// ===================================================================== WORLD 4: the learning network (journey)
+const NETW = new THREE.Group(); scene.add(NETW)
+const NET = { r1: [-1.3, 0, -.4, 'router'], r2: [1.3, 0, -.4, 'router'], s1: [-2.2, 0, 1.6, 'l2'], s2: [2.2, 0, 1.6, 'l2'], p1: [-3.1, 0, 3.3, 'pc'], p2: [-1.35, 0, 3.4, 'pc'], p3: [1.35, 0, 3.4, 'pc'], p4: [3.1, 0, 3.3, 'pc'] }
+const PCV = { p1: 10, p2: 20, p3: 10, p4: 20 }
+const ND = {}
+for (const k in NET) { const d = device(NET[k][3]); d.position.set(NET[k][0], 0, NET[k][2]); if (NET[k][3] === 'pc') d.rotation.y = 0; NETW.add(d); ND[k] = d }
+const NTOP = k => [NET[k][0], NET[k][3] === 'router' ? .2 : NET[k][3] === 'pc' ? .12 : .14, NET[k][2]]
+const NLINKS = [['r1', 'r2'], ['r1', 's1'], ['r2', 's2'], ['s1', 's2'], ['s1', 'p1'], ['s1', 'p2'], ['s2', 'p3'], ['s2', 'p4']].map(([a, b]) => { const f = fiber(NTOP(a), NTOP(b), C.lav, .12, .016); f.userData.ab = [a, b]; NETW.add(f); return f })
+const trunkB = fiber([NET.s1[0], .18, NET.s1[2] + .05], [NET.s2[0], .18, NET.s2[2] + .05], 0x5ec8e5, .12, .016); NETW.add(trunkB)
+const netFloor = new THREE.Mesh(new THREE.CircleGeometry(9, 96), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false,
+  uniforms: { col: { value: new THREE.Color(C.vio) }, op: { value: 1 } },
+  vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: 'uniform vec3 col; uniform float op; varying vec2 vP; void main(){ vec2 g = abs(fract(vP*1.6 - .5) - .5) / fwidth(vP*1.6); float l = 1. - min(min(g.x, g.y), 1.); float f = smoothstep(9., 1.5, length(vP)); gl_FragColor = vec4(col * (l * .55 + .03) * f * op, l * .9 * f * op + .0); }' }))
+netFloor.rotation.x = -Math.PI / 2; netFloor.position.y = -.005; NETW.add(netFloor)
+const netGround = new THREE.Mesh(new THREE.CircleGeometry(9, 64), MAT.ground); netGround.rotation.x = -Math.PI / 2; netGround.position.y = -.02; NETW.add(netGround)
+const netLight = new THREE.PointLight(C.vio, 26, 10); netLight.position.set(0, 3, .5); NETW.add(netLight)
+const netLight2 = new THREE.PointLight(0x6d8cff, 14, 10); netLight2.position.set(-3, 2, 4); NETW.add(netLight2)
+const shield = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, .05, 6), new THREE.MeshStandardMaterial({ color: 0xc59bef, metalness: .9, roughness: .1, transparent: true, opacity: .5, emissive: new THREE.Color(C.vio), emissiveIntensity: .8 }))
+shield.rotation.x = Math.PI / 2; NETW.add(shield)
+const startDot = glowSprite(C.lav, 1, 3); NETW.add(startDot)
+NETW.position.set(0, 0, 80)
+
+// ===================================================================== WORLD 5: the enterprise (three-tier)
+const TIER = new THREE.Group(); scene.add(TIER)
+const TN = {}
+;(() => { const n = {}
+  n.c1 = [-1.5, 3.0, 0, 'router']; n.c2 = [1.5, 3.0, 0, 'router']; n.d1 = [-2.5, 1.85, .7, 'l3']; n.d2 = [2.5, 1.85, .7, 'l3']; n.a1 = [-3.2, .75, 1.4, 'l2']; n.a2 = [3.2, .75, 1.4, 'l2']
+  for (let i = 0; i < 12; i++) { const sd = i < 6 ? -1 : 1, j = i % 6; n['h' + i] = [sd * (1.3 + j * .66), 0, 3.0 + (j % 2) * .45, 'pc', [10, 20, 30][j % 3]] }
+  for (const k in n) { const d = device(n[k][3], n[k][3] === 'pc' ? VLANC[n[k][4]].getHex() : C.vio); d.position.set(n[k][0], n[k][1], n[k][2]); TIER.add(d); TN[k] = { d, p: n[k] } }
+})()
+const TTOP = k => { const p = TN[k].p; return [p[0], p[1] + (p[3] === 'router' ? .2 : p[3] === 'pc' ? .12 : .12), p[2]] }
+const TL2 = [['c1', 'c2'], ['c1', 'd1'], ['c1', 'd2'], ['c2', 'd1'], ['c2', 'd2'], ['d1', 'd2'], ['d1', 'a1'], ['d1', 'a2'], ['d2', 'a1'], ['d2', 'a2'], ...Array.from({ length: 12 }, (_, i) => [i < 6 ? 'a1' : 'a2', 'h' + i])]
+const TLINKS = TL2.map(([a, b]) => { const host = TN[b].p[3] === 'pc'; const f = fiber(TTOP(a), TTOP(b), host ? VLANC[TN[b].p[4]].getHex() : C.lav, host ? .08 : .25, host ? .01 : .016); f.userData.ab = [a, b]; TIER.add(f); return f })
+const tierFloor = netFloor.clone(); tierFloor.material = netFloor.material.clone(); TIER.add(tierFloor)
+const tierGround = netGround.clone(); TIER.add(tierGround)
+const tierLight = new THREE.PointLight(C.vio, 40, 14); tierLight.position.set(0, 5, -1); TIER.add(tierLight)
+const tierLight2 = new THREE.PointLight(0x6d8cff, 18, 12); tierLight2.position.set(-4, 3, 4); TIER.add(tierLight2)
+const TAPPEAR = k => k[0] === 'c' ? 6.3 + (k === 'c2' ? .12 : 0) : k[0] === 'd' ? 6.75 + (k === 'd2' ? .12 : 0) : k[0] === 'a' ? 7.2 + (k === 'a2' ? .12 : 0) : 7.55 + +k.slice(1) * .06
+// dust / bokeh particles everywhere
+const DUST = (() => { const n = 500, g = new THREE.BufferGeometry(), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = (hash(i) - .5) * 30; p[i * 3 + 1] = hash(i * 2.1) * 8; p[i * 3 + 2] = (hash(i * 3.7) - .5) * 30 }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.PointsMaterial({ size: .05, map: spriteTex, color: new THREE.Color(C.lav).multiplyScalar(1.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: .6 })
+  const pts = new THREE.Points(g, m); scene.add(pts); return pts })()
+
+// ===================================================================== text system (as v1)
+const CAPS = {}, SHOWN = new Set()
+function capEl(key, text, size, weight, align) {
+  if (CAPS[key]) return CAPS[key]
+  const el = document.createElement('div'); el.className = 'cap'; el.style.fontSize = size + 'px'; el.style.fontWeight = weight; const words = []
+  for (const line of text.split('\n')) { const row = document.createElement('div'); row.style.textAlign = align; let inHL = false
+    line.split(' ').forEach((w, i, arr) => { const wm = document.createElement('span'); wm.className = 'wm'; const wi = document.createElement('span'); wi.className = 'wi'; let s = w
+      if (s.startsWith('{')) { s = s.slice(1); inHL = true } const hl = inHL; if (s.includes('}')) { s = s.replace('}', ''); inHL = false }
+      wi.textContent = s; if (hl) wi.classList.add('hl'); wm.appendChild(wi); row.appendChild(wm); if (i < arr.length - 1) row.appendChild(document.createTextNode(' ')); words.push(wi) })
+    el.appendChild(row) }
+  TEXT.appendChild(el); return CAPS[key] = { el, words }
+}
+function say(key, text, lt, at, out, L) {
+  const c = capEl(key, text, L.size, L.weight || 700, L.align || 'center'), t0 = Array.isArray(at) ? at : c.words.map((_, i) => at + i * (L.st ?? .085))
+  if (lt < t0[0] - .05 || lt > out + .9) return
+  SHOWN.add(key); const el = c.el; el.style.display = 'block'
+  const w = el.offsetWidth, h = el.offsetHeight, ax = L.align === 'right' ? L.x - w : L.align === 'left' ? L.x : L.x - w / 2
+  el.style.transform = `translate(${ax}px, ${L.y - h / 2}px)`; el.style.opacity = L.alpha ?? 1
+  c.words.forEach((wi, i) => { const pin = brand((lt - t0[i]) / .62), pout = eio((lt - out - i * .03) / .5)
+    wi.style.transform = `translateY(${(1 - pin) * 105 - pout * 105}%)`; wi.style.opacity = clamp(pin * 1.4) * (1 - pout) })
+}
+const CHIPS = {}
+function chip(key, label, sub, x, y, a, s = 1, size = 30) {
+  let el = CHIPS[key]; if (!el) { el = document.createElement('div'); el.className = 'chip'; el.innerHTML = `<i></i><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}`; el.style.fontSize = size + 'px'; TEXT.appendChild(el); CHIPS[key] = el }
+  if (a <= .001) return; SHOWN.add('chip:' + key); el.style.display = 'flex'
+  const w = el.offsetWidth, h = el.offsetHeight; el.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scale(${s})`; el.style.opacity = a
+}
+const EYES = {}
+function eyebrow(key, txt, x, y, a, align = 'center') { let el = EYES[key]; if (!el) { el = document.createElement('div'); el.className = 'eyebrow'; el.textContent = txt; TEXT.appendChild(el); EYES[key] = el }
+  if (a <= .001) return; SHOWN.add('eye:' + key); el.style.display = 'block'; const w = el.offsetWidth; el.style.transform = `translate(${align === 'center' ? x - w / 2 : align === 'right' ? x - w : x}px, ${y}px)`; el.style.opacity = a }
+function hideUnshown() {
+  for (const k in CAPS) if (!SHOWN.has(k)) CAPS[k].el.style.display = 'none'
+  for (const k in CHIPS) if (!SHOWN.has('chip:' + k)) CHIPS[k].style.display = 'none'
+  for (const k in EYES) if (!SHOWN.has('eye:' + k)) EYES[k].style.display = 'none'
+  SHOWN.clear()
+}
+// overlay label (mono pill) at a 3D point
+function tag(txt, p3, a, opt = {}) { if (a <= 0) return; const p = proj(p3); if (!p.ok) return
+  o2.save(); o2.globalAlpha = a; o2.font = `${opt.w || 700} ${opt.size || (V ? 26 : 20)}px "JetBrains Mono", ui-monospace, monospace`; o2.direction = 'ltr'; o2.textAlign = 'center'
+  const tw = o2.measureText(txt).width + 26, hh = (opt.size || (V ? 26 : 20)) + 16
+  o2.fillStyle = opt.bg || 'rgba(16,12,24,.78)'; o2.beginPath(); o2.roundRect(p.x - tw / 2, p.y - hh / 2, tw, hh, hh / 2); o2.fill(); o2.strokeStyle = opt.stroke || 'rgba(197,155,239,.55)'; o2.lineWidth = 1.2; o2.stroke()
+  o2.fillStyle = opt.col || '#F8F7FB'; o2.textBaseline = 'middle'; o2.fillText(txt, p.x, p.y + 1); o2.restore() }
+
+// ===================================================================== camera helper
+function shot(pos, look, fov = 35, roll = 0) {
+  cam.position.set(...pos); cam.up.set(Math.sin(roll), Math.cos(roll), 0); cam.lookAt(...look)
+  cam.fov = V ? 2 * Math.atan(Math.tan(fov * Math.PI / 360) * 1.75) * 180 / Math.PI : fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true)
+}
+function only(...groups) { for (const g of [HOOK, DC, LAB, NETW, TIER]) g.visible = groups.includes(g); PULSES.children.forEach(s => s.visible = false); pulseN = 0 }
+function post({ env = .55, bloomS = .85, vig = .9, grain = .045, ca = .0012, fade = 0, fadeCol = 0x07050c, glitch = 0, sat = 1, exp = 1, fog = .045 } = {}) {
+  bloom.strength = bloomS; const u = finalPass.uniforms; u.vig.value = vig; u.grain.value = grain; u.ca.value = ca; u.fade.value = fade; u.fadeCol.value.set(fadeCol); u.glitch.value = glitch; u.sat.value = sat
+  R.toneMappingExposure = exp; scene.fog.density = fog; scene.environmentIntensity = env
+}
+
+// ===================================================================== SCENE 1 — the simulation in a glass box
+function sceneHook(c, lt, sg) {
+  only(HOOK, DC); DC.visible = c > 5.3; post({ fog: .03 })
+  const FRZ = 4.22, frozen = c >= FRZ, k = c < 3.6 ? c : c < FRZ ? 3.6 + Math.floor((c - 3.6) * 6) / 6 * .3 : 3.6 + (FRZ - 3.6) * .3
+  HOOK.position.set(0, 1.4, -2.5)
+  // the toy network: a cable being dragged, a packet crawling
+  const sw = simDevs[1].position, pc = simDevs[4].position, d = clamp((k - .5) / 1.6), e = eio(d)
+  const end = new THREE.Vector3(lerp(sw.x + .3, pc.x, e), sw.y + .06 + Math.sin(d * Math.PI) * .3, lerp(sw.z, pc.z, e))
+  dragLine.geometry.setFromPoints([sw.clone().setY(sw.y + .06), end]); dragLine.computeLineDistances(); dragLine.visible = k > .5
+  const u = clamp((k - 2.2) / 2.4), pa = u < .5 ? simDevs[3].position : simDevs[1].position, pb = u < .5 ? simDevs[1].position : simDevs[0].position, v = (u % .5) * 2
+  simPacket.position.set(lerp(pa.x, pb.x, v), pa.y + .12, lerp(pa.z, pb.z, v)); simPacket.visible = k > 2.2
+  simDevs.forEach((g, i) => g.rotation.y = 0)
+  // freeze → frost → cracks → shatter
+  const fz = sm((c - FRZ) / .45)
+  frostMat.opacity = .28 * fz; glassMat.opacity = .1 + .1 * fz
+  drawCracks(sm((c - 4.75) / .5))
+  const sh = clamp((c - 5.25) / .75)
+  glassGroup.children.forEach((m, i) => { if (i < 2) m.visible = sh <= 0 }) // front face (glass + frost) leaves as shards
+  crackMesh.visible = sh <= 0
+  SHARDS.visible = sh > 0
+  SHARDS.children.forEach(m => { const [cx, cy] = m.userData.c, s = m.userData.seed, dx = cx - (IMPACT[0] - .5) * BOX.w, dy = cy - (.5 - IMPACT[1]) * BOX.h, dl = Math.hypot(dx, dy) + .01
+    const delay = dl / BOX.w * .35, q = clamp((sh - delay) / (1 - delay)), e2 = q * q
+    m.position.set(cx + dx / dl * e2 * (2 + hash(s) * 3), cy + dy / dl * e2 * (1.5 + hash(s * 3) * 2) - e2 * e2 * 1.5, -BOX.d / 2 - .01 - e2 * (5 + hash(s * 5) * 6))
+    m.rotation.set(e2 * (hash(s * 7) - .5) * 9, e2 * (hash(s * 11) - .5) * 9, e2 * (hash(s * 13) - .5) * 6); m.material.opacity = .35 * (1 - sm((q - .7) / .3)) })
+  burst.material.opacity = 1; burst.scale.setScalar(.01 + 7 * sm((c - 4.7) / .6) * (1 - sm((c - 5.6) / .4)))
+  hookRim.intensity = 40 + 60 * sm((c - 5.0) / .5)
+  // the inside fades as we break through; the data centre lights behind
+  // camera: a slow orbit around the box, then a push through the impact point
+  const orbit = keys([[0, { a: -.55, r: 7.2, y: 2.4 }], [4.22, { a: -.18, r: 6.0, y: 2.05 }], [5.2, { a: -.08, r: 5.4, y: 1.95 }]], c)
+  const push = sm((c - 5.15) / .85)
+  const Z0 = -2.5, OR = orbit.r * (V ? 1.45 : 1), P0 = [Math.sin(orbit.a) * OR, orbit.y + (V ? .6 : 0), Z0 - Math.cos(orbit.a) * OR]
+  const tgt = [(IMPACT[0] - .5) * BOX.w * push, 1.4 + (.5 - IMPACT[1]) * BOX.h * push * .5, Z0]
+  const P1 = [lerp(P0[0], tgt[0], push * .9), lerp(P0[1], tgt[1] + .1, push), lerp(P0[2], Z0 - BOX.d / 2 + .3, push ** 1.4)]
+  shot(P1, [tgt[0], tgt[1], Z0 + push * 6], lerp(34, 50, push), -.03 * Math.sin(c * .5))
+  post({ fog: .03, glitch: frozen ? .9 * (1 - sm((c - FRZ) / .45)) + (c > 4.75 && c < 5.25 ? .25 : 0) : 0, sat: frozen ? lerp(1, .15, fz) * (1 - sh) + sh : .35, exp: .9 + .35 * sm((c - 5.4) / .6), bloomS: .55 + .5 * sh, ca: .0012 + .004 * fz })
+  dcUpdate(c, sm((c - 5.4) / .6) * .6)
+  const L = V ? { x: W / 2, y: 1520, size: 78, st: .1 } : { x: W / 2, y: 930, size: 68 }
+  const words = sg.cut15 ? [1.15, 1.24, 1.33, 1.45, 2.82, 2.92, 3.45] : [1.25, 1.34, 1.43, 1.55, 3.6, 3.72, 4.22]
+  say('hook', V ? 'ماذا لو تعلّمت الشبكات\nخارج حدود {المحاكاة؟}' : 'ماذا لو تعلّمت الشبكات خارج حدود {المحاكاة؟}', lt, words, sg.cut15 ? 4.05 : 5.05, L)
+  { const ty = V ? 1520 : 930, hh = V ? 240 : 150, a = win(lt, 1.1, sg.cut15 ? 4.4 : 5.3, .3, .3) * .8; const gg = o2.createLinearGradient(0, ty - hh, 0, ty + hh); gg.addColorStop(0, 'rgba(7,5,12,0)'); gg.addColorStop(.5, `rgba(7,5,12,${a})`); gg.addColorStop(1, 'rgba(7,5,12,0)'); o2.fillStyle = gg; o2.fillRect(0, ty - hh, W, 2 * hh) }
+  eyebrow('sim', 'SIMULATION MODE', W / 2, V ? 300 : 80, win(c, .2, 4.4, .4, .3) * .8)
+}
+
+// ===================================================================== SCENE 2 — the infrastructure
+function sceneReveal(c, lt) {
+  only(DC); const power = sm((c - .1) / 2.2); dcUpdate(c, power, (sd, k, u) => sd > 0 && k === 8 && u === 6 && c > 3.6)
+  const fly = sm((c - 5.1) / 1.5)
+  const cm = keys([[0, { p: [0, 1.15, -1.2], l: [0, 1.25, 8] }], [5.1, { p: [-.05, 1.3, 2.9], l: [.05, 1.4, 12] }]], c)
+  const unit = [RACK.x - .5, .2 + 6 * .19, 1.5 + 8 * RACK.gap]
+  const p = cm.p.map((v, i) => lerp(v, unit[i] - [.55, 0, 0][i], fly ** 1.6)), l = cm.l.map((v, i) => lerp(v, unit[i], fly))
+  shot(p, l, lerp(40, 28, fly), -.035 + .03 * Math.sin(c * .6))
+  logoMat.uniforms.op.value = win(c, 1.0, 5.15, .7, .45); logoMat.uniforms.sweep.value = -.4 + (c - 1.3) * .7; logo3.position.set(0, 1.55 + .05 * Math.sin(c), 6.2)
+  post({ exp: 1 + .6 * (1 - sm(c / .5)) + 1.6 * sm((fly - .65) / .35), fade: 0, bloomS: .9 + .8 * sm((fly - .5) / .5) })
+  { const ty = V ? 1240 : 760, hh = V ? 260 : 150, a = win(c, 1.5, 5.1, .4, .4) * .7; const gg = o2.createLinearGradient(0, ty - hh, 0, ty + hh); gg.addColorStop(0, 'rgba(7,5,12,0)'); gg.addColorStop(.5, `rgba(7,5,12,${a})`); gg.addColorStop(1, 'rgba(7,5,12,0)'); o2.fillStyle = gg; o2.fillRect(0, ty - hh, W, 2 * hh) }
+  const L = V ? { x: W / 2, y: 1240, size: 70 } : { x: W / 2, y: 760, size: 60 }
+  say('reveal', V ? '{إترا}.. تأخذ تجربة تعلّم الشبكات\nإلى {مستوى آخر.}' : '{إترا}.. تأخذ تجربة تعلّم الشبكات إلى {مستوى آخر.}', lt, 1.75, 4.9, L)
+}
+
+// ===================================================================== SCENE 3 — the real lab
+async function sceneLab(c, lt, sg) {
+  only(DC, LAB); const t = c + 20
+  // which shot are we in
+  const SH = c < 1.95 ? 'screen1' : c < 4.25 ? 'rack' : c < 8.95 ? 'screen2' : c < 10.3 ? 'topoFix' : c < 11.9 ? 'screen3' : c < 12.62 ? 'screen4' : c < 13.6 ? 'topoPing' : 'screen5'
+  dcUpdate(t, SH === 'topoFix' || SH === 'topoPing' ? 0 : .75)
+  monitor.position.set(0, V ? 1.35 : 1.3, 6.3); monitor.rotation.set(0, 0, 0); monitor.scale.setScalar(MS)
+  TOPO.visible = SH.startsWith('topo'); heroRack.visible = SH === 'rack' || SH === 'screen1'
+  DC.visible = !SH.startsWith('topo')
+  const scroll = V ? (c < 1.6 ? 0 : c < 4.2 ? 120 : 330) : 0
+  if (SH.startsWith('screen')) await drawUI(c, scroll)
+  grow(fiberScr, 1)
+  const lit = i => sm((c - (2.0 + i * .38)) / .25)
+  ;['d1', 'core', 'd2'].forEach((id, i) => { setLeds(HDEV[id], t, lit(i), i * 9); HDEV[id].userData.strip.material.color.setHex(C.vio).multiplyScalar(.3 + 1.6 * lit(i)) })
+  ;['filler1', 'filler2', 'filler3', 'filler4'].forEach((id, i) => setLeds(HDEV[id], t, .45, 30 + i))
+  let fade = 0
+  if (SH === 'screen1') { // dive out of the server unit: the screen comes towards us in the aisle
+    const k = eo(c / 1.9)
+    shot([lerp(.6, 0, k), lerp(1.6, 1.35, k), lerp(9.5, V ? 3.2 : 3.6, k)], [0, monitor.position.y, 6.3], V ? 34 : 34, .02 * (1 - k))
+    fade = 1 - sm(c / .35)
+  } else if (SH === 'rack') { // macro along the hero rack as d1 · core · d2 come alive
+    const k = (c - 1.95) / 2.3
+    shot([lerp(-.75, -.35, k) * (V ? 1.3 : 1), lerp(1.55, 1.1, k), lerp(8.35, 8.7, k) - (V ? 1.1 : 0)], [0, lerp(1.4, 1.15, k), 10.05], V ? 30 : 30, -.05)
+  } else if (SH === 'screen2' || SH === 'screen3' || SH === 'screen4' || SH === 'screen5') {
+    const base = { screen2: [4.25, 8.95], screen3: [10.3, 11.9], screen4: [11.9, 12.62], screen5: [13.6, 15.2] }[SH], k = (c - base[0]) / (base[1] - base[0])
+    // close on the console while typing (h: console is the left half of the UI; v: the whole phone)
+    const fx = (V ? 0 : SH === 'screen5' ? 0 : SH === 'screen3' ? -.1 : -.75) * MS, fy = V ? (SH === 'screen5' ? 0 : -.1) : SH === 'screen5' ? 0 : .08
+    const dist = MS * (V ? (SH === 'screen5' ? 5.6 : 4.6) : SH === 'screen5' ? lerp(3.2, 3.9, k) : SH === 'screen3' ? 3.0 : 2.45 - .2 * k)
+    const sway = SH === 'screen2' ? lerp(-.35, -.15, k) : SH === 'screen3' ? lerp(.25, .1, k) : SH === 'screen4' ? lerp(-.2, -.25, k) : lerp(.15, .32, k)
+    const tgt = [fx * SCR.w / 2 * -1 + 0, monitor.position.y + fy, 6.3]
+    shot([tgt[0] + Math.sin(sway) * dist, tgt[1] + .12, 6.3 - Math.cos(sway) * dist], tgt, 32, 0)
+    if (SH === 'screen5') fade = 0
+  } else { // topology shots (3D): the fix, then the ping
+    const k = SH === 'topoFix' ? (c - 8.95) / 1.35 : (c - 12.62) / .98
+    const a = V ? (SH === 'topoFix' ? lerp(-1.05, -.9, k) : lerp(.95, 1.1, k)) : SH === 'topoFix' ? lerp(-.5, -.25, k) : lerp(.35, .5, k), dist = V ? 7.4 : 5.6
+    shot([Math.sin(a) * dist, V ? 3.0 : 2.2, 40 - Math.cos(a) * dist], [0, .2, 40], V ? 24 : 36)
+    ;['d1', 'core', 'd2'].forEach((id, i) => setLeds(TD[id], t, 1, i * 5))
+    const fixed = SH === 'topoPing' || c > 9.65
+    tLinks.a.material.color.setHex(C.lav).multiplyScalar(.8); tLinks.b.material.color.setHex(fixed ? C.lav : 0xff4d6d).multiplyScalar(fixed ? .9 + 1.5 * (1 - sm((c - 9.65) / .4)) * (SH === 'topoFix' ? 1 : 0) : .35 + .35 * Math.sin(c * 20))
+    if (SH === 'topoFix' && fixed) for (let j = 0; j < 3; j++) { pulse(tLinks.b.userData.curve, ((c - 9.65) * 1.6 + j / 3) % 1, 0xffffff, .3); pulse(tLinks.b.userData.curve, 1 - ((c - 9.65) * 1.6 + j / 3) % 1, C.lav, .25) }
+    if (SH === 'topoPing') for (let j = 0; j < 5; j++) { const u = (c - 12.66 - j * .075) / .5; if (u > 0 && u < 2) { pulse(tLinks.a.userData.curve, u, 0xffffff, .34, 4); pulse(tLinks.b.userData.curve, u - 1, 0xffffff, .34, 4) } }
+    TD.d2.userData.strip.material.color.setHex(C.vio).multiplyScalar(fixed ? 1.8 : .4); TD.core.userData.strip.material.color.setHex(C.vio).multiplyScalar(1.6); TD.d1.userData.strip.material.color.setHex(C.vio).multiplyScalar(1.6)
+  }
+  post({ env: SH.startsWith('topo') ? .18 : .45, exp: SH.startsWith('screen') ? 1 : 1.05, bloomS: SH.startsWith('screen') ? .55 : .95, fade, fadeCol: 0xffffff, fog: SH.startsWith('topo') ? .02 : .045 })
+  // labels and captions
+  ovReset()
+  if (SH === 'rack') ['d1', 'core', 'd2'].forEach((id, i) => { const p = HDEV[id].position; tag(`${id.toUpperCase()} · Cisco IOL`, [heroRack.position.x - (V ? .3 : .95), p.y + .12, heroRack.position.z - .5], lit(i)) })
+  if (SH === 'topoFix') { tag('core(config-router)# network 10.255.2.0 0.0.0.3 area 0', [0, 1.0, 40], win(c, 9.0, 10.3, .2, .1), { size: V ? 22 : 18 }); tag(c > 9.65 ? 'OSPF · FULL' : 'Area 1 ≠ Area 0', [1.2, .62, 40], win(c, 9.1, 10.3, .2, .1), { col: c > 9.65 ? '#CFFFE3' : '#FFB3C0' }) }
+  if (SH === 'topoPing') { tag('ping 10.10.20.1', [-2.4, .85, 40], win(c, 12.62, 13.6, .15, .1)); tag('!!!!!  100%', [2.4, .85, 40], win(c, 13.05, 13.6, .15, .1), { col: '#CFFFE3' }) }
+  ;['d1', 'core', 'd2'].forEach(id => { if (SH.startsWith('topo')) tag(id.toUpperCase(), [TD[id].position.x, -.0, 40 - .9], 1, { size: V ? 24 : 18 }) })
+  const R2 = V ? { x: W / 2, y: 210, size: 84, align: 'center', weight: 900 } : { x: 1840, y: 900, size: 84, align: 'right', weight: 900 }
+  if (sg.cut15) {
+    say('lab1', 'سيرفرات {حقيقية.}', lt, 1.0, 2.35, V ? R2 : { ...R2, x: W / 2, y: 930, align: 'center' })
+    say('lab2', 'أوامر {فعلية.}', lt, 2.5, 5.2, V ? R2 : { ...R2, x: W / 2, y: 960, align: 'center', size: 76 })
+  } else {
+    say('lab1', 'سيرفرات {حقيقية.}', lt, 2.05, 4.15, V ? R2 : { ...R2, x: W / 2, y: 930, align: 'center' })
+    say('lab2', 'أوامر {فعلية.}', lt, 5.25, 8.7, V ? R2 : { ...R2, x: W / 2, y: 970, align: 'center', size: 76 })
+    say('lab3', V ? 'تجربة عملية\nتتجاوز {المحاكاة.}' : 'تجربة عملية تتجاوز {المحاكاة.}', lt, 14.05, 15.1, V ? { ...R2, y: 250, size: 76 } : { x: W / 2, y: 975, size: 70, weight: 900 })
+  }
+  if (!V) { const a = .8 * Math.max(win(lt, sg.cut15 ? .9 : 1.95, sg.cut15 ? 2.5 : 4.3), win(lt, sg.cut15 ? 2.4 : 5.15, sg.cut15 ? 5.4 : 8.9), sg.cut15 ? 0 : win(lt, 13.95, 16)); if (a > 0) { const gg = o2.createLinearGradient(0, H * .68, 0, H); gg.addColorStop(0, 'rgba(7,5,12,0)'); gg.addColorStop(1, `rgba(7,5,12,${a})`); o2.fillStyle = gg; o2.fillRect(0, H * .68, W, H * .32) } }
+  if (V) { const a = .85; const gg = o2.createLinearGradient(0, 0, 0, 460); gg.addColorStop(0, `rgba(7,5,12,${a})`); gg.addColorStop(1, 'rgba(7,5,12,0)'); o2.fillStyle = gg; o2.fillRect(0, 0, W, 460) }
+  eyebrow('lab', 'ETRA NETWORK LABS  ·  CISCO IOL', V ? W / 2 : W / 2, V ? 150 : 50, (SH === 'screen1' ? win(c, .5, 1.95, .3, .2) : 0) * .85)
+}
+
+// ===================================================================== SCENE 4 — the journey
+function sceneJourney(c, lt) {
+  only(NETW); const t = c
+  const yaw = lerp(-.5, .3, sm(c / 13.5)), dist = (lerp(6.5, 9.2, eio((c - 3.4) / 2.6)) - (c < 3.4 ? 2.2 * (1 - c / 3.4) : 0)) * (V ? 1.08 : 1)
+  const tg = [V ? 0 : .9, .1, 81.4]
+  shot([tg[0] + Math.sin(yaw) * dist, 4.4 + (V ? 2.5 : 0) - (c < 3.4 ? 1.2 * (1 - c / 3.4) : 0), tg[2] - Math.cos(yaw) * dist], tg, V ? 40 : 36, -.02)
+  const appear = { p2: 3.62, s1: 4.7, r1: 5.0, r2: 5.25, s2: 5.5, p1: 5.75, p3: 5.95, p4: 6.15 }
+  const vlanOn = sm((c - 7.35) / .5), ospf = sm((c - 8.35) / .4), sec = sm((c - 9.3) / .4), fault = c > 10.9 && c < 12.25
+  for (const k in ND) { const e = eback((c - appear[k]) / .55); ND[k].visible = e > 0; ND[k].scale.setScalar(Math.max(.001, e)); ND[k].position.y = (1 - clamp((c - appear[k]) / .35)) * .8
+    setLeds(ND[k], t, 1, k.length * 3 + k.charCodeAt(1))
+    if (ND[k].userData.disp) ND[k].userData.disp.material.color.copy(vlanOn > 0 ? new THREE.Color(C.vio).lerp(VLANC[PCV[k]], vlanOn) : new THREE.Color(C.vio)).multiplyScalar(1.1)
+    if (ND[k].userData.strip) ND[k].userData.strip.material.color.setHex(C.vio).multiplyScalar(k[0] === 'r' ? 1.5 + 2 * ospf : 1.6) }
+  NLINKS.forEach(f => { const [a, b] = f.userData.ab, k = clamp((c - Math.max(appear[a], appear[b]) - .2) / .45); grow(f, k)
+    let col = new THREE.Color(C.lav).multiplyScalar(.7)
+    if (b[0] === 'p') col = new THREE.Color(C.lav).lerp(VLANC[PCV[b]], vlanOn).multiplyScalar(.9)
+    if (a === 's1' && b === 's2') col = new THREE.Color(VLANC[10]).multiplyScalar(.9 * (vlanOn > 0 ? 1 : .8))
+    if (fault && a === 's1' && b === 'p2') col = new THREE.Color(0xff4d6d).multiplyScalar(.4 + .5 * (Math.sin(c * 18) > 0 ? 1 : 0))
+    const fixed = sm((c - 12.25) / .25) * (1 - sm((c - 13) / .4)); if (a === 's1' && b === 'p2' && fixed > 0) col.lerp(new THREE.Color(0x40ff9a).multiplyScalar(2), fixed)
+    f.material.color.copy(col) })
+  grow(trunkB, vlanOn); trunkB.material.color.copy(VLANC[20]).multiplyScalar(.9)
+  // routed packet p1 → s1 → r1 → r2 → s2 → p4 and OSPF hellos
+  if (ospf > 0 && c < 10.9) { const path = [['s1', 'p1', 1], ['r1', 's1', 1], ['r1', 'r2', 0], ['r2', 's2', 0], ['s2', 'p4', 0]], u = ((c - 8.4) / 1.6) % 1 * path.length, i = Math.floor(u)
+    const [a, b, rev] = path[i], f = NLINKS.find(x => x.userData.ab[0] === a && x.userData.ab[1] === b); pulse(f.userData.curve, rev ? 1 - (u - i) : u - i, 0xffffff, .38, 3.5 * ospf)
+    const fr = NLINKS[0]; for (let h = 0; h < 2; h++) pulse(fr.userData.curve, h ? 1 - ((c * .9) % 1) : (c * .9 + .5) % 1, C.lav, .26, 2.5 * ospf) }
+  // BPDU Guard: a frame from an unknown switch bounces off the user port
+  shield.position.set(NET.p4[0] - .2, .45, NET.p4[2] - .45); shield.visible = sec > 0 && c < 11.0; shield.scale.setScalar(.01 + .99 * eback((c - 9.3) / .5)); shield.rotation.z = c * .6
+  if (sec > 0 && c < 11) { const v = ((c - 9.35) / 1.1) % 1, uu = v < .6 ? v / .6 : 1 - (v - .6) / .4 * .4, A = new THREE.Vector3(4.6, .4, 5.4), B = shield.position
+    const s = pulsePool[pulseN++ % pulsePool.length]; s.visible = true; s.position.copy(A.clone().lerp(B, uu * .95)); s.material.color.setHex(0xff4d6d).multiplyScalar(3); s.scale.setScalar(.42) }
+  startDot.position.set(NET.p2[0], .5, NET.p2[2]); startDot.visible = c > 3.1 && c < 4.6; startDot.scale.setScalar(.01 + 2.2 * eback((c - 3.3) / .5) * (1 - sm((c - 4.1) / .5)))
+  netLight.intensity = 26 * sm((c - 3.4) / 1); netLight2.intensity = 14 * sm((c - 4) / 1)
+  netFloor.material.uniforms.op.value = .35 + .65 * sm((c - 3.2) / 1.5)
+  post({ env: .22, fog: .02, bloomS: .95, exp: 1.05, fade: 1 - sm(lt / .35) })
+  ovReset()
+  const ipA = sm((c - 5.7) / .4) * (1 - sm((c - 7.2) / .3)), IP = { p1: '192.168.10.11', p2: '192.168.10.12', p3: '192.168.10.75', p4: '192.168.10.76' }
+  for (const k in IP) tag(IP[k], [NET[k][0], 1.0, NET[k][2]], ipA)
+  tag('VLAN 10', [NET.p1[0], 1.0, NET.p1[2]], win(c, 7.5, 10.8, .3, .4), { col: '#E9D6FF' }); tag('VLAN 20', [NET.p2[0], 1.0, NET.p2[2]], win(c, 7.6, 10.8, .3, .4), { col: '#CFF4FF' })
+  tag('802.1Q Trunk', [0, .65, 1.65], win(c, 7.7, 10.8, .3, .4)); tag('OSPF · Area 0', [0, .85, -.4], win(c, 8.5, 12.8, .3, .4))
+  tag('BPDU Guard', [NET.p4[0] - .2, 1.15, NET.p4[2] - .45], win(c, 9.5, 11.0, .25, .3)); tag('Et0/2  down', [-1.75, 1.0, 2.5], win(c, 11.0, 12.25, .2, .15), { col: '#FFB3C0' }); tag('Et0/2  up', [-1.75, 1.0, 2.5], win(c, 12.25, 13.3, .15, .3), { col: '#CFFFE3' })
+  // subnetting bar
+  const sb = win(c, 5.85, 7.3, .3, .35)
+  if (sb > 0) { const bw = V ? 880 : 860, bx = W / 2 - bw / 2, by = V ? 1500 : 920, sp = eio((c - 6.3) / .5); o2.save(); o2.globalAlpha = sb; o2.font = `700 ${V ? 30 : 26}px "JetBrains Mono", ui-monospace, monospace`; o2.textAlign = 'center'; o2.direction = 'ltr'
+    const subs = ['.0/26', '.64/26', '.128/26', '.192/26']
+    for (let i = 0; i < 4; i++) { const w4 = bw / 4, gap = sp * 16, x = bx + i * w4 + gap / 2 + (i - 1.5) * sp * 12; const gg = o2.createLinearGradient(x, 0, x + w4, 0); gg.addColorStop(0, 'rgba(82,52,183,.92)'); gg.addColorStop(1, 'rgba(158,89,205,.92)'); o2.fillStyle = gg; o2.beginPath(); o2.roundRect(x, by, w4 - gap, 62, 14); o2.fill(); o2.fillStyle = `rgba(255,255,255,${sp})`; o2.fillText(subs[i], x + (w4 - gap) / 2, by + 41) }
+    o2.fillStyle = `rgba(255,255,255,${1 - sp})`; o2.fillText('192.168.10.0/24', W / 2, by + 41); o2.restore() }
+  const CH = [['تصميم العناوين', 'IP · Subnetting', 5.7], ['تقسيم الشبكة', 'VLANs · Trunking', 7.37], ['التوجيه', 'Static · OSPF', 8.37], ['الاستقرار والحماية', 'STP · BPDU Guard', 9.31], ['اكتشاف الأعطال وحلّها', 'Troubleshooting', 10.9]]
+  CH.forEach(([l, s, t0], i) => { const on = eback((c - t0) / .5), next = CH[i + 1] ? CH[i + 1][2] : 99, out = 1 - sm((c - 13.0) / .4)
+    if (V) chip('j' + i, l, s, W / 2, 1640, on > 0 && c < next + .3 ? out * clamp(on) * (c < next ? 1 : 1 - sm((c - next) / .3)) : 0, .8 + .2 * clamp(on), 38)
+    else chip('j' + i, l, s, 1590, 240 + i * 104, out * clamp(on) * (c < next ? 1 : .55), .85 + .15 * clamp(on), 30) })
+  const L = V ? { x: W / 2, y: 300, size: 64 } : { x: W / 2, y: 130, size: 54 }
+  say('j1', V ? 'معسكر أساسيات\nشبكات المؤسسات' : 'معسكر أساسيات شبكات المؤسسات', lt, .3, 2.8, L)
+  say('j2', 'تبدأ من {الصفر}', lt, [3.1, 3.5, 3.64], 4.55, { ...L, y: V ? 560 : 300, size: V ? 96 : 84, weight: 900 })
+}
+
+// ===================================================================== SCENE 5 — days, first command, the enterprise
+function sceneProject(c, lt) {
+  only(TIER, DC); const t = c
+  DC.visible = c < 4.5; dcUpdate(t, .6)
+  if (c < 6.1) { // big numbers floating in the data centre, then the first command
+    const k = c / 6.1; shot([lerp(-.3, .3, k), 1.3, lerp(4.5, 6.0, k)], [0, 1.25, 14], 40, -.02)
+    TIER.visible = false
+  } else {
+    const yaw = lerp(-.32, .3, sm((c - 6) / 6.8)), dist = lerp(8.4, 10.4, sm((c - 6) / 3)) * (V ? 1.08 : 1)
+    TIER.position.set(0, 0, 120)
+    shot([Math.sin(yaw) * dist + (V ? 0 : .5), 4.4 + (V ? 2 : 0), 121.4 - Math.cos(yaw) * dist], [V ? 0 : .5, 1.35, 121.4], V ? 42 : 36, -.02)
+  }
+  const live = sm((c - 8.6) / .8)
+  for (const k in TN) { const { d } = TN[k], e = eback((c - TAPPEAR(k)) / .5); d.visible = e > 0; d.scale.setScalar(Math.max(.001, e)); d.position.y = TN[k].p[1] + (1 - clamp((c - TAPPEAR(k)) / .4)) * 1.6
+    setLeds(d, t, 1, k.charCodeAt(0) + k.length * 7); if (d.userData.strip) d.userData.strip.material.color.setHex(C.vio).multiplyScalar(1.4 + 1.4 * live) }
+  TLINKS.forEach((f, i) => { const [a, b] = f.userData.ab, k = clamp((c - Math.max(TAPPEAR(a), TAPPEAR(b)) - .2) / .35); grow(f, k)
+    if (live > 0 && k >= 1) pulse(f.userData.curve, (c * (.35 + hash(i) * .3) + hash(i * 3)) % 1, TN[b].p[3] === 'pc' ? VLANC[TN[b].p[4]].getHex() : 0xffffff, .2, 2.6 * live) })
+  tierFloor.material.uniforms.op.value = sm((c - 6.1) / .6)
+  post({ env: .25, fog: c < 6.1 ? .05 : .018, bloomS: .95, exp: 1.05, fade: Math.max(1 - sm(lt / .3), c > 5.85 && c < 6.35 ? 1 - Math.abs(c - 6.1) / .25 : 0) })
+  ovReset()
+  // five days · fifteen live hours
+  if (c < 4.4) { const cx = W / 2, cy = V ? 860 : 470
+    say('d5', '5', lt, [.42], 4.2, { x: V ? cx + 230 : cx + 380, y: cy, size: V ? 260 : 250, weight: 900 })
+    say('d5l', 'أيام', lt, .86, 4.2, { x: V ? cx + 230 : cx + 380, y: cy + (V ? 185 : 165), size: V ? 58 : 54 })
+    say('d15', '{15}', lt, [1.55], 4.2, { x: V ? cx - 200 : cx - 300, y: cy, size: V ? 260 : 250, weight: 900 })
+    say('d15l', 'ساعة تدريبية مباشرة', lt, 2.4, 4.2, { x: V ? cx - 200 : cx - 300, y: cy + (V ? 185 : 165), size: V ? 50 : 50, st: .12 })
+    if (CAPS.d15) CAPS.d15.words[0].textContent = c > 1.4 && c < 2.7 ? String(Math.round(15 * eio((c - 1.55) / 1.1))) : '15'
+    const dA = win(c, .2, 4.35, .3, .4), bw = V ? 820 : 1100, bx = cx - bw / 2, by = V ? 1200 : 800
+    for (let i = 0; i < 5; i++) { const k = sm((c - (.5 + i * .14)) / .3), x = bx + bw - (i + 1) * bw / 5 + 8; o2.save(); o2.globalAlpha = dA; o2.fillStyle = k > .5 ? '#B682D9' : '#2c2440'; o2.shadowColor = '#9E59CD'; o2.shadowBlur = 24 * k; o2.beginPath(); o2.roundRect(x, by, bw / 5 - 16, 12, 6); o2.fill(); o2.shadowBlur = 0
+      o2.font = `500 ${V ? 30 : 26}px Thmanyah`; o2.fillStyle = '#C59BEF'; o2.textAlign = 'center'; o2.fillText(`اليوم ${i + 1}`, x + (bw / 5 - 16) / 2, by + (V ? 60 : 52)); o2.restore() } }
+  // the first command
+  const cmdA = win(c, 4.45, 6.25, .3, .2)
+  if (cmdA > 0) { const fs = V ? 64 : 72, typed = 'enable'.slice(0, Math.floor(clamp((c - 4.75) / .45) * 6 + .001)), done = c > 5.35, y0 = V ? 960 : 560
+    o2.save(); o2.globalAlpha = cmdA; o2.font = `700 ${fs}px "JetBrains Mono", ui-monospace, monospace`; o2.direction = 'ltr'; o2.textAlign = 'left'
+    const zoom = 1 + 2.5 * sm((c - 5.75) / .5) ** 2; o2.translate(W / 2, y0); o2.scale(zoom, zoom); o2.translate(-W / 2, -y0)
+    const w1 = o2.measureText('Router> enable').width, x0 = W / 2 - w1 / 2; o2.shadowColor = '#9E59CD'; o2.shadowBlur = 30
+    o2.fillStyle = '#C59BEF'; o2.fillText('Router> ', x0, y0); o2.fillStyle = '#FFFFFF'; o2.fillText(typed, x0 + o2.measureText('Router> ').width, y0)
+    if (!done) o2.fillRect(x0 + o2.measureText('Router> ' + typed).width + 6, y0 - fs * .8, fs * .5, fs * .95)
+    if (done) { o2.fillStyle = `rgba(197,155,239,${sm((c - 5.35) / .2)})`; o2.fillText('Router#', x0, y0 + fs * 1.4) } o2.restore() }
+  if (c > 6.1) { const tl = (ar, en, k, a) => { const p0 = TN[k].p, p = proj([p0[0] + (V ? .6 : 1.1), p0[1] + .25, p0[2] + 120]); if (!p.ok || a <= 0) return
+      o2.save(); o2.globalAlpha = a; o2.textAlign = 'right'; o2.font = `700 ${V ? 34 : 30}px Thmanyah`; o2.fillStyle = '#fff'; o2.fillText(ar, p.x - 26, p.y); o2.font = `500 ${V ? 22 : 19}px "JetBrains Mono", ui-monospace, monospace`; o2.fillStyle = '#C59BEF'; o2.direction = 'ltr'; o2.fillText(en, p.x - 26, p.y + (V ? 32 : 28)); o2.restore() }
+    const tA = k => win(c, TAPPEAR(k) + .25, 12.3, .3, .5)
+    if (!V) { tl('النواة', 'Core', 'c2', tA('c2')); tl('التوزيع', 'Distribution', 'd2', tA('d2')); tl('الوصول', 'Access', 'a2', tA('a2')) }
+    else chip('tc', 'النواة · التوزيع · الوصول', 'Three-Tier', W / 2, 1560, win(c, 7.3, 12.3, .3, .5), 1, 36)
+    const lgA = win(c, 8.0, 12.3, .3, .5); if (lgA > 0) { o2.save(); o2.globalAlpha = lgA; o2.font = `700 ${V ? 26 : 22}px "JetBrains Mono", ui-monospace, monospace`; o2.direction = 'ltr'; o2.textAlign = 'left'; const lx = V ? W / 2 - 330 : 80, ly = V ? 1660 : H - 80
+      ;[10, 20, 30].forEach((v, i) => { const x = lx + i * (V ? 230 : 190); o2.fillStyle = '#' + VLANC[v].getHexString(); o2.beginPath(); o2.arc(x + 10, ly - 8, 9, 0, 7); o2.fill(); o2.fillStyle = 'rgba(255,255,255,.9)'; o2.fillText(`VLAN ${v}`, x + 30, ly) }); o2.restore() } }
+  const L = V ? { x: W / 2, y: 330, size: 62 } : { x: W / 2, y: 120, size: 56 }
+  say('p1', V ? 'من أول {أمر} تكتبه،\nإلى أول شبكة {مؤسسة} تبنيها.' : 'من أول {أمر} تكتبه، إلى أول شبكة {مؤسسة} تبنيها.', lt, [4.55, 4.75, 4.95, 5.2, 6.15, 6.35, 6.85, 7.3, 7.8], 8.85, L)
+  const k1 = eback((c - 9.55) / .5), k2 = eback((c - 11.75) / .5), out = 1 - sm((c - 12.3) / .35)
+  if (V) { chip('n1', 'لا تحتاج خبرة سابقة', '', W / 2, 330, clamp(k1) * out, .9 + .1 * clamp(k1), 46); chip('n2', 'ولا أجهزة شبكات تشتريها', '', W / 2, 455, clamp(k2) * out, .9 + .1 * clamp(k2), 46) }
+  else { chip('n1', 'لا تحتاج خبرة سابقة', '', W / 2 + 290, 110, clamp(k1) * out, .9 + .1 * clamp(k1), 38); chip('n2', 'ولا أجهزة شبكات تشتريها', '', W / 2 - 310, 110, clamp(k2) * out, .9 + .1 * clamp(k2), 38) }
+}
+
+// ===================================================================== SCENE 6 — call to action
+function sceneCTA(c, lt, sg) {
+  only(TIER); const t = c + 40
+  TIER.position.set(0, 0, 120)
+  for (const k in TN) { const { d } = TN[k]; d.visible = true; d.scale.setScalar(1); d.position.y = TN[k].p[1]; setLeds(d, t, 1, k.length) }
+  TLINKS.forEach((f, i) => { grow(f, 1); pulse(f.userData.curve, (t * (.35 + hash(i) * .3) + hash(i * 3)) % 1, TN[f.userData.ab[1]].p[3] === 'pc' ? VLANC[TN[f.userData.ab[1]].p[4]].getHex() : 0xffffff, .2, 2.2) })
+  tierFloor.material.uniforms.op.value = .6
+  const yaw = .55 + c * .025
+  shot([Math.sin(yaw) * 16, 7.5 + (V ? 4 : 0), 121.4 - Math.cos(yaw) * 16], [0, V ? 3.2 : 2.6, 121.4], V ? 40 : 34)
+  post({ env: .25, fog: .03, bloomS: 1.0, exp: .55, fade: 1 - sm(lt / .4) })
+  ovReset(); o2.fillStyle = 'rgba(7,5,12,.35)'; o2.fillRect(0, 0, W, H)
+  const short = !!sg.cut15, lg = $('logo'), lw = V ? 480 : 420
+  lg.style.display = 'block'; lg.style.width = lw + 'px'; lg.style.opacity = sm((c - .1) / .6); lg.style.filter = 'drop-shadow(0 0 30px rgba(158,89,205,.7))'
+  lg.style.transform = `translate(${W / 2 - lw / 2}px, ${(V ? 420 : 140) - 24 * (1 - eo(c / .8))}px)`
+  const TY = V ? { t: 760, f: 960, g: 1170, u: 1480 } : { t: 380, f: 500, g: 650, u: 860 }
+  say('c1', V ? 'معسكر إترا\nلأساسيات شبكات المؤسسات' : 'معسكر إترا لأساسيات شبكات المؤسسات', lt, .45, 99, { x: W / 2, y: TY.t, size: V ? 82 : 78, weight: 900, st: .1 })
+  say('c2', '15 ساعة تدريبية  |  5 أيام  |  تطبيق عملي', lt, 1.85, 99, { x: W / 2, y: TY.f, size: V ? 42 : 40, weight: 500, alpha: .92, st: .06 })
+  if (!short) say('c3', V ? 'لا تكتفِ بتعلّم الشبكات…\n{ابدأ ببنائها.}' : 'لا تكتفِ بتعلّم الشبكات… {ابدأ ببنائها.}', lt, [4.42, 4.58, 5.0, 5.5, 6.52, 6.98], 99, { x: W / 2, y: TY.g, size: V ? 72 : 64 })
+  const U = short ? 2.45 : 8.45
+  say('c4', 'سجّل الآن عبر:', lt, U, 99, { x: W / 2, y: TY.u - (V ? 112 : 98), size: V ? 42 : 38, weight: 500, alpha: .85 })
+  const k = eback((lt - U - .25) / .6)
+  if (k > 0) { const pw = V ? 520 : 470, ph = V ? 120 : 106, x = W / 2 - pw / 2 * k, y = TY.u - ph / 2
+    o2.save(); o2.globalAlpha = clamp(k); o2.shadowColor = 'rgba(158,89,205,.9)'; o2.shadowBlur = 50; const gg = o2.createLinearGradient(x, 0, x + pw, 0); gg.addColorStop(0, '#5234B7'); gg.addColorStop(1, '#9E59CD'); o2.fillStyle = gg; o2.beginPath(); o2.roundRect(x, y, pw * k, ph, ph / 2); o2.fill(); o2.shadowBlur = 0
+    const shn = ((lt - U) * .5) % 1.6; if (shn < 1) { o2.save(); o2.clip(); const sx = x + pw * (shn * 1.6 - .3), s2 = o2.createLinearGradient(sx - 90, 0, sx + 90, 0); s2.addColorStop(0, 'rgba(255,255,255,0)'); s2.addColorStop(.5, 'rgba(255,255,255,.38)'); s2.addColorStop(1, 'rgba(255,255,255,0)'); o2.fillStyle = s2; o2.fillRect(sx - 90, y, 180, ph); o2.restore() }
+    o2.font = `900 ${V ? 70 : 64}px Thmanyah`; o2.fillStyle = '#fff'; o2.textAlign = 'center'; o2.direction = 'ltr'; o2.fillText('etra.sa', W / 2, TY.u + (V ? 24 : 22)); o2.restore() }
+}
+
+// ===================================================================== sound cue sheet (picture-derived)
+function sceneCues(scn) {
+  const C2 = [], L = [], short = CUT === '15'
+  if (scn === 'hook') { C2.push(['room', 0, 6], ['tick', .55], ['drag', .55, 1.6], ['blip_toy', 2.25], ['blip_toy', 3.45], ['lag', 3.62, 6], ['freeze', 4.22], ['crack', 4.75], ['shatter', 5.25], ['whoosh_in', 5.0]); L.push(['txt', short ? 1.15 : 1.25], ['txt', short ? 2.82 : 3.6]) }
+  else if (scn === 'reveal') { C2.push(['boom', .02], ['power', .12, 2.2], ['hum', .1, 6.6], ['logo', 1.0], ['riser', 5.0, 1.45], ['flash', 6.4]); L.push(['txt', 1.75]) }
+  else if (scn === 'lab') {
+    C2.push(['emerge', 0], ['ui', .9], ['click', 1.5], ['boot', 1.65, .3], ['whoosh_soft', 1.95], ['led', 2.0], ['led', 2.38], ['led', 2.76], ['hum', 1.95, 2.3], ['whoosh_soft', 4.25])
+    for (const k in TABS) C2.push(['click', TABS[k]])
+    for (const st of STEPS) { for (let i = 0; i < st.cmd.length; i++) C2.push(['key', st.t0 + (i + .5) * (st.te - st.t0) / st.cmd.length, hash(st.i * 31 + i)]); C2.push(['enter', st.send], ['data', st.send + .02], ['resp', st.out]) }
+    C2.push(['hl', 7.95], ['whoosh_soft', 8.95], ['fix', 9.65], ['hello', 9.9], ['whoosh_soft', 10.3], ['full', 11.3], ['whoosh_soft', 12.62])
+    for (let j = 0; j < 5; j++) C2.push(['beep', 12.66 + j * .075 + .5])
+    C2.push(['whoosh_soft', 13.6], ['click', 13.9], ['grading', 13.96], ['success', 14.31])
+    L.push(['txt', short ? 1.0 : 2.05], ['txt', short ? 2.5 : 5.25]); if (!short) L.push(['txt', 14.05]) }
+  else if (scn === 'journey') { C2.push(['dot', 3.62]); for (const [n, t] of Object.entries({ s1: 4.7, r1: 5.0, r2: 5.25, s2: 5.5, p1: 5.75, p3: 5.95, p4: 6.15 })) C2.push(['pop3d', t])
+    C2.push(['split', 6.3], ['paint', 7.35], ['route', 8.4], ['hello', 8.6], ['hello', 9.15], ['block', 10.0], ['error', 10.9], ['scan', 11.0, 1.2], ['fix', 12.25]); [5.7, 7.37, 8.37, 9.31, 10.9].forEach(t => C2.push(['chip', t])); L.push(['txt', .3], ['txt', 3.1]) }
+  else if (scn === 'project') { C2.push(['hit', .42], ['hit', 1.55], ['count', 1.55, 1.1, 15]); for (let i = 0; i < 5; i++) C2.push(['tick', .5 + i * .14])
+    for (let i = 0; i < 6; i++) C2.push(['key', 4.75 + (i + .5) * .075, hash(i * 7)]); C2.push(['enter', 5.32], ['riser', 4.9, 1.2], ['boom', 6.1])
+    for (const k of ['c1', 'c2', 'd1', 'd2', 'a1', 'a2']) C2.push(['thud', TAPPEAR(k) + .3]); for (let i = 0; i < 12; i++) C2.push(['pc', TAPPEAR('h' + i) + .25]); C2.push(['alive', 8.6, 3.6], ['chip', 9.55], ['chip', 11.75]); L.push(['txt', 4.55], ['txt', 6.15]) }
+  else if (scn === 'cta') { const U = short ? 2.45 : 8.45; C2.push(['impact_soft', .02], ['logo', .12]); L.push(['txt', .45], ['txt', 1.85]); if (!short) L.push(['txt', 4.4], ['sting_final', 6.95]); L.push(['url', U + .25]); if (short) L.push(['sting_final', U + .2]) }
+  return { C: C2, L }
+}
+window.CUES = () => { const sfx = []
+  for (const sg of TL.segments) { const { C: C2, L } = sceneCues(sg.scene), w = sg.warp
+    const inv = c => { if (!w) return c; for (let i = 1; i < w.length; i++) { const [a0, b0] = w[i - 1], [a1, b1] = w[i]; if (c >= b0 && c <= b1) { const s = (a1 - a0) / (b1 - b0); return s < .35 ? null : a0 + (c - b0) * s } } return null }
+    for (const cue of C2) { const l = inv(cue[1]); if (l == null) continue; const t = sg.start + l; if (t >= sg.end) continue; const x = cue.slice(); x[1] = +t.toFixed(3); if (typeof x[2] === 'number' && ['room', 'lag', 'drag', 'power', 'hum', 'boot', 'scan', 'alive', 'riser'].includes(x[0])) x[2] = Math.min(x[2], sg.end - t); sfx.push(x) }
+    for (const cue of L) { const t = sg.start + cue[1]; if (t < sg.end) { const x = cue.slice(); x[1] = +t.toFixed(3); sfx.push(x) } } }
+  sfx.sort((a, b) => a[1] - b[1])
+  return { id: TL.id, duration: TL.duration, bpm: TL.bpm, voPrefix: TL.voPrefix, vo: TL.vo, music: TL.music, segments: TL.segments.map(({ scene, start, end }) => ({ scene, start, end })), sfx } }
+
+// ===================================================================== driver
+const SCENES = { hook: sceneHook, reveal: sceneReveal, lab: sceneLab, journey: sceneJourney, project: sceneProject, cta: sceneCTA }
+window.META = { duration: TL.duration, format: FORMAT, cut: CUT, W, H, DPR }
+window.READY = (async () => {
+  await Promise.all([400, 500, 700, 900].map(w => document.fonts.load(`${w} 40px Thmanyah`, 'إترا ETRA')))
+  await document.fonts.load('700 20px "JetBrains Mono"', 'show ip ospf')
+  await $('logo').decode(); await new Promise(r => { if (logoTex.image) r(); else logoTex.onUpdate = r; setTimeout(r, 3000) })
+  const j = await (await fetch(`../work/ui-${V ? 'v' : 'h'}/states.json`)).json(); UI = j; UI.byName = Object.fromEntries(j.states.map(s => [s.name, s]))
+  await img('list'); R.compile(scene, cam)
+  return true
+})()
+window.renderAt = async t => {
+  logoMat.uniforms.op.value = 0
+  const sg = TL.segments.find(s => t >= s.start && t < s.end) || TL.segments[TL.segments.length - 1]
+  const lt = t - sg.start, c = warpOf(sg.warp, lt); sg.cut15 = CUT === '15'
+  $('logo').style.display = 'none'; ovReset()
+  finalPass.uniforms.time.value = t
+  DUST.position.copy(cam.position).multiplyScalar(0)
+  await SCENES[sg.scene](c, lt, sg)
+  DUST.position.set(cam.position.x * .0, 0, cam.position.z - 10); DUST.rotation.y = t * .02
+  if (t < .35) finalPass.uniforms.fade.value = Math.max(finalPass.uniforms.fade.value, 1 - sm(t / .35))
+  composer.render()
+  hideUnshown()
+}
+</script>
+</body>
+</html>
