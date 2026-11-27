@@ -10,10 +10,10 @@ from PIL import Image, ImageDraw, ImageFont
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = [(4.4, '01-simulator-freeze', '00:04 The simulator freezes'), (5.6, '02-shatter', '00:05 Beyond the simulation'),
          (8.5, '03-infrastructure', '00:08 ETRA infrastructure'), (15.5, '04-real-servers', '00:15 3 Cisco IOL devices boot'),
-         (20.0, '05-real-commands', '00:20 Real Cisco CLI'), (24.0, '06-ospf-full', '00:24 OSPF neighbor FULL'),
-         (26.9, '07-graded', '00:27 Graded 100/100'), (34.5, '08-subnetting', '00:34 IP & Subnetting'),
+         (20.0, '05-real-commands', '00:20 Real Cisco CLI'), (24.5, '06-ospf-full', '00:24 OSPF neighbor FULL'),
+         (27.5, '07-graded', '00:27 Graded 100/100'), (34.5, '08-subnetting', '00:34 IP & Subnetting'),
          (38.4, '09-security', '00:38 STP · BPDU Guard'), (40.2, '10-troubleshooting', '00:40 Troubleshooting'),
-         (43.5, '11-days', '00:43 5 days · 15 hours'), (49.5, '12-three-tier', '00:49 Three-Tier build'),
+         (45.0, '11-days', '00:45 5 days · 15 hours'), (49.5, '12-three-tier', '00:49 Three-Tier build'),
          (52.6, '13-network-live', '00:52 Enterprise network'), (65.0, '14-end-card', '01:05 End card')]
 if '--times' in sys.argv:
     print(','.join(str(t) for t, _, _ in SHOTS)); sys.exit()

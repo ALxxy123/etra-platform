@@ -500,9 +500,9 @@ const LAB_STEPS = [
   ['core', 'end', 9.05, 20, 1],
   ['core', 'write memory', 9.35, 34, 3],
   ['d2', 'show ip ospf neighbor', 10.35, 34, 3],
-  ['d1', 'ping 10.10.20.1', 11.85, 34, 5],
+  ['d1', 'ping 10.10.20.1', 12.35, 40, 5],
 ]
-const TABSW = { 0: 3.5, 1: 5.15, 7: 10.05, 8: 11.55 }
+const TABSW = { 0: 3.5, 1: 5.15, 7: 10.05, 8: 12.15 }
 const SEND_GAP = .12, BUSY = .2
 function labTimes() {
   return LAB_STEPS.map(([node, cmd, t0, cps, lines], i) => { const te = t0 + cmd.length / cps; return { i, node, cmd, t0, te, send: te + SEND_GAP, out: te + SEND_GAP + BUSY, lines } })
@@ -520,8 +520,8 @@ function labState(c) {
     if (c >= st.send) { s.name = `busy${st.i}`; s.typed = -1 }
     if (c >= st.out) { s.name = `out${st.i}`; s.reveal = { st, k: clamp((c - st.out) / (.07 + st.lines * .06)) } }
   }
-  if (c >= 13.35) { s.name = 'grading'; s.reveal = null }
-  if (c >= 13.75) s.name = 'graded'
+  if (c >= 13.8) { s.name = 'grading'; s.reveal = null }
+  if (c >= 14.15) s.name = 'graded'
   return s
 }
 const prevOf = n => { const st = LT[n]; return TABSW[n] != null ? `tab${n}` : `out${n - 1}` }
@@ -580,12 +580,12 @@ async function labUI(c, a, T, scrollY = 0) {
   const term = (n, line, col0, col1, al) => { const st = ST(n), tr = toView(n, st.terminal), tt = st.termText; box2(g1, { x: tr.x + tt.padLeft + col0 * tt.charW, y: tr.y + tt.padTop + line * tt.lineH, w: (col1 - col0) * tt.charW, h: tt.lineH }, 4); g1.style.opacity = al }
   if (s.name === 'out4') term('out4', 7, 0, 33, win(c, LT[4].out + .1, LT[5].t0 - .05, .2, .25))
   if (s.name === 'out7') term('out7', 3, 21, 29, win(c, LT[7].out + .3, LT[8].t0 - .3, .25, .25))
-  if (s.name === 'out8') term('out8', 3, 0, 5, win(c, LT[8].out + .3, 13.3, .2, .3))
-  if (s.name === 'graded') { box2(g1, toView('graded', ST('graded').status), 2); g1.style.opacity = win(c, 13.8, 99, .3) }
+  if (s.name === 'out8') term('out8', 3, 0, 5, win(c, LT[8].out + .3, 13.75, .2, .3))
+  if (s.name === 'graded') { box2(g1, toView('graded', ST('graded').status), 2); g1.style.opacity = win(c, 14.2, 99, .3) }
   if ((s.name === 'out7' || s.name === 'out8') && !V) { const st = ST(s.name), tp = st.topo; if (tp && tp.length === 3) { const a2 = toView(s.name, tp[s.name === 'out7' ? 1 : 0]), b2 = toView(s.name, tp[2]); box2(g2, { x: a2.x, y: a2.y, w: b2.x + b2.w - a2.x, h: a2.h }, 6); g2.style.opacity = s.name === 'out7' ? win(c, LT[7].out + .3, 99, .3) : win(c, LT[8].out + .45, 99, .3) } }
   // pointer for clicks (start lab, tabs, submit)
   const cur = $('cursor'), ring = $('cursorRing')
-  const clicks = [[1.5, 'list', 'start'], [TABSW[0], 'ws0', 'tab', 'D2'], [TABSW[1], 'out0', 'tab', 'CORE'], [TABSW[7], 'out6', 'tab', 'D2'], [TABSW[8], 'out7', 'tab', 'D1'], [13.3, 'out8', 'submit']]
+  const clicks = [[1.5, 'list', 'start'], [TABSW[0], 'ws0', 'tab', 'D2'], [TABSW[1], 'out0', 'tab', 'CORE'], [TABSW[7], 'out6', 'tab', 'D2'], [TABSW[8], 'out7', 'tab', 'D1'], [13.75, 'out8', 'submit']]
   let shown = false
   for (const [tc, n, what, id] of clicks) {
     if (c < tc - .55 || c > tc + .35) continue
@@ -628,8 +628,8 @@ const LABCAM_H = [
   [0, { u: 720, v: 472, sx: 960, sy: 560, s: .55, z: -2400, rx: 10, ry: -8 }], [1.0, { u: 720, v: 472, sx: 720, sy: 540, s: .64, z: 0, rx: 3, ry: -6 }],
   [3.2, { u: 720, v: 472, sx: 700, sy: 540, s: .66, z: 0, rx: 2, ry: -7 }],
   [3.75, { u: 517, v: 440, sx: 640, sy: 545, s: 1.3, z: 0, rx: 1, ry: -4 }], [9.9, { u: 517, v: 440, sx: 660, sy: 540, s: 1.34, z: 0, rx: .5, ry: -2 }],
-  [10.6, { u: 711, v: 440, sx: 960, sy: 520, s: 1.12, z: 0, rx: 1, ry: 1 }], [12.9, { u: 711, v: 440, sx: 960, sy: 515, s: 1.14, z: 0, rx: 1, ry: 2 }],
-  [13.6, { u: 720, v: 472, sx: 960, sy: 470, s: .9, z: 0, rx: 1, ry: 1 }], [15.2, { u: 720, v: 472, sx: 960, sy: 465, s: .87, z: 0, rx: 1.5, ry: 2.5 }],
+  [10.6, { u: 711, v: 440, sx: 960, sy: 520, s: 1.12, z: 0, rx: 1, ry: 1 }], [13.3, { u: 711, v: 440, sx: 960, sy: 515, s: 1.14, z: 0, rx: 1, ry: 2 }],
+  [14.0, { u: 720, v: 472, sx: 960, sy: 470, s: .9, z: 0, rx: 1, ry: 1 }], [15.2, { u: 720, v: 472, sx: 960, sy: 465, s: .87, z: 0, rx: 1.5, ry: 2.5 }],
 ]
 const LABCAM_V = [
   [0, { u: 215, v: 365, sx: 540, sy: 1180, s: 1.4, z: -2400, rx: 10, ry: 0 }], [1.0, { u: 215, v: 365, sx: 540, sy: 1200, s: 1.8, z: 0, rx: 2, ry: 0 }],
@@ -648,7 +648,7 @@ async function sceneLab(c, lt, sg) {
   // emerge glow
   glow(f, W / 2, H / 2, W * .7, LAV, .7 * (1 - sm(c / .6)))
   // in 9:16 the page scrolls: brief (top) → console
-  const scroll = V ? (c < 1.65 ? 0 : c < 3.3 ? 120 : keys([[3.3, { y: 120 }], [3.75, { y: 330 }], [13.4, { y: 330 }], [13.8, { y: 360 }]], c).y) : 0
+  const scroll = V ? (c < 1.65 ? 0 : c < 3.3 ? 120 : keys([[3.3, { y: 120 }], [3.75, { y: 330 }], [13.8, { y: 330 }], [14.2, { y: 360 }]], c).y) : 0
   await labUI(c, a, T, scroll)
   if (!V) { const k = win(c, 3.6, 10.45, .35, .4); if (k > 0) {
     const sy = ST('ws0').scroll.y, ch = PANEL.chrome, a0 = panelMap(160, 92 + ch, T), a1 = panelMap(872, 92 + ch, T), a2 = panelMap(872, 700 + ch, T), a3 = panelMap(160, 700 + ch, T)
@@ -663,9 +663,9 @@ async function sceneLab(c, lt, sg) {
   } else {
     say('lab1', V ? 'سيرفرات\n{حقيقية.}' : 'سيرفرات {حقيقية.}', lt, 2.05, 4.9, V ? { x: 560, y: 300, size: 80, align: 'right', weight: 900 } : { ...R, y: y1 })
     say('lab2', V ? 'أوامر {فعلية.}' : 'أوامر\n{فعلية.}', lt, 5.25, 9.6, { ...R, y: y2, x: V ? W / 2 : 1800, align: V ? 'center' : 'right', size: V ? 74 : 92, weight: 900 })
-    say('lab3', V ? 'تجربة عملية\nتتجاوز {المحاكاة.}' : 'تجربة عملية تتجاوز {المحاكاة.}', lt, 13.85, 15.1, { ...R, y: V ? 230 : 990, x: W / 2, align: 'center', size: V ? 70 : 66 })
+    say('lab3', V ? 'تجربة عملية\nتتجاوز {المحاكاة.}' : 'تجربة عملية تتجاوز {المحاكاة.}', lt, 14.1, 15.1, { ...R, y: V ? 230 : 990, x: W / 2, align: 'center', size: V ? 70 : 66 })
   }
-  if (!V && c > 13.4) { const gg = g.createLinearGradient(0, H * .7, 0, H); gg.addColorStop(0, 'rgba(12,9,20,0)'); gg.addColorStop(1, 'rgba(12,9,20,.9)'); f.fillStyle = gg; f.globalAlpha = sm((c - 13.4) / .5); f.fillRect(0, H * .7, W, H * .3); f.globalAlpha = 1 }
+  if (!V && c > 13.8) { const gg = g.createLinearGradient(0, H * .7, 0, H); gg.addColorStop(0, 'rgba(12,9,20,0)'); gg.addColorStop(1, 'rgba(12,9,20,.9)'); f.fillStyle = gg; f.globalAlpha = sm((c - 13.8) / .5); f.fillRect(0, H * .7, W, H * .3); f.globalAlpha = 1 }
   // data pulses up from the console when a command is sent (the device answers from the server)
   for (const st of LT) { const k = (c - st.send) / .32; if (k > 0 && k < 1) { const r = ST(`type${st.i}`).send; if (!r) continue; const p = panelMap(r.x + r.w / 2, r.y - (V ? 0 : ST('ws0').scroll.y) + PANEL.chrome - scroll + r.h / 2, T); glow(f, p.x, p.y, 70 * (1 - k) + 20, LAV, .7 * (1 - k)) } }
 }
@@ -895,7 +895,7 @@ function sceneCues(scene, sg) {
     }
     C.push(['hl', LT[4].out + .1], ['full', LT[7].out + .3])
     for (let k = 0; k < 5; k++) C.push(['beep', LT[8].out + .2 + k * .075])
-    C.push(['click', 13.3], ['grading', 13.36], ['success', 13.76])
+    C.push(['click', 13.75], ['grading', 13.81], ['success', 14.16])
     L.push(['txt', short ? 1.2 : 2.05], ['txt', short ? 2.6 : 5.25]); if (!short) L.push(['txt', 13.85])
   } else if (scene === 'journey') {
     C.push(['dot', 3.62])
