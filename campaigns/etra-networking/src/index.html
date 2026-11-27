@@ -602,22 +602,24 @@ function labRack(c, a, sx) {
   if (a <= 0) return
   camera([-3.6, 1.15, 1.55], [0, 1.1, 2.2], 40)
   const off = V ? 0 : sx
-  g.save(); g.globalAlpha = a; g.translate(off, V ? -560 : 20)
+  const vT = ctx => { ctx.translate(W / 2 + 130, 300); ctx.scale(.4, .4); ctx.translate(-W / 2, -H / 2) }
+  g.save(); g.globalAlpha = a; if (V) vT(g); else g.translate(off, 20)
   const lit = u => sm((c - (1.95 + u * .38)) / .3)
   rack(g, 0, 2.2, -1, 1, 41, { t: c, glowLeds: true, fog: .2, mark: { 3: lit(0), 5: lit(1), 7: lit(2) } })
   flush(g); g.restore()
   // unit labels
   const lab = ['D1', 'CORE', 'D2'], units = [3, 5, 7]
-  f.save(); f.globalAlpha = a; f.translate(off, V ? -560 : 20)
+  f.save(); f.globalAlpha = a; if (!V) f.translate(off, 20)
   for (let i = 0; i < 3; i++) {
     const v0 = .06 + units[i] * (.88 / 12) + .04
-    const p = P(-.5, 2.2 * (1 - v0), 2.2 + .36)
+    let p = P(-.5, 2.2 * (1 - v0), 2.2 + .36)
     if (!p) continue
+    if (V) { const q = P(-.5, 2.2 * (1 - v0), 2.2 - .36); p = { x: W / 2 + 130 + (q.x - W / 2) * .4 + 150, y: 300 + (q.y - H / 2) * .4 } }
     const k = lit(i); if (k <= 0) continue
-    f.direction = 'ltr'; f.textAlign = 'right'
-    f.strokeStyle = rgba(LAV, .7 * k); f.lineWidth = 1.5; f.beginPath(); f.moveTo(p.x - 6, p.y); f.lineTo(p.x - 60, p.y); f.stroke()
-    f.font = `700 ${V ? 34 : 28}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(WHITE, k); f.fillText(lab[i], p.x - 72, p.y + 4)
-    f.font = `500 ${V ? 24 : 18}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(LAV, k * .9); f.fillText('Cisco IOL', p.x - 72, p.y + (V ? 36 : 30))
+    f.direction = 'ltr'; f.textAlign = V ? 'left' : 'right'; const sd = V ? -1 : 1
+    f.strokeStyle = rgba(LAV, .7 * k); f.lineWidth = 1.5; f.beginPath(); f.moveTo(p.x - 6 * sd, p.y); f.lineTo(p.x - 44 * sd, p.y); f.stroke()
+    f.font = `700 ${V ? 30 : 28}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(WHITE, k); f.fillText(lab[i], p.x - 56 * sd, p.y + 4)
+    f.font = `500 ${V ? 20 : 18}px "JetBrains Mono", ui-monospace, monospace`; f.fillStyle = rgba(LAV, k * .9); f.fillText('Cisco IOL', p.x - 56 * sd, p.y + (V ? 28 : 30))
   }
   f.restore()
 }
@@ -630,8 +632,8 @@ const LABCAM_H = [
   [13.6, { u: 720, v: 472, sx: 960, sy: 470, s: .9, z: 0, rx: 1, ry: 1 }], [15.2, { u: 720, v: 472, sx: 960, sy: 465, s: .87, z: 0, rx: 1.5, ry: 2.5 }],
 ]
 const LABCAM_V = [
-  [0, { u: 215, v: 365, sx: 540, sy: 1180, s: 1.4, z: -2400, rx: 10, ry: 0 }], [1.0, { u: 215, v: 365, sx: 540, sy: 1150, s: 2.05, z: 0, rx: 2, ry: 0 }],
-  [3.2, { u: 215, v: 365, sx: 540, sy: 1150, s: 2.05, z: 0, rx: 2, ry: 0 }], [3.75, { u: 215, v: 365, sx: 540, sy: 1140, s: 2.1, z: 0, rx: 1, ry: 0 }],
+  [0, { u: 215, v: 365, sx: 540, sy: 1180, s: 1.4, z: -2400, rx: 10, ry: 0 }], [1.0, { u: 215, v: 365, sx: 540, sy: 1200, s: 1.8, z: 0, rx: 2, ry: 0 }],
+  [3.2, { u: 215, v: 365, sx: 540, sy: 1200, s: 1.8, z: 0, rx: 2, ry: 0 }], [3.75, { u: 215, v: 365, sx: 540, sy: 1140, s: 2.1, z: 0, rx: 1, ry: 0 }],
   [15.2, { u: 215, v: 365, sx: 540, sy: 1130, s: 2.05, z: 0, rx: 1.5, ry: 0 }],
 ]
 function camT(K) { return { x: K.sx - (K.u - PANEL.pw / 2) * K.s, y: K.sy - (K.v - PANEL.ph / 2) * K.s, z: K.z, s: K.s, rx: K.rx, ry: K.ry } }
@@ -656,10 +658,10 @@ async function sceneLab(c, lt, sg) {
   const R = V ? { x: W / 2, size: 74, align: 'center' } : { x: 1860, size: 64, align: 'right' }
   const y1 = V ? 250 : 985, y2 = V ? 250 : 540
   if (sg.cut15) {
-    say('lab1', 'سيرفرات {حقيقية.}', lt, 1.2, 2.45, { ...R, y: y1 })
+    say('lab1', V ? 'سيرفرات\n{حقيقية.}' : 'سيرفرات {حقيقية.}', lt, 1.2, 2.45, V ? { x: 560, y: 300, size: 80, align: 'right', weight: 900 } : { ...R, y: y1 })
     say('lab2', V ? 'أوامر {فعلية.}' : 'أوامر\n{فعلية.}', lt, 2.6, 5.2, { ...R, y: V ? 300 : 540, x: V ? W / 2 : 1800, size: V ? 74 : 92, weight: 900 })
   } else {
-    say('lab1', 'سيرفرات {حقيقية.}', lt, 2.05, 4.9, { ...R, y: y1 })
+    say('lab1', V ? 'سيرفرات\n{حقيقية.}' : 'سيرفرات {حقيقية.}', lt, 2.05, 4.9, V ? { x: 560, y: 300, size: 80, align: 'right', weight: 900 } : { ...R, y: y1 })
     say('lab2', V ? 'أوامر {فعلية.}' : 'أوامر\n{فعلية.}', lt, 5.25, 9.6, { ...R, y: y2, x: V ? W / 2 : 1800, align: V ? 'center' : 'right', size: V ? 74 : 92, weight: 900 })
     say('lab3', V ? 'تجربة عملية\nتتجاوز {المحاكاة.}' : 'تجربة عملية تتجاوز {المحاكاة.}', lt, 13.85, 15.1, { ...R, y: V ? 230 : 990, x: W / 2, align: 'center', size: V ? 70 : 66 })
   }
@@ -751,7 +753,7 @@ function sceneJourney(c, lt, sg) {
   // captions
   const L = V ? { x: W / 2, y: 300, size: 62 } : { x: W / 2 - 160, y: 140, size: 52 }
   say('j1', V ? 'معسكر أساسيات\nشبكات المؤسسات' : 'معسكر أساسيات شبكات المؤسسات', lt, .3, 3.05, { ...L, weight: 700 })
-  say('j2', 'تبدأ من {الصفر}', lt, [3.1, 3.5, 3.64], 4.55, { ...L, size: V ? 88 : 78 })
+  say('j2', 'تبدأ من {الصفر}', lt, [3.1, 3.5, 3.64], 4.55, { ...L, y: L.y + (V ? 170 : 120), size: V ? 88 : 78 })
 }
 
 // ======================================================================= SCENE 5 — days, first command, the enterprise network
