@@ -20,7 +20,8 @@ import {
   type AuditRole,
 } from '../components/BootcampContentAudit/BootcampContentAudit'
 import type { AttemptReview } from '../lib/studentWork'
-import { createProgressSaver, watchDelta } from '../lib/lessonWatch'
+import { createProgressSaver, observeNativeWatch, watchDelta } from '../lib/lessonWatch'
+import { formatPlayerTime } from '../lib/youtubePlayer'
 import {
   backendErrorMessage,
   backendGet,
@@ -469,43 +470,53 @@ function requiredSeconds(lesson: CourseLesson): number {
   return lesson.durationSeconds > 0 ? Math.ceil(lesson.durationSeconds * 0.9) : 0
 }
 
-/**
- * يعدّ ثواني المشاهدة.
- *
- * لدرس Bunny نقرأ الوقت من عنصر `<video>`، ولدرس YouTube من ساعة المشغّل
- * (`clockRef`) — وهي موضع التشغيل الحقيقي لا الزمن الجاري، فالمتوقّف لا يُحتسب.
- * لا مصدر = لا مشاهدة؛ القفز في شريط التشغيل لا يزيد الوقت المحتسب.
- */
-function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number) {
-  const [seconds, setSeconds] = useState(initialSeconds)
-  const videoRef = useRef<HTMLVideoElement | null>(null)
+function useWatchTimer(
+  lesson: CourseLesson | undefined,
+  initialSeconds: number,
+  flushProgress: (seconds?: number) => void,
+) {
+  const sessionSecondsRef = useRef(0)
+  const [sessionSeconds, setSessionSeconds] = useState(0)
+  const [nativeVideo, setNativeVideo] = useState<HTMLVideoElement | null>(null)
   const clockRef = useRef<PlaybackClock | null>(null)
+  const duration = lesson?.durationSeconds ?? 0
+  const type = lesson?.type
+
+  const record = useCallback((delta: number) => {
+    const previous = sessionSecondsRef.current
+    const next = Math.min(duration, previous + delta)
+    sessionSecondsRef.current = next
+    if (Math.floor(next) !== Math.floor(previous)) setSessionSeconds(Math.floor(next))
+  }, [duration])
 
   useEffect(() => {
-    setSeconds(initialSeconds)
-  }, [lesson?.id, initialSeconds])
+    if (duration <= 0 || type !== 'VIDEO' || !nativeVideo) return
+    return observeNativeWatch(nativeVideo, record, () => {
+      flushProgress(Math.min(duration, initialSeconds + Math.floor(sessionSecondsRef.current)))
+    })
+  }, [duration, type, nativeVideo, record, flushProgress, initialSeconds])
 
   useEffect(() => {
-    if (!lesson || lesson.durationSeconds <= 0) return
+    if (duration <= 0 || (type === 'VIDEO' && nativeVideo)) return
     let previous: number | null = null
     let lastTick = performance.now()
     const tick = window.setInterval(() => {
       const now = performance.now()
       const elapsed = (now - lastTick) / 1000
       lastTick = now
-      const source: PlaybackClock | null = videoRef.current ?? clockRef.current
+      const source = clockRef.current
       if (document.visibilityState !== 'visible') {
         previous = null
         return
       }
-      const delta = lesson.type === 'VIDEO' ? watchDelta(source, previous, elapsed) : Math.min(elapsed, 1)
+      const delta = type === 'VIDEO' ? watchDelta(source, previous, elapsed) : Math.min(elapsed, 1)
       previous = source?.currentTime ?? null
-      if (delta > 0) setSeconds((s) => Math.min(lesson.durationSeconds, s + delta))
+      if (delta > 0) record(delta)
     }, 1000)
     return () => window.clearInterval(tick)
-  }, [lesson?.id, lesson?.durationSeconds, lesson?.type])
+  }, [duration, type, nativeVideo, record])
 
-  return { seconds, videoRef, clockRef }
+  return { seconds: Math.min(duration, initialSeconds + sessionSeconds), nativeVideo, setNativeVideo, clockRef }
 }
 
 /** مقطع رفعه المرشد أو الأدمن عبر المنصة — يُعرض أيّاً كان نوع الدرس. */
@@ -515,7 +526,7 @@ function hasUploadedVideo(lesson: CourseLesson) {
 
 type LessonMediaProps = {
   lesson: CourseLesson
-  videoRef: React.MutableRefObject<HTMLVideoElement | null>
+  videoElementRef: (video: HTMLVideoElement | null) => void
   clockRef: React.MutableRefObject<PlaybackClock | null>
   seekRef: PlaybackSeek
 }
@@ -538,7 +549,7 @@ function LessonMedia(props: LessonMediaProps) {
 
 function LessonMediaBody({
   lesson,
-  videoRef,
+  videoElementRef,
   clockRef,
   seekRef,
   videoOnly = false,
@@ -593,7 +604,7 @@ function LessonMediaBody({
             backendPost<PlaybackSession>('/lesson-videos/playback-session', { lessonId: lesson.id })
           }
           title={lesson.title}
-          clockRef={clockRef}
+          videoElementRef={videoElementRef}
           seekRef={seekRef}
           resumeKey={lesson.id}
         />
@@ -638,7 +649,7 @@ function LessonMediaBody({
     return (
       <div className="learn-video-wrapper">
         <video
-          ref={videoRef}
+          ref={videoElementRef}
           className="learn-video-frame"
           src={lesson.videoUrl}
           controls
@@ -704,26 +715,39 @@ function StudentLessonContent({
       : undefined
   const alreadyDone = savedProgress?.status === 'COMPLETED'
 
-  const { seconds, videoRef, clockRef } = useWatchTimer(
+  const saverRef = useRef<ReturnType<typeof createProgressSaver> | null>(null)
+  const flushProgress = useCallback((watchedSeconds?: number) => {
+    const saver = saverRef.current
+    if (!saver) return
+    if (watchedSeconds !== undefined) saver.update(watchedSeconds)
+    const message = 'تعذّر حفظ المشاهدة مؤقتاً — سنعيد المحاولة تلقائياً.'
+    void saver.flush().then(() => {
+      if (saverRef.current === saver) {
+        setNotice((current) => current?.text === message ? null : current)
+      }
+    }).catch(() => {
+      if (saverRef.current === saver) setNotice({ tone: 'error', text: message })
+    })
+  }, [])
+  const { seconds, nativeVideo, setNativeVideo, clockRef } = useWatchTimer(
     lesson,
     savedProgress?.watchedSeconds ?? 0,
+    flushProgress,
   )
   const seekRef = useRef<((at: number) => void) | null>(null)
   const playerPanelRef = useRef<HTMLElement>(null)
 
   function readVideoTime() {
-    const video = videoRef.current
-    if (video && video.readyState >= HTMLMediaElement.HAVE_METADATA) return video.currentTime
-    return seekRef.current ? clockRef.current?.currentTime ?? null : null
+    if (nativeVideo && nativeVideo.readyState >= HTMLMediaElement.HAVE_METADATA) return nativeVideo.currentTime
+    return seekRef.current ? (nativeVideo ?? clockRef.current)?.currentTime ?? null : null
   }
 
   function seekVideo(at: number) {
-    const video = videoRef.current
     try {
-      if (video && video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-        video.currentTime = Math.min(at, video.duration || at)
-      } else if (seekRef.current) {
+      if (seekRef.current) {
         seekRef.current(at)
+      } else if (nativeVideo && nativeVideo.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        nativeVideo.currentTime = Math.min(at, nativeVideo.duration || at)
       } else {
         return false
       }
@@ -754,7 +778,6 @@ function StudentLessonContent({
    * يسجّل فتح الدرس في الخادم مرة واحدة. الخادم يقيس مدة المشاهدة من هذه
    * اللحظة ولا يقبل الإكمال بدونها — العدّاد في المتصفح يُعرض فقط ولا يُصدَّق.
    */
-  const saverRef = useRef<ReturnType<typeof createProgressSaver> | null>(null)
   const progressReady = progress.state === 'ready'
   useEffect(() => {
     if (!lesson || preview || !progressReady || alreadyDone) return
@@ -762,11 +785,7 @@ function StudentLessonContent({
       lessonId: lesson.id, watchedSeconds, completed: false,
     }, true, { keepalive: true }), savedProgress?.watchedSeconds ?? 0)
     saverRef.current = saver
-    const flush = () => { void saver.flush().then(() => {
-      setNotice((current) => current?.text === 'تعذّر حفظ المشاهدة مؤقتاً — سنعيد المحاولة تلقائياً.' ? null : current)
-    }).catch(() => {
-      setNotice({ tone: 'error', text: 'تعذّر حفظ المشاهدة مؤقتاً — سنعيد المحاولة تلقائياً.' })
-    }) }
+    const flush = () => flushProgress()
     flush()
     const timer = window.setInterval(flush, 15_000)
     const hidden = () => { if (document.visibilityState === 'hidden') flush() }
@@ -779,14 +798,14 @@ function StudentLessonContent({
       void saver.flush().catch(() => undefined)
       if (saverRef.current === saver) saverRef.current = null
     }
-  }, [lesson, preview, progressReady, alreadyDone, savedProgress])
+  }, [lesson, preview, progressReady, alreadyDone, savedProgress, flushProgress])
 
   useEffect(() => {
     saverRef.current?.update(seconds)
   }, [seconds])
 
   const needed = lesson ? requiredSeconds(lesson) : 0
-  const canComplete = !lesson ? false : needed === 0 || seconds >= needed
+  const canComplete = Boolean(lesson && seconds >= needed)
 
   const markComplete = useCallback(async () => {
     // حارس ثانٍ: في المعاينة لا يُصيَّر الزرّ أصلاً، ولا كتابة تقدّم بحال.
@@ -923,7 +942,7 @@ function StudentLessonContent({
         </aside>
 
         <article ref={playerPanelRef} className="student-panel student-player-panel">
-          <LessonMedia key={lesson.id} lesson={lesson} videoRef={videoRef} clockRef={clockRef} seekRef={seekRef} />
+          <LessonMedia key={lesson.id} lesson={lesson} videoElementRef={setNativeVideo} clockRef={clockRef} seekRef={seekRef} />
 
           {!preview && (hasUploadedVideo(lesson) || (lesson.type === 'VIDEO' && lessonVideoSource(lesson.videoUrl))) ? (
             <LessonVideoNotes lessonId={lesson.id} readTime={readVideoTime} seek={seekVideo} />
@@ -950,7 +969,7 @@ function StudentLessonContent({
                   ? `مدّة الدرس ${durationLabel(lesson.durationSeconds)} — ويُطلب من الطالب مشاهدة ${durationLabel(needed)} منها قبل إكماله.`
                   : canComplete
                     ? 'يمكنك تعليم الدرس كمكتمل الآن.'
-                    : `يُفتح زر الإكمال بعد مشاهدة ${durationLabel(needed)} من ${durationLabel(lesson.durationSeconds)}.`}
+                    : <>تبقّى <bdi>{formatPlayerTime(needed - seconds)}</bdi> من المشاهدة لفتح زر «إكمال الدرس».</>}
               </small>
             </div>
           ) : null}
