@@ -47,6 +47,7 @@ export type EtraVideoPlayerProps = {
   title: string
   /** يُربط بالعنصر نفسه ليقرأ عدّاد المشاهدة وقته الحقيقي. */
   clockRef?: MutableRefObject<PlaybackClock | null>
+  videoElementRef?: (video: HTMLVideoElement | null) => void
   seekRef?: PlaybackSeek
   /** مفتاح حفظ موضع المشاهدة (معرّف الدرس) — بلا مفتاح لا استكمال. */
   resumeKey?: string
@@ -102,9 +103,13 @@ function qualityLabel(level: Level | undefined): string {
  *   الموضع نفسه، فلا يشعر الطالب بشيء.
  * - **الاستكمال**: موضع المشاهدة يُحفظ محلياً ويُعرض «استكملنا من…» مع زرّ البداية.
  */
-export function EtraVideoPlayer({ loadSession, title, clockRef, seekRef, resumeKey }: EtraVideoPlayerProps) {
+export function EtraVideoPlayer({ loadSession, title, clockRef, videoElementRef, seekRef, resumeKey }: EtraVideoPlayerProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const bindVideo = useCallback((video: HTMLVideoElement | null) => {
+    videoRef.current = video
+    videoElementRef?.(video)
+  }, [videoElementRef])
   const hlsRef = useRef<Hls | null>(null)
   const loadedRef = useRef(false)
   const startPositionRef = useRef(0)
@@ -609,7 +614,7 @@ export function EtraVideoPlayer({ loadSession, title, clockRef, seekRef, resumeK
       onFocusCapture={wake}
     >
       <video
-        ref={videoRef}
+        ref={bindVideo}
         className="etra-player__video"
         poster={session?.poster ?? undefined}
         preload="metadata"

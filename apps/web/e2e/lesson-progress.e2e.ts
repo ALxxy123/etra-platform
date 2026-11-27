@@ -20,11 +20,23 @@ async function serveVideo(context: BrowserContext) {
       contentType: 'video/webm',
       headers: {
         'Accept-Ranges': 'bytes',
+        'Access-Control-Allow-Origin': '*',
         ...(range ? { 'Content-Range': `bytes ${start}-${end}/${VIDEO_BYTES.length}` } : {}),
       },
       body: VIDEO_BYTES.subarray(start, end + 1),
     })
   })
+}
+
+function startControlledPlayback(video: HTMLVideoElement) {
+  const start = performance.now()
+  Object.defineProperty(video, 'paused', { configurable: true, get: () => false })
+  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => (performance.now() - start) / 1000 })
+  video.dispatchEvent(new Event('playing'))
+  const timer = window.setInterval(() => {
+    if (video.isConnected) video.dispatchEvent(new Event('timeupdate'))
+    else window.clearInterval(timer)
+  }, 1000)
 }
 
 test('يحفظ المشاهدة الجزئية ولا يحتسب الوقوف أو القفز ولا ينقلها إلى الدرس التالي', async ({ page, context }) => {
@@ -57,11 +69,7 @@ test('يحفظ المشاهدة الجزئية ولا يحتسب الوقوف أ
   await expect.poll(() => saved.get('lesson-one')).toBe(0)
   await page.clock.runFor(16_000)
   expect(saved.get('lesson-one')).toBe(0)
-  await page.locator('video').evaluate((video: HTMLVideoElement) => {
-    const start = performance.now()
-    Object.defineProperty(video, 'paused', { configurable: true, get: () => false })
-    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => (performance.now() - start) / 1000 })
-  })
+  await page.locator('video').evaluate(startControlledPlayback)
   await page.clock.runFor(31_000)
   await expect.poll(() => saved.get('lesson-one') ?? 0).toBeGreaterThan(20)
   await page.locator('video').evaluate((video: HTMLVideoElement) => {
@@ -78,11 +86,7 @@ test('يحفظ المشاهدة الجزئية ولا يحتسب الوقوف أ
   expect(saved.get('lesson-two')).toBe(0)
   const complete = page.getByRole('button', { name: 'إكمال الدرس', exact: true })
   await expect(complete).toBeDisabled()
-  await page.locator('video').evaluate((video: HTMLVideoElement) => {
-    const start = performance.now()
-    Object.defineProperty(video, 'paused', { configurable: true, get: () => false })
-    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => (performance.now() - start) / 1000 })
-  })
+  await page.locator('video').evaluate(startControlledPlayback)
   await page.clock.runFor(93_000)
   await expect(complete).toBeEnabled()
   await complete.click()
@@ -127,6 +131,53 @@ test('يشغل الملف الحقيقي ويوقفه ويقدم موضعه وي
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر تشغيل فيديو هذا الدرس' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'إكمال الدرس', exact: true })).toBeDisabled()
   expect(errors).toEqual([])
+})
+
+test('مشغّل إترا يحفظ آخر ثانية عند انتهاء الفيديو ويفتح إكمال الدرس', async ({ page, context }) => {
+  await signIn(context, 'STUDENT')
+  const lessonId = 'etra-video'
+  let watched = 10
+  const calls = await mockApi(context, ({ path, body }) => {
+    if (path === `/courses/${COURSE_ID}/structure`) return {
+      id: COURSE_ID, title: 'معسكر الاختبار', modules: [{ id: 'module', title: 'المقاطع', lessons: [{
+        id: lessonId, title: 'تسجيل الدرس', type: 'VIDEO', durationSeconds: 12,
+        videoUploadId: 'upload', resources: [], quizzes: [],
+      }] }],
+    }
+    if (path === `/enrollments/${COURSE_ID}/progress`) return {
+      progressPercent: 0, lessonProgress: [{ lessonId, watchedSeconds: watched, status: 'IN_PROGRESS' }],
+    }
+    if (path === '/lesson-videos/playback-session') return {
+      format: 'mp4', src: VIDEO_URL, poster: null, durationSeconds: 12, width: null, height: null,
+      renditions: [], subtitles: [], expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    }
+    if (path === '/enrollments/progress') {
+      const input = body as { watchedSeconds: number; completed: boolean }
+      watched = Math.max(watched, input.watchedSeconds)
+      return { progressPercent: input.completed ? 100 : 0, completed: input.completed }
+    }
+    return undefined
+  })
+  await serveVideo(context)
+  await page.goto(`/student/courses/${COURSE_ID}/lessons/${lessonId}`)
+  const play = page.getByRole('button', { name: 'تشغيل الدرس', exact: true })
+  const complete = page.getByRole('button', { name: 'إكمال الدرس', exact: true })
+  const video = page.locator('video')
+  await expect(play).toBeVisible()
+  await expect(page.locator('.learn-watch-meter')).toContainText('0:01')
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(2)
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.muted = true
+    element.currentTime = 10.75
+  })
+  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.seeking)).toBe(true)
+  await expect(complete).toBeDisabled()
+  await play.click()
+  await expect(video).toHaveJSProperty('ended', true)
+  await expect.poll(() => watched).toBe(11)
+  await expect(complete).toBeEnabled()
+  await complete.click()
+  await expect.poll(() => calls.some((call) => call.path === '/enrollments/progress' && (call.body as { completed: boolean }).completed)).toBe(true)
 })
 
 test('مشغل Bunny يحتسب أحداث التشغيل الفعلية ويتوقف عند الإيقاف', async ({ page, context }) => {

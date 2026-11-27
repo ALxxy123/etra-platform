@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { watchDelta, createProgressSaver } from './lessonWatch'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { watchDelta, createProgressSaver, observeNativeWatch } from './lessonWatch'
 
 describe('وقت المشاهدة الفعلي', () => {
   it('لا يحتسب غياب المشغل أو إيقافه أو تخزينه المؤقت', () => {
@@ -16,6 +16,69 @@ describe('وقت المشاهدة الفعلي', () => {
     expect(watchDelta({ paused: false, currentTime: 11 }, 10, 1)).toBe(1)
     expect(watchDelta({ paused: false, currentTime: 12 }, 10, 1)).toBe(2)
     expect(watchDelta({ paused: false, currentTime: 70 }, 10, 60)).toBe(0)
+  })
+})
+
+describe('أحداث مشاهدة الفيديو الأصلي', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  function setup() {
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    const video = Object.assign(new EventTarget(), { paused: true, seeking: false, currentTime: 0 })
+    vi.stubGlobal('document', page)
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+    let watched = 0
+    const saves: number[] = []
+    const cleanup = observeNativeWatch(video as unknown as HTMLVideoElement, (delta) => {
+      watched += delta
+    }, () => { saves.push(watched) })
+    function emit(event: string, time: number, timestamp: number) {
+      now.mockReturnValue(timestamp)
+      video.currentTime = time
+      video.dispatchEvent(new Event(event))
+    }
+    return { page, video, emit, saves, cleanup, watched: () => watched }
+  }
+
+  it('يحفظ الجزء الأخير عند نهاية المقطع حتى إن توقف العنصر قبل آخر تحديث', () => {
+    const { video, emit, saves, cleanup } = setup()
+    video.paused = false
+    emit('playing', 0, 0)
+    emit('timeupdate', 4.75, 4750)
+    video.paused = true
+    emit('timeupdate', 5, 5000)
+    emit('ended', 5, 5000)
+    expect(saves).toEqual([5])
+    cleanup()
+  })
+
+  it('يستأنف العدّ بعد القفز دون احتساب الجزء المتجاوز أو الوقت خارج الصفحة', () => {
+    const { page, video, emit, saves, cleanup, watched } = setup()
+    video.paused = false
+    emit('playing', 0, 0)
+    emit('timeupdate', 2, 1000)
+    video.seeking = true
+    emit('seeking', 60, 1100)
+    emit('timeupdate', 60, 1200)
+    video.seeking = false
+    emit('seeked', 60, 1300)
+    emit('timeupdate', 61, 2300)
+    page.visibilityState = 'hidden'
+    page.dispatchEvent(new Event('visibilitychange'))
+    emit('timeupdate', 64, 5300)
+    page.visibilityState = 'visible'
+    page.dispatchEvent(new Event('visibilitychange'))
+    video.paused = true
+    emit('pause', 65, 6300)
+    expect(saves).toEqual([4])
+    cleanup()
+    video.paused = false
+    emit('playing', 65, 6300)
+    emit('timeupdate', 66, 7300)
+    expect(watched()).toBe(4)
   })
 })
 
