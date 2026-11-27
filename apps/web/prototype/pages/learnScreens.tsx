@@ -21,6 +21,7 @@ import {
 } from '../components/BootcampContentAudit/BootcampContentAudit'
 import type { AttemptReview } from '../lib/studentWork'
 import { createProgressSaver, watchDelta } from '../lib/lessonWatch'
+import { formatPlayerTime } from '../lib/youtubePlayer'
 import {
   backendErrorMessage,
   backendGet,
@@ -470,23 +471,25 @@ function requiredSeconds(lesson: CourseLesson): number {
 }
 
 /**
- * يعدّ ثواني المشاهدة.
- *
- * لدرس Bunny نقرأ الوقت من عنصر `<video>`، ولدرس YouTube من ساعة المشغّل
- * (`clockRef`) — وهي موضع التشغيل الحقيقي لا الزمن الجاري، فالمتوقّف لا يُحتسب.
- * لا مصدر = لا مشاهدة؛ القفز في شريط التشغيل لا يزيد الوقت المحتسب.
+ * مشغّل إترا يرسل زمن التشغيل من أحداث الفيديو. بقيّة مصادر الفيديو تُقاس
+ * من ساعة المشغّل. تُجمع مشاهدة الجلسة مع الرصيد المحفوظ ولو تأخّر تحميله.
  */
 function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number) {
-  const [seconds, setSeconds] = useState(initialSeconds)
+  const [sessionSeconds, setSessionSeconds] = useState(0)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const clockRef = useRef<PlaybackClock | null>(null)
+  const nativeRemainder = useRef(0)
+  const nativeWatch = lesson?.type === 'VIDEO' && Boolean(lesson.videoUploadId)
+  const duration = lesson?.durationSeconds ?? 0
+  const onNativeWatch = useCallback((delta: number) => {
+    const total = nativeRemainder.current + delta
+    const wholeSeconds = Math.floor(total)
+    nativeRemainder.current = total - wholeSeconds
+    if (wholeSeconds > 0) setSessionSeconds((seconds) => seconds + wholeSeconds)
+  }, [])
 
   useEffect(() => {
-    setSeconds(initialSeconds)
-  }, [lesson?.id, initialSeconds])
-
-  useEffect(() => {
-    if (!lesson || lesson.durationSeconds <= 0) return
+    if (!lesson || duration <= 0 || nativeWatch) return
     let previous: number | null = null
     let lastTick = performance.now()
     const tick = window.setInterval(() => {
@@ -500,12 +503,17 @@ function useWatchTimer(lesson: CourseLesson | undefined, initialSeconds: number)
       }
       const delta = lesson.type === 'VIDEO' ? watchDelta(source, previous, elapsed) : Math.min(elapsed, 1)
       previous = source?.currentTime ?? null
-      if (delta > 0) setSeconds((s) => Math.min(lesson.durationSeconds, s + delta))
+      if (delta > 0) setSessionSeconds((seconds) => seconds + delta)
     }, 1000)
     return () => window.clearInterval(tick)
-  }, [lesson?.id, lesson?.durationSeconds, lesson?.type])
+  }, [duration, lesson, nativeWatch])
 
-  return { seconds, videoRef, clockRef }
+  return {
+    seconds: duration > 0 ? Math.min(duration, initialSeconds + sessionSeconds) : initialSeconds,
+    videoRef,
+    clockRef,
+    onNativeWatch: nativeWatch && duration > 0 ? onNativeWatch : undefined,
+  }
 }
 
 /** مقطع رفعه المرشد أو الأدمن عبر المنصة — يُعرض أيّاً كان نوع الدرس. */
@@ -518,6 +526,7 @@ type LessonMediaProps = {
   videoRef: React.MutableRefObject<HTMLVideoElement | null>
   clockRef: React.MutableRefObject<PlaybackClock | null>
   seekRef: PlaybackSeek
+  onNativeWatch?: (seconds: number) => void
 }
 
 /*
@@ -541,6 +550,7 @@ function LessonMediaBody({
   videoRef,
   clockRef,
   seekRef,
+  onNativeWatch,
   videoOnly = false,
 }: LessonMediaProps & { videoOnly?: boolean }) {
   const playback = useAsync(
@@ -595,6 +605,7 @@ function LessonMediaBody({
           title={lesson.title}
           clockRef={clockRef}
           seekRef={seekRef}
+          onWatch={onNativeWatch}
           resumeKey={lesson.id}
         />
       </div>
@@ -704,7 +715,7 @@ function StudentLessonContent({
       : undefined
   const alreadyDone = savedProgress?.status === 'COMPLETED'
 
-  const { seconds, videoRef, clockRef } = useWatchTimer(
+  const { seconds, videoRef, clockRef, onNativeWatch } = useWatchTimer(
     lesson,
     savedProgress?.watchedSeconds ?? 0,
   )
@@ -786,7 +797,8 @@ function StudentLessonContent({
   }, [seconds])
 
   const needed = lesson ? requiredSeconds(lesson) : 0
-  const canComplete = !lesson ? false : needed === 0 || seconds >= needed
+  const remaining = Math.max(0, needed - Math.floor(seconds))
+  const canComplete = Boolean(lesson) && remaining === 0
 
   const markComplete = useCallback(async () => {
     // حارس ثانٍ: في المعاينة لا يُصيَّر الزرّ أصلاً، ولا كتابة تقدّم بحال.
@@ -923,7 +935,14 @@ function StudentLessonContent({
         </aside>
 
         <article ref={playerPanelRef} className="student-panel student-player-panel">
-          <LessonMedia key={lesson.id} lesson={lesson} videoRef={videoRef} clockRef={clockRef} seekRef={seekRef} />
+          <LessonMedia
+            key={lesson.id}
+            lesson={lesson}
+            videoRef={videoRef}
+            clockRef={clockRef}
+            seekRef={seekRef}
+            onNativeWatch={onNativeWatch}
+          />
 
           {!preview && (hasUploadedVideo(lesson) || (lesson.type === 'VIDEO' && lessonVideoSource(lesson.videoUrl))) ? (
             <LessonVideoNotes lessonId={lesson.id} readTime={readVideoTime} seek={seekVideo} />
@@ -935,12 +954,18 @@ function StudentLessonContent({
 
           {!preview ? <LessonTutor lessonId={lesson.id} /> : null}
 
-          {lesson.durationSeconds > 0 ? (
+          {lesson.durationSeconds > 0 && !alreadyDone ? (
             <div className="learn-watch-meter">
-              <div className="student-progress" aria-label="نسبة المشاهدة">
+              <div
+                className="student-progress"
+                role="progressbar"
+                aria-label="التقدّم نحو إكمال الدرس"
+                aria-valuemax={needed}
+                aria-valuenow={needed - remaining}
+              >
                 <span
                   style={{
-                    width: `${Math.min(100, Math.round((seconds / Math.max(1, lesson.durationSeconds)) * 100))}%`,
+                    width: `${((needed - remaining) / needed) * 100}%`,
                   }}
                 />
               </div>
@@ -949,8 +974,8 @@ function StudentLessonContent({
                 {preview
                   ? `مدّة الدرس ${durationLabel(lesson.durationSeconds)} — ويُطلب من الطالب مشاهدة ${durationLabel(needed)} منها قبل إكماله.`
                   : canComplete
-                    ? 'يمكنك تعليم الدرس كمكتمل الآن.'
-                    : `يُفتح زر الإكمال بعد مشاهدة ${durationLabel(needed)} من ${durationLabel(lesson.durationSeconds)}.`}
+                    ? 'يمكنك إكمال الدرس الآن.'
+                    : <>باقي <bdi dir="ltr">{formatPlayerTime(remaining)}</bdi> من المشاهدة قبل إكمال الدرس.</>}
               </small>
             </div>
           ) : null}

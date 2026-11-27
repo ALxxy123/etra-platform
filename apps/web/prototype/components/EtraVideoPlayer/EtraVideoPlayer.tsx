@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { API_URL } from '../../lib/backendClient'
+import { observeNativeWatch } from '../../lib/lessonWatch'
 import { formatPlayerTime } from '../../lib/youtubePlayer'
 import {
   FULLSCREEN_CHANGE_EVENTS,
@@ -45,9 +46,10 @@ export type EtraVideoPlayerProps = {
   /** يُنادى عند التركيب وكلّما انتهت الجلسة — كل نداء جلسة جديدة. */
   loadSession: () => Promise<PlaybackSession>
   title: string
-  /** يُربط بالعنصر نفسه ليقرأ عدّاد المشاهدة وقته الحقيقي. */
+  /** يتيح قراءة موضع الفيديو للملاحظات والعلامات. */
   clockRef?: MutableRefObject<PlaybackClock | null>
   seekRef?: PlaybackSeek
+  onWatch?: (seconds: number) => void
   /** مفتاح حفظ موضع المشاهدة (معرّف الدرس) — بلا مفتاح لا استكمال. */
   resumeKey?: string
 }
@@ -102,7 +104,7 @@ function qualityLabel(level: Level | undefined): string {
  *   الموضع نفسه، فلا يشعر الطالب بشيء.
  * - **الاستكمال**: موضع المشاهدة يُحفظ محلياً ويُعرض «استكملنا من…» مع زرّ البداية.
  */
-export function EtraVideoPlayer({ loadSession, title, clockRef, seekRef, resumeKey }: EtraVideoPlayerProps) {
+export function EtraVideoPlayer({ loadSession, title, clockRef, seekRef, onWatch, resumeKey }: EtraVideoPlayerProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -314,6 +316,11 @@ export function EtraVideoPlayer({ loadSession, title, clockRef, seekRef, resumeK
   }, [attach, fail, resumeKey])
 
   // ---- أحداث العنصر ----
+  useEffect(() => {
+    const video = videoRef.current
+    if (video && onWatch) return observeNativeWatch(video, onWatch)
+  }, [onWatch])
+
   useEffect(() => {
     const video = videoRef.current
     if (!video) return

@@ -69,9 +69,11 @@ test('يحفظ المشاهدة الجزئية ولا يحتسب الوقوف أ
   })
   await page.clock.runFor(16_000)
   expect(saved.get('lesson-one')).toBeLessThan(40)
+  const savedWatchSeconds = saved.get('lesson-one')!
   await page.reload()
   await expect(page.locator('video')).toBeVisible()
-  await expect(page.locator('.learn-watch-meter')).not.toContainText('٠ من')
+  await expect(page.getByRole('progressbar', { name: 'التقدّم نحو إكمال الدرس' }))
+    .toHaveAttribute('aria-valuenow', String(savedWatchSeconds))
   await page.getByRole('button', { name: 'الدرس الثاني', exact: true }).click()
   await expect.poll(() => saved.get('lesson-two')).toBe(0)
   await page.clock.runFor(16_000)
