@@ -3,18 +3,20 @@ import { ArrowRight, Eye, MessagesSquare, RefreshCw, Search, Trash2, X } from 'l
 import { Avatar } from '../components/Avatar/Avatar'
 import { Container } from '../components/Container/Container'
 import { PageHeader } from '../components/PageHeader/PageHeader'
-import { useLoadable, type PublicUser } from '../lib/collaborationApi'
+import { ChatMediaGallery } from '../components/ChatMedia/ChatMediaGallery'
+import { ChatMediaViewer } from '../components/ChatMedia/ChatMediaViewer'
+import { useLoadable, type ChatAttachment, type PublicUser } from '../lib/collaborationApi'
 import './admin-chat.css'
 
 type Summary = {
   id: string; subject: string | null; deletedAt: string | null; lastMessageAt: string | null
   participants: Array<{ user: PublicUser }>; _count: { messages: number }
-  messages: Array<{ body: string; deletedAt: string | null }>
+  messages: Array<{ body: string; deletedAt: string | null; attachments?: Array<{ kind: 'IMAGE' | 'VIDEO' }> }>
 }
 type List = { items: Summary[]; total: number; page: number; totalPages: number }
 type Detail = {
   conversation: Pick<Summary, 'id' | 'subject' | 'deletedAt' | 'participants'>
-  items: Array<{ id: string; body: string; createdAt: string; deletedAt: string | null; sender: PublicUser }>
+  items: Array<{ id: string; body: string; createdAt: string; deletedAt: string | null; sender: PublicUser; attachments?: ChatAttachment[] }>
   total: number; page: number; totalPages: number
 }
 const EMPTY: List = { items: [], total: 0, page: 1, totalPages: 1 }
@@ -146,7 +148,7 @@ export function AdminChat() {
                       {row.lastMessageAt ? <time dateTime={row.lastMessageAt}>{listStamp(row.lastMessageAt)}</time> : null}
                     </span>
                     <span className={`admin-chat-row__preview${last?.deletedAt || !last ? ' is-muted' : ''}`}>
-                      {last?.deletedAt ? 'آخر رسالة محذوفة' : last?.body || 'لا رسائل بعد'}
+                      {last?.deletedAt ? 'آخر رسالة محذوفة' : last?.body || (last?.attachments?.length ? (last.attachments.some((a) => a.kind === 'VIDEO') ? 'مقطع فيديو' : 'صورة') : 'لا رسائل بعد')}
                     </span>
                     <span className="admin-chat-row__meta">
                       <span>{row.participants.map((p) => roleName(p.user.role)).join(' · ')}</span>
@@ -185,6 +187,7 @@ function ConversationReview({ id, onBack }: { id: string; onBack: () => void }) 
   const detail = useLoadable<Detail | null>(`/chat/admin/conversations/${id}?page=${page}`, null)
   const data = detail.data
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const [viewer, setViewer] = useState<{ items: ChatAttachment[]; index: number; title: string; subtitle: string } | null>(null)
   const participants = data?.conversation.participants ?? []
   // الطرف الأول يمين المحادثة والثاني يسارها — ثابتٌ لكل رسالة فيُقرأ السجلّ كحوار.
   const firstId = participants[0]?.user.id
@@ -250,7 +253,19 @@ function ConversationReview({ id, onBack }: { id: string; onBack: () => void }) 
                   {message.deletedAt ? (
                     <p className="admin-chat-bubble__flag"><Trash2 size={12} aria-hidden /> حذفها المرسل — ظاهرة للإدارة فقط</p>
                   ) : null}
-                  <p className="admin-chat-bubble__body">{message.body}</p>
+                  {message.attachments?.length ? (
+                    <ChatMediaGallery
+                      attachments={message.attachments}
+                      onBroken={detail.reload}
+                      onOpen={(index) => setViewer({
+                        items: message.attachments ?? [],
+                        index,
+                        title: message.sender.fullName,
+                        subtitle: `${fullDateFmt.format(new Date(message.createdAt))} · ${timeFmt.format(new Date(message.createdAt))}`,
+                      })}
+                    />
+                  ) : null}
+                  {message.body ? <p className="admin-chat-bubble__body">{message.body}</p> : null}
                   <time dateTime={message.createdAt}>{timeFmt.format(new Date(message.createdAt))}</time>
                 </article>
               </Fragment>
@@ -266,6 +281,10 @@ function ConversationReview({ id, onBack }: { id: string; onBack: () => void }) 
       </div>
       {data && data.totalPages > 1 ? (
         <footer className="admin-chat-thread__foot">صفحة {count(page)} من {count(data.totalPages)} · الأحدث في الصفحة الأولى</footer>
+      ) : null}
+      {viewer ? (
+        <ChatMediaViewer items={viewer.items} startIndex={viewer.index} title={viewer.title}
+          subtitle={viewer.subtitle} onClose={() => setViewer(null)} />
       ) : null}
     </section>
   )

@@ -10,4 +10,19 @@ export interface IFileStorage {
   deleteObject(key: string): Promise<void>;
   /** الرابط العام للملف بعد الرفع */
   getPublicUrl(key: string): string;
+  /**
+   * رابط قراءة موقّع ينتهي — للملفات الخاصة (وسائط المحادثة) التي لا يُعطى
+   * رابطها العام لأحد. `signingDate` يثبّت الرابط داخل نافذة زمنية كي لا
+   * يتغيّر مع كل تحميل فيعيد المتصفّح تنزيل الصورة نفسها.
+   */
+  getSignedReadUrl(
+    key: string,
+    options: {
+      expiresInSeconds: number;
+      signingDate?: Date;
+      contentType?: string;
+      /** `attachment` لزرّ التنزيل، و`inline` (الافتراضي) للعرض. */
+      disposition?: { type: "inline" | "attachment"; fileName?: string };
+    },
+  ): Promise<string>;
 }

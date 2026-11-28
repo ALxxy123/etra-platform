@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -15,6 +16,25 @@ import type { IFileStorage } from "./file-storage.interface";
 
 /** ١٥ دقيقة: تكفي لرفع ملف كبير على اتصال متواضع، ولا تُبقي رابطاً موقّعاً حيّاً بلا داعٍ. */
 const UPLOAD_URL_TTL_SECONDS = 15 * 60;
+
+/**
+ * ترويسة `Content-Disposition` باسم ملف عربي سليم (RFC 6266/5987).
+ *
+ * الاسم الأصلي يُكتب مرّتين: نسخة ASCII احتياطية بلا علامات تفسد الترويسة،
+ * و`filename*` بترميز UTF-8 تقرؤها المتصفّحات الحديثة.
+ */
+export function contentDisposition(
+  type: "inline" | "attachment",
+  fileName?: string,
+): string {
+  if (!fileName) return type;
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\;]/g, "_").slice(0, 120) || "file";
+  const encoded = encodeURIComponent(fileName.slice(0, 180)).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
 
 /**
  * تخزين Cloudflare R2 (متوافق مع S3).
@@ -130,6 +150,34 @@ export class R2Storage implements IFileStorage {
         "content-type",
         ...(contentLength === undefined ? [] : ["content-length"]),
       ]),
+    });
+  }
+
+  async getSignedReadUrl(
+    key: string,
+    options: {
+      expiresInSeconds: number;
+      signingDate?: Date;
+      contentType?: string;
+      disposition?: { type: "inline" | "attachment"; fileName?: string };
+    },
+  ): Promise<string> {
+    const disposition = options.disposition ?? { type: "inline" as const };
+    const command = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      // النوع يُفرض على الاستجابة: لا يُقدَّم الملف بنوعٍ غير ما اعتُمد عليه.
+      ResponseContentType: options.contentType,
+      ResponseContentDisposition: contentDisposition(
+        disposition.type,
+        disposition.fileName,
+      ),
+      // خاص: لا يحفظه وسيط مشترك، والمتصفّح يحتفظ به ما دام الرابط صالحاً.
+      ResponseCacheControl: "private, max-age=3600",
+    });
+    return getSignedUrl(this.getClient(), command, {
+      expiresIn: options.expiresInSeconds,
+      signingDate: options.signingDate,
     });
   }
 

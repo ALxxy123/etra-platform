@@ -354,7 +354,12 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     role: "STUDENT",
     source: "apps/web/prototype/pages/collaborationScreens.tsx",
     reads: ["/chat/conversations", "/chat/contacts"],
-    writes: ["/chat/conversations", "/chat/conversations/:id/messages"],
+    writes: [
+      "/chat/conversations",
+      "/chat/conversations/:id/messages",
+      "/chat/conversations/:id/attachments",
+      "/chat/attachments/:id",
+    ],
   },
   {
     route: "/student/chat/:conversationId",
@@ -369,6 +374,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/chat/conversations",
       "/chat/conversations/:id/messages",
       "/chat/conversations/:id/read",
+      "/chat/conversations/:id/attachments",
+      "/chat/attachments/:id",
     ],
   },
   {
@@ -433,6 +440,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [
       "/chat/conversations/:id/messages",
       "/chat/conversations/:id/read",
+      "/chat/conversations/:id/attachments",
+      "/chat/attachments/:id",
     ],
   },
   {
@@ -443,6 +452,8 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [
       "/chat/conversations/:id/messages",
       "/chat/conversations/:id/read",
+      "/chat/conversations/:id/attachments",
+      "/chat/attachments/:id",
     ],
   },
   {

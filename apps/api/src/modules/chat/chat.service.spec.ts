@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatService } from './chat.service';
 
@@ -33,6 +33,14 @@ function build(options: { writable: boolean }) {
   const moderation = { findBanned: vi.fn().mockResolvedValue(null) };
   const prisma = { user: { findUnique: vi.fn().mockResolvedValue({ email: 'recipient@example.test', fullName: 'المستلم' }) } };
   const mail = { send: vi.fn().mockResolvedValue(true) };
+  const media = {
+    createUpload: vi.fn().mockResolvedValue({ attachmentId: 'a-1', uploadUrl: 'https://upload' }),
+    assertAttachable: vi.fn().mockResolvedValue(undefined),
+    discardPending: vi.fn().mockResolvedValue(undefined),
+    present: vi.fn(async (rows: Array<{ id: string; storageKey?: string }>) =>
+      rows.map(({ storageKey: _key, ...row }) => ({ ...row, url: 'signed', downloadUrl: 'signed-dl' })),
+    ),
+  };
   const service = new ChatService(
     repository as never,
     access as never,
@@ -40,8 +48,9 @@ function build(options: { writable: boolean }) {
     moderation as never,
     prisma as never,
     mail as never,
+    media as never,
   );
-  return { service, repository, access, realtime, prisma, mail, moderation };
+  return { service, repository, access, realtime, prisma, mail, moderation, media };
 }
 
 describe('ChatService — المحادثة بعد انتهاء علاقة الإرشاد', () => {
@@ -58,7 +67,7 @@ describe('ChatService — المحادثة بعد انتهاء علاقة الإ
   it('السجلّ يبقى للقراءة وتعليمه مقروءاً', async () => {
     const { service, repository } = build({ writable: false });
 
-    await expect(service.listMessages(MENTOR, 'c-1')).resolves.toEqual([{ id: 'm-1' }]);
+    await expect(service.listMessages(MENTOR, 'c-1')).resolves.toEqual([{ id: 'm-1', attachments: [] }]);
     await service.markRead(MENTOR, 'c-1');
     expect(repository.markRead).toHaveBeenCalled();
   });
@@ -86,7 +95,7 @@ describe('ChatService — المحادثة بعد انتهاء علاقة الإ
     expect(realtime.emitToUser).toHaveBeenCalledWith(
       'student-1',
       expect.anything(),
-      { id: 'm-2' },
+      { id: 'm-2', attachments: [] },
     );
   });
 
@@ -132,7 +141,74 @@ describe('Chat email notifications', () => {
   it('keeps a saved message successful when email fails', async () => {
     const { service, mail, repository } = build({ writable: true });
     mail.send.mockRejectedValue(new Error('mail down'));
-    await expect(service.sendMessage(MENTOR, 'c-1', { body: 'x' })).resolves.toEqual({ id: 'm-2' });
+    await expect(service.sendMessage(MENTOR, 'c-1', { body: 'x' })).resolves.toEqual({ id: 'm-2', attachments: [] });
     expect(repository.createMessage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ChatService — وسائط المحادثة', () => {
+  it('رسالة وسائط بلا نصّ تُرسل وتُربط مرفقاتها بعد فحصها', async () => {
+    const { service, repository, media, moderation } = build({ writable: true });
+
+    await service.sendMessage(MENTOR, 'c-1', { body: '  ', attachmentIds: ['a-1', 'a-1', 'a-2'] });
+
+    expect(media.assertAttachable).toHaveBeenCalledWith('mentor-1', 'c-1', ['a-1', 'a-2']);
+    expect(moderation.findBanned).not.toHaveBeenCalled();
+    expect(repository.createMessage).toHaveBeenCalledWith({
+      conversationId: 'c-1',
+      senderId: 'mentor-1',
+      body: '',
+      attachmentIds: ['a-1', 'a-2'],
+    });
+  });
+
+  it('رسالة فارغة من النص والوسائط تُرفض', async () => {
+    const { service, repository } = build({ writable: true });
+    await expect(service.sendMessage(MENTOR, 'c-1', { body: ' ' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.createMessage).not.toHaveBeenCalled();
+  });
+
+  it('مرفق لم يجتز الفحص يمنع الرسالة كلّها', async () => {
+    const { service, repository, media, realtime } = build({ writable: true });
+    media.assertAttachable.mockRejectedValue(new BadRequestException('لا يطابق'));
+    await expect(
+      service.sendMessage(MENTOR, 'c-1', { body: 'انظر', attachmentIds: ['a-1'] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.createMessage).not.toHaveBeenCalled();
+    expect(realtime.emitToUser).not.toHaveBeenCalled();
+  });
+
+  it('الرسالة تصل للطرف الآخر بروابط موقّعة ولا تحمل مفتاح التخزين', async () => {
+    const { service, repository, realtime } = build({ writable: true });
+    repository.createMessage.mockResolvedValue({
+      id: 'm-3',
+      attachments: [{ id: 'a-1', kind: 'IMAGE', storageKey: 'chat-media/c-1/x.jpg' }],
+    });
+
+    const sent = await service.sendMessage(MENTOR, 'c-1', { body: '', attachmentIds: ['a-1'] });
+
+    expect(JSON.stringify(sent)).not.toContain('chat-media/');
+    expect(sent.attachments[0]).toMatchObject({ id: 'a-1', url: 'signed', downloadUrl: 'signed-dl' });
+    const payload = realtime.emitToUser.mock.calls[0]![2];
+    expect(JSON.stringify(payload)).not.toContain('storageKey');
+  });
+
+  it('تذكرة الرفع تخضع لشروط الكتابة نفسها', async () => {
+    const closed = build({ writable: false });
+    await expect(
+      closed.service.requestUpload(MENTOR, 'c-1', { fileName: 'a.jpg', contentType: 'image/jpeg', fileSize: 10 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(closed.media.createUpload).not.toHaveBeenCalled();
+
+    const outsider = build({ writable: true });
+    await expect(
+      outsider.service.requestUpload({ id: 'x', role: 'STUDENT' } as never, 'c-1', {
+        fileName: 'a.jpg', contentType: 'image/jpeg', fileSize: 10,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    const open = build({ writable: true });
+    await open.service.requestUpload(MENTOR, 'c-1', { fileName: 'a.jpg', contentType: 'image/jpeg', fileSize: 10 });
+    expect(open.media.createUpload).toHaveBeenCalledWith('mentor-1', 'c-1', expect.objectContaining({ fileSize: 10 }));
   });
 });

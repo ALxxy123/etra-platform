@@ -198,6 +198,12 @@ export function resolveCspHosts(env: NodeJS.ProcessEnv): CspHosts {
     ...splitHosts(env.CSP_IMG_HOSTS),
     // الصورة المصغّرة والملف المباشر لمقاطع CranL (`media-src` يرث هذه القائمة).
     ...videoStorageOrigins(env),
+    /*
+     * وسائط المحادثة الخاصة: صور ومقاطع تُقرأ بروابط موقّعة على واجهة S3
+     * لا على النطاق العام. آمن في `img-src`: كل طلب على هذا الأصل بلا توقيع
+     * صالح يُرفض، فلا يفتح مصدر محتوى لأحد.
+     */
+    ...r2UploadOrigins(env),
   ]);
 
   const posthog =

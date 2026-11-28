@@ -15,7 +15,7 @@ import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ChatService } from './chat.service';
-import { SendMessageDto, StartConversationDto } from './dto/chat.dto';
+import { RequestChatUploadDto, SendMessageDto, StartConversationDto } from './dto/chat.dto';
 
 const CHAT_ROLES = [ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT] as const;
 
@@ -50,6 +50,15 @@ export class ChatController {
     return this.chat.deleteMessage(user, id);
   }
 
+  /** مرفق في الدرج لم يُرسل بعد — يزيله صاحبه فيُحذف ملفه. */
+  @Delete('attachments/:id')
+  discardAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.chat.discardUpload(user, id);
+  }
+
   @Get('conversations/:id')
   getOne(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.chat.getOne(user, id);
@@ -71,6 +80,19 @@ export class ChatController {
     @Body() dto: SendMessageDto,
   ) {
     return this.chat.sendMessage(user, id, dto);
+  }
+
+  /**
+   * تذكرة رفع صورة أو مقطع: يرفع المتصفّح الملف إلى التخزين مباشرةً، ثم
+   * يرسل معرّف المرفق مع الرسالة (ttachmentIds).
+   */
+  @Post('conversations/:id/attachments')
+  requestUpload(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RequestChatUploadDto,
+  ) {
+    return this.chat.requestUpload(user, id, dto);
   }
 
   @Patch('conversations/:id/read')

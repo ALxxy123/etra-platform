@@ -17,6 +17,8 @@ import { R2Storage } from './providers/r2.storage';
   ],
   // `VIDEO_PROVIDER` مُصدَّر: وحدة `lesson-videos` تحقنه مباشرة لتنشئ تذاكر
   // الرفع وتحذف المقاطع، وهي عمليات لا تمرّ بـ`StorageService`.
-  exports: [StorageService, VIDEO_PROVIDER],
+  // و`FILE_STORAGE` مُصدَّر لوسائط المحادثة: ملفات خاصة تُقرأ بروابط موقّعة
+  // لا بالرابط العام، فلا تمرّ بمسارات `StorageService` العامة.
+  exports: [StorageService, VIDEO_PROVIDER, FILE_STORAGE],
 })
 export class StorageModule {}

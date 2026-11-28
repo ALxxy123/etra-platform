@@ -374,6 +374,19 @@ describe('اشتقاق النطاقات من البيئة', () => {
     );
   });
 
+  it('يسمح بعرض وسائط المحادثة الموقّعة من واجهة R2 في img-src وmedia-src', () => {
+    const env = {
+      ...PROD_ENV,
+      R2_ACCOUNT_ID: '8b8daa0a',
+      R2_BUCKET: 'etra-files',
+    } as NodeJS.ProcessEnv;
+    const directives = buildBaseDirectives(env);
+    for (const directive of ['img-src', 'media-src'] as const) {
+      expect(directives[directive]).toContain('https://etra-files.8b8daa0a.r2.cloudflarestorage.com');
+      expect(directives[directive]).not.toContain('https:');
+    }
+  });
+
   it('لا يفتح connect-src على R2 حين لا تخزين مضبوطاً', () => {
     expect(
       resolveCspHosts(PROD_ENV).connect.some((host) =>

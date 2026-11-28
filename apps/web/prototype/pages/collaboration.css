@@ -892,6 +892,118 @@
   opacity: 0.4;
 }
 
+/* ───────── وسائط المحادثة ───────── */
+
+/* فقاعة الوسائط: الصورة تملأ الفقاعة وحوافها تتبع استدارتها. */
+.collab-bubble.has-media {
+  padding: 4px 4px 6px;
+}
+
+.collab-bubble.has-media p {
+  padding: 6px 10px 0;
+}
+
+.collab-bubble.has-media time {
+  padding-inline: 10px;
+}
+
+/* بلا تعليق: الوقت فوق الصورة نفسها كما في تطبيقات المراسلة. */
+.collab-bubble.is-media-only {
+  position: relative;
+  padding: 3px;
+}
+
+.collab-bubble.is-media-only time {
+  position: absolute;
+  inset-block-end: 9px;
+  inset-inline-end: 9px;
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(23, 20, 31, 0.55);
+  color: #fff;
+  pointer-events: none;
+}
+
+.collab-bubble.is-mine .chat-media-grid {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.collab-chat-row__media-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-inline-end: 4px;
+  color: #8b8798;
+}
+
+.collab-chat-attach {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid #e0dbec;
+  border-radius: 50%;
+  background: #f8f7fb;
+  color: #5234b7;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.collab-chat-attach:hover:not(:disabled) {
+  background: #f1ecfc;
+  border-color: #c9bdec;
+  transform: scale(1.04);
+}
+
+.collab-chat-attach:focus-visible {
+  outline: 3px solid #9e59cd;
+  outline-offset: 2px;
+}
+
+.collab-chat-attach:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.collab-chat-uploading {
+  margin: -2px 0 8px;
+  color: #5234b7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.collab-chat-thread {
+  position: relative;
+}
+
+/* منطقة الإفلات: تغطّي المحادثة كلها ما دام ملفٌ يُسحب فوقها. */
+.collab-chat-dropzone {
+  position: absolute;
+  inset: 10px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  border: 2px dashed #9e59cd;
+  border-radius: 18px;
+  background: rgba(248, 245, 255, 0.94);
+  color: #5234b7;
+  text-align: center;
+  pointer-events: none;
+}
+
+.collab-chat-dropzone strong {
+  font-size: 17px;
+}
+
+.collab-chat-dropzone span {
+  color: #6b7280;
+  font-size: 13px;
+}
+
 .collab-chat-limit {
   display: block;
   margin-top: 6px;

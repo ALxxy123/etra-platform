@@ -1,6 +1,7 @@
 export * from './academic-email.js';
 export * from './lesson-video-url.js';
 export * from './html-attachment.js';
+export * from './chat-media.js';
 export * from './saudi-iban.js';
 export * from './payment-eligibility.js';
 export * from './announcement.schema.js';

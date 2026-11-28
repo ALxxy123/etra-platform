@@ -1,4 +1,4 @@
-import type { Conversation, ConversationParticipant, Message } from '@prisma/client';
+import type { ChatAttachment, Conversation, ConversationParticipant, Message } from '@prisma/client';
 
 export const CHAT_REPOSITORY = Symbol('CHAT_REPOSITORY');
 
@@ -12,10 +12,24 @@ export type ChatUser = {
 export type ConversationSummary = Conversation & {
   participants: Array<ConversationParticipant & { user: ChatUser }>;
   /** آخر رسالة فقط — قائمة المحادثات لا تحمّل السجل كاملاً */
-  messages: Array<Message & { sender: { id: string; fullName: string } }>;
+  messages: Array<
+    Message & {
+      sender: { id: string; fullName: string };
+      attachments: Array<Pick<ChatAttachment, 'kind'>>;
+    }
+  >;
 };
 
-export type MessageWithSender = Message & { sender: ChatUser };
+/** المرفق كما يُقرأ من القاعدة — يحمل storageKey فلا يُعاد للعميل كما هو. */
+export type StoredAttachment = Pick<
+  ChatAttachment,
+  'id' | 'kind' | 'contentType' | 'size' | 'fileName' | 'width' | 'height' | 'durationMs' | 'storageKey'
+>;
+
+export type MessageWithSender = Message & {
+  sender: ChatUser;
+  attachments: StoredAttachment[];
+};
 
 export interface IChatRepository {
   listForUser(userId: string): Promise<ConversationSummary[]>;
@@ -44,6 +58,8 @@ export interface IChatRepository {
     conversationId: string;
     senderId: string;
     body: string;
+    /** تُربط في المعاملة نفسها؛ أي نقص في الربط يلغي الرسالة كلّها. */
+    attachmentIds?: readonly string[];
   }): Promise<MessageWithSender>;
   findMessage(id: string): Promise<Message | null>;
   softDeleteMessage(id: string): Promise<void>;

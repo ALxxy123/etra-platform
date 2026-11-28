@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -13,15 +14,23 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { chatMessageEmail } from './chat-mail.template';
 import { ChatAccessService } from './chat-access.service';
+import { ChatMediaService, type ChatAttachmentView } from './chat-media.service';
 import {
   CHAT_REPOSITORY,
   type ConversationSummary,
   type IChatRepository,
   type MessageWithSender,
 } from './chat.repository';
-import type { SendMessageDto, StartConversationDto } from './dto/chat.dto';
+import type { RequestChatUploadDto, StartConversationDto } from './dto/chat.dto';
 
 const PAGE_SIZE = 50;
+
+/** الرسالة كما تصل للعميل: مرفقاتها بروابط موقّعة، بلا مفاتيح التخزين. */
+export type ChatMessageView = Omit<MessageWithSender, 'attachments'> & {
+  attachments: ChatAttachmentView[];
+};
+
+type SendInput = { body: string; attachmentIds?: readonly string[] };
 
 @Injectable()
 export class ChatService {
@@ -34,6 +43,7 @@ export class ChatService {
     private readonly moderation: ModerationService,
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly media: ChatMediaService,
   ) {}
 
   /**
@@ -103,38 +113,68 @@ export class ChatService {
     user: AuthUser,
     conversationId: string,
     before?: string,
-  ): Promise<MessageWithSender[]> {
+  ): Promise<ChatMessageView[]> {
     const conversation = await this.getOrThrow(conversationId);
     this.ensureMember(user, conversation);
 
     const cursor = before ? new Date(before) : undefined;
-    return this.repository.listMessages({
+    const rows = await this.repository.listMessages({
       conversationId,
       before: cursor && !Number.isNaN(cursor.getTime()) ? cursor : undefined,
       take: PAGE_SIZE,
     });
+    return Promise.all(rows.map((row) => this.present(row)));
+  }
+
+  /**
+   * تذكرة رفع صورة أو مقطع لهذه المحادثة. الشروط شروط الإرسال نفسها: عضوٌ
+   * يملك الكتابة الآن — محادثة انتهت علاقتها لا تقبل رفعاً كما لا تقبل نصاً.
+   */
+  async requestUpload(user: AuthUser, conversationId: string, dto: RequestChatUploadDto) {
+    const conversation = await this.getOrThrow(conversationId);
+    this.ensureMember(user, conversation);
+    await this.access.ensureCanSend(user, conversation);
+    return this.media.createUpload(user.id, conversationId, dto);
+  }
+
+  /** إزالة مرفق من الدرج قبل الإرسال — يُحذف ملفه فوراً لا بعد يوم. */
+  discardUpload(user: AuthUser, attachmentId: string): Promise<void> {
+    return this.media.discardPending(user.id, attachmentId);
   }
 
   async sendMessage(
     user: AuthUser,
     conversationId: string,
-    dto: SendMessageDto,
-  ): Promise<MessageWithSender> {
+    dto: SendInput,
+  ): Promise<ChatMessageView> {
     const conversation = await this.getOrThrow(conversationId);
     this.ensureMember(user, conversation);
     // العضوية تكفي للقراءة لا للكتابة: العلاقة قد انتهت منذ فُتحت المحادثة.
     await this.access.ensureCanSend(user, conversation);
 
-    const banned = await this.moderation.findBanned(dto.body);
-    if (banned) {
-      throw new ForbiddenException('الرسالة تحتوي كلمات غير مسموح بها');
+    const body = dto.body.trim();
+    const attachmentIds = [...new Set(dto.attachmentIds ?? [])];
+    if (!body && !attachmentIds.length) {
+      throw new BadRequestException('اكتب رسالة أو أرفق صورة أو مقطعاً');
+    }
+    if (body) {
+      const banned = await this.moderation.findBanned(body);
+      if (banned) {
+        throw new ForbiddenException('الرسالة تحتوي كلمات غير مسموح بها');
+      }
+    }
+    if (attachmentIds.length) {
+      await this.media.assertAttachable(user.id, conversationId, attachmentIds);
     }
 
-    const message = await this.repository.createMessage({
-      conversationId,
-      senderId: user.id,
-      body: dto.body,
-    });
+    const message = await this.present(
+      await this.repository.createMessage({
+        conversationId,
+        senderId: user.id,
+        body,
+        attachmentIds,
+      }),
+    );
 
     for (const participant of conversation.participants) {
       if (participant.userId === user.id) continue;
@@ -193,6 +233,11 @@ export class ChatService {
   }
 
   // ─────────────────────────────── مساعدات ───────────────────────────────
+
+  private async present(row: MessageWithSender): Promise<ChatMessageView> {
+    const { attachments, ...message } = row;
+    return { ...message, attachments: await this.media.present(attachments ?? []) };
+  }
 
   private async getOrThrow(id: string): Promise<ConversationSummary> {
     const conversation = await this.repository.findById(id);

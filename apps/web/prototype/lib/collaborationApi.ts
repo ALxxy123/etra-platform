@@ -114,6 +114,23 @@ export type ForumThreadDetail = ForumThreadSummary & {
   replies: ForumReply[]
 }
 
+/**
+ * صورة أو مقطع في رسالة. الروابط موقّعة ومؤقّتة (ست ساعات على الأقل) —
+ * لا تُحفظ ولا تُنسخ، وكل تحميل للمحادثة يجدّدها.
+ */
+export type ChatAttachment = {
+  id: string
+  kind: 'IMAGE' | 'VIDEO'
+  contentType: string
+  size: number
+  fileName: string
+  width: number | null
+  height: number | null
+  durationMs: number | null
+  url: string
+  downloadUrl: string
+}
+
 export type ChatMessage = {
   id: string
   conversationId: string
@@ -121,6 +138,8 @@ export type ChatMessage = {
   body: string
   createdAt: string
   sender: PublicUser
+  /** غائب في ردود الخادم القديمة — يُعامَل كقائمة فارغة. */
+  attachments?: ChatAttachment[]
 }
 
 export type Conversation = {
@@ -128,7 +147,13 @@ export type Conversation = {
   subject?: string | null
   lastMessageAt?: string | null
   participants: Array<{ userId: string; lastReadAt?: string | null; user: PublicUser }>
-  messages: Array<{ id: string; body: string; createdAt: string; sender: PublicUser }>
+  messages: Array<{
+    id: string
+    body: string
+    createdAt: string
+    sender: PublicUser
+    attachments?: Array<{ kind: 'IMAGE' | 'VIDEO' }>
+  }>
   unreadCount: number
   /**
    * هل يُكتب فيها الآن. `false` حين انتهت علاقة الإرشاد (سحب وصول، استرداد،

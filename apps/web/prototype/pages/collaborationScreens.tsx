@@ -1,10 +1,28 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Lock, MessagesSquare, Pin, Search, Send, ShieldCheck } from 'lucide-react'
+import {
+  ArrowRight,
+  Film,
+  ImageIcon,
+  ImagePlus,
+  Lock,
+  MessagesSquare,
+  Pin,
+  Search,
+  Send,
+  ShieldCheck,
+  UploadCloud,
+} from 'lucide-react'
+import { SOCKET_EVENTS } from '@etra/constants'
+import { createAuthenticatedSocket } from '../../lib/socket'
 import { Avatar } from '../components/Avatar/Avatar'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
+import { ChatComposerTray, type PendingMedia } from '../components/ChatMedia/ChatComposerTray'
+import { ChatMediaGallery } from '../components/ChatMedia/ChatMediaGallery'
+import { ChatMediaViewer } from '../components/ChatMedia/ChatMediaViewer'
 import {
+  API_URL,
   BackendError,
   backendDelete,
   backendErrorMessage,
@@ -12,6 +30,14 @@ import {
   backendPost,
   useBackendUser,
 } from '../lib/backendClient'
+import { ETRA_AUTH_CHANGED, readBackendAccessToken } from '../lib/cartStorage'
+import {
+  CHAT_MAX_ATTACHMENTS,
+  ChatMediaError,
+  discardChatUpload,
+  prepareChatFile,
+  uploadChatFile,
+} from '../lib/chatMedia'
 import {
   formatDateTime,
   formatDay,
@@ -19,6 +45,7 @@ import {
   formatTime,
   useLoadable,
   SESSION_STATUS_LABEL,
+  type ChatAttachment,
   type ChatContact,
   type ChatMessage,
   type Conversation,
@@ -899,6 +926,38 @@ function dayDivider(value: string): string {
   return formatDay(value)
 }
 
+/** معاينة صفّ المحادثة لرسالة وسائط بلا نصّ. */
+function mediaPreview(attachments: Array<{ kind: 'IMAGE' | 'VIDEO' }> = []): string {
+  if (!attachments.length) return ''
+  const videos = attachments.filter((item) => item.kind === 'VIDEO').length
+  const images = attachments.length - videos
+  if (attachments.length === 1) return videos ? 'مقطع فيديو' : 'صورة'
+  if (!videos) return `${formatArNumber(images)} صور`
+  if (!images) return `${formatArNumber(videos)} مقاطع فيديو`
+  return `${formatArNumber(attachments.length)} وسائط`
+}
+
+function MediaPreviewIcon({ attachments = [] }: { attachments?: Array<{ kind: 'IMAGE' | 'VIDEO' }> }) {
+  if (!attachments.length) return null
+  return attachments.some((item) => item.kind === 'VIDEO') ? (
+    <Film size={14} aria-hidden className="collab-chat-row__media-icon" />
+  ) : (
+    <ImageIcon size={14} aria-hidden className="collab-chat-row__media-icon" />
+  )
+}
+
+/** من الحافظة أو السحب: الملفات وحدها، بلا النص المصاحب. */
+function filesFrom(list: DataTransferItemList | FileList | null | undefined): File[] {
+  if (!list) return []
+  if (list instanceof FileList) return [...list]
+  return [...list]
+    .filter((item) => item.kind === 'file')
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file))
+}
+
+const MEDIA_ACCEPT = 'image/*,video/mp4,video/webm,video/quicktime,.mov,.heic,.heif'
+
 function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   const user = useBackendUser()
   const { conversationId } = useParams<{ conversationId?: string }>()
@@ -928,11 +987,171 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const shellRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  /** وسائط الدرج — ترفع لحظة اختيارها وتُرسل مع الرسالة التالية. */
+  const [pending, setPending] = useState<PendingMedia[]>([])
+  const pendingRef = useRef<PendingMedia[]>([])
+  pendingRef.current = pending
+  const uploadsRef = useRef(new Map<string, AbortController>())
+  const [dragging, setDragging] = useState(false)
+  const dragDepth = useRef(0)
+  const [viewer, setViewer] = useState<{
+    items: ChatAttachment[]
+    index: number
+    title: string
+    subtitle: string
+  } | null>(null)
 
   const messages = useLoadable<ChatMessage[]>(
     activeId ? `/chat/conversations/${activeId}/messages` : null,
     [],
   )
+  const activeIdRef = useRef(activeId)
+  activeIdRef.current = activeId
+  const reloadMessages = messages.reload
+  const reloadConversations = conversations.reload
+
+  /*
+   * رسائل لحظية: الخادم يبثّ `chat:message` لكل طرف، فتظهر الرسالة (وصورها)
+   * دون تحديث الصفحة. وعودة التبويب للواجهة تحمّل ما فات إن انقطع الاتصال.
+   */
+  useEffect(() => {
+    let stopSocket: (() => void) | undefined
+    let socketToken: string | null = null
+    const onMessage = (payload: { conversationId?: string }) => {
+      if (payload?.conversationId && payload.conversationId === activeIdRef.current) reloadMessages()
+      reloadConversations()
+    }
+    const syncSocket = () => {
+      const token = readBackendAccessToken()
+      if (token === socketToken) return
+      stopSocket?.()
+      stopSocket = undefined
+      socketToken = token
+      if (!token) return
+      const connection = createAuthenticatedSocket(
+        token,
+        process.env.NEXT_PUBLIC_WS_URL ?? new URL(API_URL, window.location.origin).origin,
+      )
+      connection.socket.on(SOCKET_EVENTS.CHAT_MESSAGE_NEW, onMessage)
+      connection.socket.on(SOCKET_EVENTS.CHAT_CONVERSATION_NEW, reloadConversations)
+      stopSocket = () => {
+        connection.socket.off(SOCKET_EVENTS.CHAT_MESSAGE_NEW, onMessage)
+        connection.socket.off(SOCKET_EVENTS.CHAT_CONVERSATION_NEW, reloadConversations)
+        connection.stop()
+      }
+    }
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      if (activeIdRef.current) reloadMessages()
+      reloadConversations()
+    }
+    syncSocket()
+    window.addEventListener(ETRA_AUTH_CHANGED, syncSocket)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopSocket?.()
+      window.removeEventListener(ETRA_AUTH_CHANGED, syncSocket)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [reloadMessages, reloadConversations])
+
+  const releasePending = useCallback((items: PendingMedia[], { discard }: { discard: boolean }) => {
+    for (const item of items) {
+      uploadsRef.current.get(item.localId)?.abort()
+      uploadsRef.current.delete(item.localId)
+      if (discard && item.attachmentId) void discardChatUpload(item.attachmentId)
+      URL.revokeObjectURL(item.prepared.previewUrl)
+    }
+  }, [])
+
+  // الدرج يخصّ محادثته: الانتقال لمحادثة أخرى يلغي ما فيه. وكذا مغادرة الصفحة.
+  useEffect(() => {
+    return () => {
+      releasePending(pendingRef.current, { discard: true })
+      setPending([])
+    }
+  }, [activeId, releasePending])
+
+  const patchPending = useCallback((localId: string, patch: Partial<PendingMedia>) => {
+    setPending((items) => items.map((item) => (item.localId === localId ? { ...item, ...patch } : item)))
+  }, [])
+
+  const startUpload = useCallback(
+    (item: PendingMedia, conversationId: string) => {
+      const controller = new AbortController()
+      uploadsRef.current.set(item.localId, controller)
+      patchPending(item.localId, { status: 'uploading', progress: 0, error: undefined })
+      uploadChatFile(conversationId, item.prepared, {
+        signal: controller.signal,
+        onProgress: (fraction) => patchPending(item.localId, { progress: fraction }),
+      })
+        .then((attachmentId) => patchPending(item.localId, { status: 'ready', progress: 1, attachmentId }))
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'AbortError') return
+          patchPending(item.localId, {
+            status: 'error',
+            error: backendErrorMessage(error, 'تعذّر رفع الملف'),
+          })
+        })
+        .finally(() => uploadsRef.current.delete(item.localId))
+    },
+    [patchPending],
+  )
+
+  async function addFiles(files: File[]) {
+    const conversationId = activeIdRef.current
+    if (!files.length || !conversationId) return
+    setSendError('')
+    const room = CHAT_MAX_ATTACHMENTS - pendingRef.current.length
+    if (room <= 0) {
+      setSendError(`أقصى عدد في الرسالة الواحدة ${formatArNumber(CHAT_MAX_ATTACHMENTS)} ملفات — أرسل هذه أولاً`)
+      return
+    }
+    const accepted = files.slice(0, room)
+    const problems: string[] = []
+    if (files.length > room) {
+      problems.push(`أُضيف ${formatArNumber(room)} فقط — الحدّ ${formatArNumber(CHAT_MAX_ATTACHMENTS)} ملفات في الرسالة`)
+    }
+    for (const file of accepted) {
+      try {
+        const prepared = await prepareChatFile(file)
+        // تبدّلت المحادثة أثناء التجهيز؟ لا يُرفع الملف إلى محادثة لم تعد مفتوحة.
+        if (activeIdRef.current !== conversationId) {
+          URL.revokeObjectURL(prepared.previewUrl)
+          return
+        }
+        const item: PendingMedia = {
+          localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          prepared,
+          status: 'uploading',
+          progress: 0,
+        }
+        setPending((items) => [...items, item])
+        startUpload(item, conversationId)
+      } catch (error) {
+        problems.push(error instanceof ChatMediaError ? error.message : `تعذّر تجهيز «${file.name}»`)
+      }
+    }
+    if (problems.length) setSendError(problems.join(' · '))
+    inputRef.current?.focus()
+  }
+
+  function removePending(localId: string) {
+    const item = pendingRef.current.find((entry) => entry.localId === localId)
+    if (!item) return
+    releasePending([item], { discard: true })
+    setPending((items) => items.filter((entry) => entry.localId !== localId))
+  }
+
+  function retryPending(localId: string) {
+    const item = pendingRef.current.find((entry) => entry.localId === localId)
+    if (item && activeIdRef.current) startUpload(item, activeIdRef.current)
+  }
+
+  const uploading = pending.some((item) => item.status === 'uploading')
+  const failed = pending.some((item) => item.status === 'error')
+  const readyIds = pending.flatMap((item) => (item.status === 'ready' && item.attachmentId ? [item.attachmentId] : []))
 
   function open(id: string) {
     setActiveId(id)
@@ -1027,10 +1246,17 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
    * التمرير داخل صندوق الرسائل لا `scrollIntoView`: الأخيرة تمرّر الصفحة
    * كلّها أيضاً، فيقفز الجوال إلى أسفل الشاشة مع كل رسالة تصل.
    */
+  const lastMessageId = messages.data[0]?.id
   useEffect(() => {
     const box = scrollRef.current
     if (box) box.scrollTop = box.scrollHeight
-  }, [messages.data, threadOpen])
+  }, [lastMessageId, activeId, threadOpen])
+
+  /** صورة وصلت بعد التمرير وغيّرت الارتفاع: نبقى في الأسفل إن كنّا فيه. */
+  const keepPinned = useCallback(() => {
+    const box = scrollRef.current
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 240) box.scrollTop = box.scrollHeight
+  }, [])
 
   const active = conversations.data.find((c) => c.id === activeId)
   const other = active?.participants.find((p) => p.userId !== user?.id)?.user
@@ -1054,15 +1280,31 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
     input.style.height = `${Math.min(input.scrollHeight, 160)}px`
   }, [draft])
 
+  const canSendNow = Boolean(draft.trim() || readyIds.length) && !uploading && !failed && !busy
+
   async function send() {
-    if (!activeId || !draft.trim() || busy) return
+    if (!activeId || busy) return
+    if (uploading) {
+      setSendError('انتظر حتى يكتمل رفع الملفات ثم أرسل')
+      return
+    }
+    if (failed) {
+      setSendError('أعد رفع الملفات التي تعذّر رفعها أو أزلها قبل الإرسال')
+      return
+    }
+    if (!draft.trim() && !readyIds.length) return
     setBusy(true)
     setSendError('')
+    const sentItems = pendingRef.current
     try {
       await backendPost(`/chat/conversations/${activeId}/messages`, {
         body: draft.trim(),
+        ...(readyIds.length ? { attachmentIds: readyIds } : {}),
       })
       setDraft('')
+      // أُرسلت: لا تُحذف من التخزين — تُحرَّر المعاينات المحلية فقط.
+      releasePending(sentItems, { discard: false })
+      setPending([])
       messages.reload()
       conversations.reload()
       inputRef.current?.focus()
@@ -1160,9 +1402,15 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                       </span>
                       <span className="collab-chat-row__bottom">
                         <small>
-                          {last
-                            ? `${last.sender.id === user?.id ? 'أنت: ' : ''}${last.body}`
-                            : 'لا رسائل بعد'}
+                          {last ? (
+                            <>
+                              {last.sender.id === user?.id ? 'أنت: ' : ''}
+                              <MediaPreviewIcon attachments={last.attachments} />
+                              {last.body || mediaPreview(last.attachments)}
+                            </>
+                          ) : (
+                            'لا رسائل بعد'
+                          )}
                         </small>
                         {unread ? (
                           <span className="collab-unread" aria-label={`${formatArNumber(conversation.unreadCount)} غير مقروءة`}>
@@ -1211,7 +1459,39 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
           </p>
         </aside>
 
-        <section className="collab-chat-thread" aria-label={active ? `محادثتك مع ${otherName}` : 'المحادثة'}>
+        <section
+          className={`collab-chat-thread${dragging ? ' is-dragging' : ''}`}
+          aria-label={active ? `محادثتك مع ${otherName}` : 'المحادثة'}
+          onDragEnter={(e) => {
+            if (!active || !writable || !e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            dragDepth.current += 1
+            setDragging(true)
+          }}
+          onDragOver={(e) => {
+            if (!active || !writable || !e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+          }}
+          onDragLeave={() => {
+            dragDepth.current = Math.max(0, dragDepth.current - 1)
+            if (!dragDepth.current) setDragging(false)
+          }}
+          onDrop={(e) => {
+            if (!active || !writable) return
+            e.preventDefault()
+            dragDepth.current = 0
+            setDragging(false)
+            void addFiles(filesFrom(e.dataTransfer.files))
+          }}
+        >
+          {dragging ? (
+            <div className="collab-chat-dropzone" aria-hidden>
+              <UploadCloud size={40} />
+              <strong>أفلت الصور أو المقاطع هنا</strong>
+              <span>حتى {formatArNumber(CHAT_MAX_ATTACHMENTS)} ملفات في الرسالة</span>
+            </div>
+          ) : null}
           {active ? (
             <>
               <header className="collab-chat-thread__head">
@@ -1245,6 +1525,8 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                     !previous || localDayKey(previous.createdAt) !== localDayKey(message.createdAt)
                   const grouped = !newDay && previous?.senderId === message.senderId
                   const mine = message.senderId === user?.id
+                  const media = message.attachments ?? []
+                  const senderName = mine ? 'أنت' : message.sender?.fullName ?? otherName
                   return (
                     <Fragment key={message.id}>
                       {newDay ? (
@@ -1253,9 +1535,24 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                         </div>
                       ) : null}
                       <div
-                        className={`collab-bubble${mine ? ' is-mine' : ''}${grouped ? ' is-grouped' : ''}`}
+                        className={`collab-bubble${mine ? ' is-mine' : ''}${grouped ? ' is-grouped' : ''}${media.length ? ' has-media' : ''}${media.length && !message.body ? ' is-media-only' : ''}`}
+                        onLoadCapture={keepPinned}
                       >
-                        <p>{message.body}</p>
+                        {media.length ? (
+                          <ChatMediaGallery
+                            attachments={media}
+                            onBroken={messages.reload}
+                            onOpen={(index) =>
+                              setViewer({
+                                items: media,
+                                index,
+                                title: senderName,
+                                subtitle: formatDateTime(message.createdAt),
+                              })
+                            }
+                          />
+                        ) : null}
+                        {message.body ? <p>{message.body}</p> : null}
                         <time dateTime={message.createdAt} title={formatDateTime(message.createdAt)}>
                           {formatTime(message.createdAt)}
                         </time>
@@ -1283,6 +1580,17 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                       {sendError}
                     </p>
                   ) : null}
+                  <ChatComposerTray
+                    items={pending}
+                    onRemove={removePending}
+                    onRetry={retryPending}
+                    disabled={busy}
+                  />
+                  {uploading ? (
+                    <p className="collab-chat-uploading" role="status">
+                      جارٍ رفع {formatArNumber(pending.filter((item) => item.status === 'uploading').length)} من الملفات — يمكنك كتابة تعليق في الأثناء
+                    </p>
+                  ) : null}
                   <form
                     className="collab-chat-input"
                     onSubmit={(e) => {
@@ -1290,12 +1598,42 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                       void send()
                     }}
                   >
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept={MEDIA_ACCEPT}
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        const files = filesFrom(e.currentTarget.files)
+                        // تصفير القيمة يسمح باختيار الملف نفسه مرة أخرى بعد إزالته.
+                        e.currentTarget.value = ''
+                        void addFiles(files)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="collab-chat-attach"
+                      onClick={() => fileRef.current?.click()}
+                      disabled={busy || pending.length >= CHAT_MAX_ATTACHMENTS}
+                      aria-label="إرفاق صور أو مقاطع فيديو"
+                      title="إرفاق صور أو مقاطع فيديو"
+                    >
+                      <ImagePlus size={21} aria-hidden />
+                    </button>
                     <textarea
                       ref={inputRef}
                       rows={1}
                       value={draft}
                       maxLength={5000}
                       onChange={(e) => setDraft(e.target.value)}
+                      onPaste={(e) => {
+                        // لقطة شاشة منسوخة تُرفق مباشرةً كما في تطبيقات المراسلة.
+                        const files = filesFrom(e.clipboardData?.items)
+                        if (!files.length) return
+                        e.preventDefault()
+                        void addFiles(files)
+                      }}
                       onKeyDown={(e) => {
                         // Enter يرسل، وShift+Enter سطر جديد؛ ولا إرسال أثناء تركيب حروف لوحة المفاتيح.
                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -1303,16 +1641,16 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
                           void send()
                         }
                       }}
-                      placeholder="اكتب رسالتك..."
+                      placeholder={pending.length ? 'أضف تعليقاً (اختياري)...' : 'اكتب رسالتك...'}
                       aria-label={`رسالة إلى ${otherName}`}
                       aria-invalid={sendError ? true : undefined}
                     />
                     <button
                       type="submit"
                       className="collab-chat-send"
-                      disabled={busy || !draft.trim()}
+                      disabled={!canSendNow}
                       aria-label="إرسال"
-                      title="إرسال (Enter)"
+                      title={uploading ? 'انتظر اكتمال الرفع' : 'إرسال (Enter)'}
                     >
                       <Send size={19} aria-hidden />
                     </button>
@@ -1347,6 +1685,15 @@ function ChatScreen({ audience }: { audience: 'student' | 'mentor' }) {
           )}
         </section>
       </div>
+      {viewer ? (
+        <ChatMediaViewer
+          items={viewer.items}
+          startIndex={viewer.index}
+          title={viewer.title}
+          subtitle={viewer.subtitle}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
     </Page>
   )
 }

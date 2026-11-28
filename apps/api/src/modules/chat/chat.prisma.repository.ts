@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type {
   Conversation,
   ConversationParticipant,
@@ -19,11 +19,33 @@ const CHAT_USER = {
   role: true,
 } as const;
 
+/** ما يلزم لتوقيع روابط المرفق وعرضه — storageKey لا يغادر الخادم. */
+const ATTACHMENT_SELECT = {
+  id: true,
+  kind: true,
+  contentType: true,
+  size: true,
+  fileName: true,
+  width: true,
+  height: true,
+  durationMs: true,
+  storageKey: true,
+} as const;
+
+const MESSAGE_INCLUDE = {
+  sender: { select: CHAT_USER },
+  attachments: { select: ATTACHMENT_SELECT, orderBy: { createdAt: 'asc' } },
+} satisfies Prisma.MessageInclude;
+
 const CONVERSATION_INCLUDE = {
   participants: { include: { user: { select: CHAT_USER } } },
   messages: {
     where: { deletedAt: null },
-    include: { sender: { select: { id: true, fullName: true } } },
+    // نوع الوسائط وحده يكفي لمعاينة الصفّ («صورة»، «مقطع») — لا روابط هنا.
+    include: {
+      sender: { select: { id: true, fullName: true } },
+      attachments: { select: { kind: true } },
+    },
     orderBy: { createdAt: 'desc' },
     take: 1,
   },
@@ -112,7 +134,7 @@ export class PrismaChatRepository implements IChatRepository {
         deletedAt: null,
         ...(params.before ? { createdAt: { lt: params.before } } : {}),
       },
-      include: { sender: { select: CHAT_USER } },
+      include: MESSAGE_INCLUDE,
       orderBy: { createdAt: 'desc' },
       take: params.take,
     }) as Promise<MessageWithSender[]>;
@@ -122,32 +144,54 @@ export class PrismaChatRepository implements IChatRepository {
     conversationId: string;
     senderId: string;
     body: string;
+    attachmentIds?: readonly string[];
   }): Promise<MessageWithSender> {
-    const [message] = await this.prisma.$transaction([
-      this.prisma.message.create({
+    const attachmentIds = [...(params.attachmentIds ?? [])];
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const created = await tx.message.create({
         data: {
           conversationId: params.conversationId,
           senderId: params.senderId,
           body: params.body,
         },
-        include: { sender: { select: CHAT_USER } },
-      }),
-      this.prisma.conversation.update({
+        select: { id: true },
+      });
+      if (attachmentIds.length) {
+        // الشرط messageId: null يجعل الربط ذرّياً: إرسالان متزامنان لنفس
+        // المرفق لا يربطانه برسالتين — الثاني يجد العدد ناقصاً فيُلغى كلّه.
+        const linked = await tx.chatAttachment.updateMany({
+          where: {
+            id: { in: attachmentIds },
+            conversationId: params.conversationId,
+            uploaderId: params.senderId,
+            messageId: null,
+          },
+          data: { messageId: created.id, attachedAt: now },
+        });
+        if (linked.count !== attachmentIds.length) {
+          throw new ConflictException('أُرسلت بعض المرفقات في رسالة أخرى — أعد إرفاقها');
+        }
+      }
+      await tx.conversation.update({
         where: { id: params.conversationId },
-        data: { lastMessageAt: new Date() },
-      }),
+        data: { lastMessageAt: now },
+      });
       // المُرسِل قرأ رسالته بداهةً — بلا هذا يظهر لنفسه عدّاد غير مقروء
-      this.prisma.conversationParticipant.update({
+      await tx.conversationParticipant.update({
         where: {
           conversationId_userId: {
             conversationId: params.conversationId,
             userId: params.senderId,
           },
         },
-        data: { lastReadAt: new Date() },
-      }),
-    ]);
-    return message as MessageWithSender;
+        data: { lastReadAt: now },
+      });
+      return tx.message.findUniqueOrThrow({
+        where: { id: created.id },
+        include: MESSAGE_INCLUDE,
+      }) as Promise<MessageWithSender>;
+    });
   }
 
   findMessage(id: string): Promise<Message | null> {

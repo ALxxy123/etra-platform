@@ -454,6 +454,7 @@ model User {
   forumReplies  ForumReply[]              @relation("ReplyAuthor")
   conversations ConversationParticipant[] @relation("ConversationMember")
   sentMessages  Message[]                 @relation("MessageSender")
+  chatAttachments ChatAttachment[]        @relation("ChatAttachmentUploader")
 
   // الأوسمة والإنجازات
   badges      UserBadge[]
@@ -3279,6 +3280,7 @@ model Conversation {
 
   participants ConversationParticipant[]
   messages     Message[]
+  attachments  ChatAttachment[]
 
   @@index([lastMessageAt])
   @@map("conversations")
@@ -3314,10 +3316,48 @@ model Message {
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  attachments  ChatAttachment[]
 
   @@index([conversationId, createdAt])
   @@index([senderId])
   @@map("messages")
+}
+
+enum ChatAttachmentKind {
+  IMAGE
+  VIDEO
+}
+
+/// صورة أو مقطع في محادثة خاصة. الملف في R2 تحت `chat-media/` ولا يُعطى
+/// رابطه العام أبداً: يُقرأ برابط موقّع قصير العمر لأطراف المحادثة وحدهم.
+/// يُنشأ السجلّ مع تذكرة الرفع (`messageId` فارغ) ويُربط بالرسالة عند إرسالها؛
+/// ما بقي بلا رسالة بعد يوم يُحذف هو وملفه (`ChatMediaService.sweepOrphans`).
+model ChatAttachment {
+  id             String             @id @default(uuid()) @db.Uuid
+  conversationId String             @db.Uuid
+  uploaderId     String             @db.Uuid
+  messageId      String?            @db.Uuid
+  kind           ChatAttachmentKind
+  storageKey     String             @unique
+  /// النوع الموقّع عليه الرفع، ومطابقته لما وصل فعلاً تُفحص قبل الربط.
+  contentType    String
+  size           Int
+  fileName       String
+  /// أبعاد يقرؤها المتصفّح قبل الرفع — لحجز مكان الصورة فلا تقفز المحادثة.
+  width          Int?
+  height         Int?
+  durationMs     Int?
+  attachedAt     DateTime?
+  createdAt      DateTime           @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  uploader     User         @relation("ChatAttachmentUploader", fields: [uploaderId], references: [id], onDelete: Cascade)
+  message      Message?     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([uploaderId, createdAt])
+  @@index([attachedAt, createdAt])
+  @@map("chat_attachments")
 }
 
 // ============================================================================

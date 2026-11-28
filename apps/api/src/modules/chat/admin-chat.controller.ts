@@ -7,6 +7,7 @@ import { ROLES } from '@etra/constants';
 import type { Prisma } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { ChatMediaService } from './chat-media.service';
 
 const USER = { id: true, fullName: true, role: true, avatarUrl: true } as const;
 
@@ -23,7 +24,10 @@ function validPage(page: number): number {
 @Roles(ROLES.ADMIN)
 @Controller('chat/admin')
 export class AdminChatController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: ChatMediaService,
+  ) {}
 
   @Get('conversations')
   async list(
@@ -58,7 +62,7 @@ export class AdminChatController {
           participants: { select: { user: { select: USER } } },
           _count: { select: { messages: true } },
           messages: { take: 1, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            select: { body: true, deletedAt: true } },
+            select: { body: true, deletedAt: true, attachments: { select: { kind: true } } } },
         },
       }),
       this.prisma.conversation.count({ where }),
@@ -83,11 +87,19 @@ export class AdminChatController {
         where: { conversationId: id }, skip: (page - 1) * 50, take: 50,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: { id: true, body: true, createdAt: true, deletedAt: true,
-          sender: { select: USER } },
+          sender: { select: USER },
+          // الإشراف يشمل الوسائط، والمحذوف منها أيضاً — كالنص تماماً.
+          attachments: { orderBy: { createdAt: 'asc' }, select: {
+            id: true, kind: true, contentType: true, size: true, fileName: true,
+            width: true, height: true, durationMs: true, storageKey: true } } },
       }),
       this.prisma.message.count({ where: { conversationId: id } }),
     ]);
-    return { conversation, items: items.reverse(), total, page,
+    const presented = await Promise.all(items.reverse().map(async ({ attachments, ...message }) => ({
+      ...message,
+      attachments: await this.media.present(attachments),
+    })));
+    return { conversation, items: presented, total, page,
       totalPages: Math.max(1, Math.ceil(total / 50)) };
   }
 }

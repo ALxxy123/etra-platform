@@ -774,6 +774,140 @@ describeE2E('التعاون: جلسات ومجتمع ومحادثات (e2e)', ()
     }
   });
 
+  // ═══════════════════════ وسائط المحادثة (1.99.0) ═══════════════════════
+  //
+  // التخزين وحده مُحاكى (لا R2 محلياً): التذكرة والفحص والربط والصلاحيات
+  // وكل SQL يعمل كما في الإنتاج.
+
+  describe('وسائط المحادثة', () => {
+    type Storage = {
+      getUploadUrl: (...args: unknown[]) => Promise<string>;
+      getObjectMetadata: (key: string) => Promise<{ contentLength: number; contentType: string }>;
+      deleteObject: (key: string) => Promise<void>;
+      getSignedReadUrl: (key: string, options: unknown) => Promise<string>;
+    };
+    const objects = new Map<string, { contentLength: number; contentType: string }>();
+    const deleted: string[] = [];
+
+    beforeAll(async () => {
+      const { FILE_STORAGE } = await import('../src/modules/storage/providers/file-storage.interface');
+      const storage = app.get<Storage>(FILE_STORAGE, { strict: false });
+      storage.getUploadUrl = async () => 'https://r2.test/put?X-Amz-Signature=x';
+      storage.getObjectMetadata = async (key) => {
+        const found = objects.get(key);
+        if (!found) throw new Error('NotFound');
+        return found;
+      };
+      storage.deleteObject = async (key) => {
+        deleted.push(key);
+        objects.delete(key);
+      };
+      storage.getSignedReadUrl = async (key, options) =>
+        `https://r2.test/${key}?signed=1&mode=${(options as { disposition?: { type: string } }).disposition?.type ?? 'inline'}`;
+    });
+
+    function ticket(token: string, body: Record<string, unknown> = {}) {
+      return auth(http().post(`/api/chat/conversations/${conversationId}/attachments`), token).send({
+        fileName: 'لقطة.jpg', contentType: 'image/jpeg', fileSize: 2048, width: 800, height: 600, ...body,
+      });
+    }
+
+    async function uploaded(token: string, body: Record<string, unknown> = {}) {
+      const res = await ticket(token, body).expect(201);
+      const { attachmentId } = unwrap<{ attachmentId: string }>(res.body);
+      const row = await prisma.chatAttachment.findUniqueOrThrow({ where: { id: attachmentId } });
+      objects.set(row.storageKey, { contentLength: row.size, contentType: row.contentType });
+      return row;
+    }
+
+    it('لا تذكرة رفع لغير أطراف المحادثة، ولا لنوع غير مدعوم', async () => {
+      await ticket(strangerToken).expect(403);
+      await ticket(studentToken, { contentType: 'image/svg+xml', fileName: 'x.svg' }).expect(400);
+      await ticket(studentToken, { contentType: 'video/mp4', fileSize: 500 * 1024 * 1024 }).expect(400);
+      expect(await prisma.chatAttachment.count()).toBe(0);
+    });
+
+    it('رسالة صور بلا نصّ تُرسل وتصل للمرشد بروابط موقّعة بلا مفتاح التخزين', async () => {
+      const one = await uploaded(studentToken);
+      const two = await uploaded(studentToken, { contentType: 'video/mp4', fileName: 'شرح.mp4', fileSize: 9000, durationMs: 4200 });
+      expect(one.storageKey).toMatch(new RegExp(`^chat-media/${conversationId}/`));
+
+      const sent = await auth(http().post(`/api/chat/conversations/${conversationId}/messages`), studentToken)
+        .send({ body: '', attachmentIds: [one.id, two.id] })
+        .expect(201);
+      const message = unwrap<{ id: string; attachments: Array<Record<string, unknown>> }>(sent.body);
+      expect(message.attachments.map((a) => a.kind)).toEqual(['IMAGE', 'VIDEO']);
+      expect(message.attachments[1]).toMatchObject({ durationMs: 4200, fileName: 'شرح.mp4' });
+      expect(JSON.stringify(sent.body)).not.toContain('storageKey');
+      expect(String(message.attachments[0]!.downloadUrl)).toContain('mode=attachment');
+
+      const linked = await prisma.chatAttachment.findMany({ where: { messageId: message.id } });
+      expect(linked).toHaveLength(2);
+      expect(linked.every((row) => row.attachedAt)).toBe(true);
+
+      const list = await auth(http().get(`/api/chat/conversations/${conversationId}/messages`), mentorToken).expect(200);
+      const latest = unwrap<Array<{ id: string; attachments: unknown[] }>>(list.body)[0];
+      expect(latest?.id).toBe(message.id);
+      expect(latest?.attachments).toHaveLength(2);
+
+      const conversations = await auth(http().get('/api/chat/conversations'), mentorToken).expect(200);
+      const row = unwrap<Array<{ id: string; messages: Array<{ attachments: Array<{ kind: string }> }> }>>(conversations.body)
+        .find((c) => c.id === conversationId);
+      expect(row?.messages[0]?.attachments.map((a) => a.kind)).toEqual(['IMAGE', 'VIDEO']);
+
+      const detail = await auth(http().get(`/api/chat/admin/conversations/${conversationId}`), adminToken).expect(200);
+      const reviewed = unwrap<{ items: Array<{ id: string; attachments: unknown[] }> }>(detail.body).items
+        .find((m) => m.id === message.id);
+      expect(reviewed?.attachments).toHaveLength(2);
+      expect(JSON.stringify(detail.body)).not.toContain('storageKey');
+
+      // المرفق لا يُرسل مرتين، ولا يُربط برسالة غيره.
+      await auth(http().post(`/api/chat/conversations/${conversationId}/messages`), studentToken)
+        .send({ body: 'مرة أخرى', attachmentIds: [one.id] })
+        .expect(400);
+    });
+
+    it('لا يستعمل أحدٌ مرفقاً رفعه غيره', async () => {
+      const mine = await uploaded(studentToken);
+      await auth(http().post(`/api/chat/conversations/${conversationId}/messages`), mentorToken)
+        .send({ body: 'سرقة', attachmentIds: [mine.id] })
+        .expect(400);
+      expect((await prisma.chatAttachment.findUniqueOrThrow({ where: { id: mine.id } })).messageId).toBeNull();
+    });
+
+    it('رفعٌ لم يصل بعد يُرفض بلا حذف، وملفٌ بنوع مخالف يُحذف', async () => {
+      const pendingRes = await ticket(studentToken).expect(201);
+      const pending = unwrap<{ attachmentId: string }>(pendingRes.body).attachmentId;
+      await auth(http().post(`/api/chat/conversations/${conversationId}/messages`), studentToken)
+        .send({ body: 'x', attachmentIds: [pending] })
+        .expect(400);
+      expect(await prisma.chatAttachment.count({ where: { id: pending } })).toBe(1);
+
+      const forged = await uploaded(studentToken);
+      objects.set(forged.storageKey, { contentLength: forged.size, contentType: 'text/html' });
+      await auth(http().post(`/api/chat/conversations/${conversationId}/messages`), studentToken)
+        .send({ body: 'x', attachmentIds: [forged.id] })
+        .expect(400);
+      expect(deleted).toContain(forged.storageKey);
+      expect(await prisma.chatAttachment.count({ where: { id: forged.id } })).toBe(0);
+    });
+
+    it('إزالة مرفق من الدرج تخصّ صاحبه وحده', async () => {
+      const mine = await uploaded(studentToken);
+      await auth(http().delete(`/api/chat/attachments/${mine.id}`), mentorToken).expect(200);
+      expect(await prisma.chatAttachment.count({ where: { id: mine.id } })).toBe(1);
+      await auth(http().delete(`/api/chat/attachments/${mine.id}`), studentToken).expect(200);
+      expect(await prisma.chatAttachment.count({ where: { id: mine.id } })).toBe(0);
+      expect(deleted).toContain(mine.storageKey);
+    });
+
+    it('رسالة فارغة من النص والوسائط تُرفض', async () => {
+      await auth(http().post(`/api/chat/conversations/${conversationId}/messages`), studentToken)
+        .send({ body: '   ' })
+        .expect(400);
+    });
+  });
+
   // محرر الأكواد (`/api/playground`) حُذف موديولُه في f62f4bc مع إسقاط
   // `unsafe-eval` من سياسة الأمن، فاختباراته حُذفت معه.
 });

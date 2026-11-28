@@ -150,3 +150,30 @@ describe('R2Storage — أسماء المتغيّرات المترادفة', () 
     );
   });
 });
+
+describe('R2Storage.getSignedReadUrl — وسائط المحادثة الخاصة', () => {
+  it('رابط قراءة موقّع على واجهة S3 لا على النطاق العام، يفرض النوع وطريقة العرض', async () => {
+    const storage = build(PROD);
+    const signingDate = new Date('2026-11-28T06:00:00Z');
+    const url = new URL(await storage.getSignedReadUrl('chat-media/c-1/2026-11-28/a.jpg', {
+      expiresInSeconds: 43_200,
+      signingDate,
+      contentType: 'image/jpeg',
+      disposition: { type: 'attachment', fileName: 'صورة.jpg' },
+    }));
+    expect(url.origin).toContain('r2.cloudflarestorage.com');
+    expect(url.origin).not.toContain('files.etra.sa');
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('43200');
+    expect(url.searchParams.get('X-Amz-Date')).toBe('20261128T060000Z');
+    expect(url.searchParams.get('response-content-type')).toBe('image/jpeg');
+    expect(url.searchParams.get('response-content-disposition')).toContain("filename*=UTF-8''");
+  });
+
+  it('نفس لحظة التوقيع تعطي الرابط نفسه', async () => {
+    const storage = build(PROD);
+    const options = { expiresInSeconds: 3_600, signingDate: new Date('2026-11-28T06:00:00Z') };
+    expect(await storage.getSignedReadUrl('chat-media/k.mp4', options)).toBe(
+      await storage.getSignedReadUrl('chat-media/k.mp4', options),
+    );
+  });
+});
