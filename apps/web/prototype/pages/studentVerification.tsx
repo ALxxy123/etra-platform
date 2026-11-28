@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { GraduationCap } from 'lucide-react'
+import { FileCheck2, GraduationCap, Upload } from 'lucide-react'
 import { Badge } from '../components/Badge/Badge'
 import { Button } from '../components/Button/Button'
 import { Card } from '../components/Card/Card'
@@ -530,30 +530,67 @@ export function StudentVerification() {
                   onChange={(e) => setProofName(e.target.value)}
                 />
                 <div className="student-verify__upload">
-                  <label htmlFor="proof-file" className="etra-field__label">
-                    ملف الإثبات
-                  </label>
+                  <span className="etra-field__label">ملف الإثبات</span>
                   {/*
                     قائمة صيغ صريحة لا `image/*`: الأخيرة تسمح لآيفون باختيار
                     HEIC الذي يرفضه الخادم، فيرى الطالب رسالة تقنية بعد رفعٍ
                     كامل بدل أن يُمنَع الاختيار من أوّله.
+                    الحقل مخفيّ بصرياً فقط (يبقى قابلاً للتركيز ولقارئ الشاشة)،
+                    والمربّع الظاهر هو <label> له فيفتح منتقي الملفات عند لمسه:
+                    زرّ المتصفح الأصلي «اختيار ملف» لا يبدو قابلاً للضغط على الجوال.
                   */}
                   <input
                     id="proof-file"
+                    className="student-verify__file-input"
                     type="file"
                     accept={PROOF_TYPES.join(',')}
                     disabled={busy}
                     aria-describedby="proof-file-hint"
-                    onChange={(e) => pickProof(e.target.files?.[0])}
+                    onChange={(e) => {
+                      pickProof(e.target.files?.[0])
+                      // يسمح باختيار الملف نفسه مجدداً بعد رفضه أو تغييره.
+                      e.target.value = ''
+                    }}
                   />
+                  <label
+                    htmlFor="proof-file"
+                    className={`student-verify__dropzone${
+                      proofFile ? ' student-verify__dropzone--picked' : ''
+                    }`}
+                  >
+                    {proofFile ? (
+                      <FileCheck2 size={26} aria-hidden="true" />
+                    ) : (
+                      <Upload size={26} aria-hidden="true" />
+                    )}
+                    {proofFile ? (
+                      <>
+                        <span className="student-verify__dropzone-title">
+                          {proofFileName}
+                        </span>
+                        <span className="student-verify__dropzone-action">
+                          اضغط لتغيير الملف
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="student-verify__dropzone-title">
+                          اضغط هنا لاختيار ملف الإثبات
+                        </span>
+                        <span className="student-verify__dropzone-sub">
+                          صورة من جهازك أو الكاميرا، أو ملف PDF
+                        </span>
+                      </>
+                    )}
+                  </label>
                   <span id="proof-file-hint" className="student-verify__hint">
                     JPG أو PNG أو WEBP أو PDF، بحدّ أقصى{' '}
                     {formatArNumber(PROOF_MAX_MB)} ميغابايت. تُستخدم الوثيقة
                     للمراجعة فقط ولا تُنشر.
                   </span>
                   {proofFile ? (
-                    <span className="student-verify__ok">
-                      ✔ اخترت «{proofFileName}». يمكنك الإرسال الآن.
+                    <span className="student-verify__ok" role="status">
+                      ✔ تم اختيار الملف. يمكنك الإرسال الآن.
                     </span>
                   ) : null}
                 </div>
