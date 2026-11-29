@@ -120,8 +120,11 @@ export const envSchema = z.object({
   CSP_CONNECT_HOSTS: z.string().optional(),
   CSP_FRAME_HOSTS: z.string().optional(),
 
-  // البريد: Resend مباشرة، أو webhook عام لمزوّدك الخاص. بدونهما لا تُرسل رسائل.
+  // البريد: SNDR وResend وwebhook عام. كل مهيّأ منها يدخل سلسلة تحويل تلقائي:
+  // إن رفض الأول الرسالة أو تعطّل أُرسلت عبر التالي. بدون أيٍّ منها لا تُرسل رسائل.
   SNDR_API_KEY: z.string().optional(),
+  // ترتيب السلسلة، مثل "resend,sndr" لجعل Resend الأساسي. غير المذكور يلحق بالترتيب الافتراضي.
+  MAIL_PROVIDER_ORDER: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
   LIFECYCLE_MODE: z.enum(['off', 'dry-run', 'live']).default('off'),

@@ -89,6 +89,15 @@ describe('StartupReportService', () => {
     expect(signed).not.toContain('غير موقّعة');
   });
 
+  it('البريد: يُظهر سلسلة التحويل، وينبّه حين لا احتياطي', () => {
+    expect(report(CONFIGURED)).toContain('مهيّأ · SNDR · ⚠ بلا مزوّد احتياطي');
+    const both = report({ ...CONFIGURED, RESEND_API_KEY: 're_secret' });
+    expect(both).toContain('مهيّأ · SNDR ← Resend (تحويل تلقائي)');
+    expect(both).not.toContain('re_secret');
+    expect(report({ ...CONFIGURED, RESEND_API_KEY: 're', MAIL_PROVIDER_ORDER: 'resend' }))
+      .toContain('Resend ← SNDR');
+  });
+
   it('يقول صراحةً ماذا يحدث حين يغيب الإعداد', () => {
     const out = report({});
 

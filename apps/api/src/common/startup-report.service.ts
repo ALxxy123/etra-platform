@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { tabbyQaEmails } from '../config/env.validation';
+import { describeMailChain, mailProviderChain } from '../modules/mail/mail.service';
 
 /**
  * تقرير حالة التكاملات عند الإقلاع.
@@ -24,6 +25,14 @@ export class StartupReportService implements OnApplicationBootstrap {
 
   private has(...keys: string[]): boolean {
     return keys.some((key) => Boolean(this.config.get<string>(key)?.trim()));
+  }
+
+  /** سلسلة مزوّدي البريد بالأسماء فقط، وتحذير إن لم يكن لها احتياطي. */
+  private mailState(): string {
+    const chain = mailProviderChain((key) => this.config.get<string>(key));
+    if (chain.length === 0) return '⚠ معطّل — لا رموز تحقق ولا إيصالات';
+    if (chain.length === 1) return `مهيّأ · ${describeMailChain(chain)} · ⚠ بلا مزوّد احتياطي`;
+    return `مهيّأ · ${describeMailChain(chain)} (تحويل تلقائي)`;
   }
 
   /** يُظهر مضيف الرابط فقط — لا مساره ولا معاملاته. */
@@ -99,9 +108,7 @@ export class StartupReportService implements OnApplicationBootstrap {
       ['تقسيط تابي', this.tabbyState()],
       [
         'البريد',
-        this.has('SNDR_API_KEY', 'RESEND_API_KEY', 'MAIL_WEBHOOK_URL')
-          ? 'مهيّأ'
-          : '⚠ معطّل — لا رموز تحقق ولا إيصالات',
+        this.mailState(),
       ],
       [
         'قناة الرسائل',
