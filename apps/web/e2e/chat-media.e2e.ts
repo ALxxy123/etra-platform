@@ -15,7 +15,7 @@ const STUDENT = { id: "student-fixture", fullName: "طالبة التجربة", 
 const MENTOR = { id: "mentor-1", fullName: "معاذ الشنقيطي", role: "MENTOR", avatarUrl: "/mentors/ahmed-mubaraki.webp" };
 
 const PHOTO_A = "/mentors/ahmed-alharbi.webp";
-const PHOTO_B = "/mentors/hiba-alqahtani.webp";
+const PHOTO_B = "/mentors/raghad-aljohani.webp";
 const PHOTO_C = "/mentors/iman-albalawi.webp";
 const CLIP = "/__media/chat-clip.mp4";
 const HERE = dirname(fileURLToPath(import.meta.url));

@@ -69,12 +69,6 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     avatarUrl: "/mentors/raghad-aljohani.webp",
   },
   {
-    id: "featured-hiba-alqahtani",
-    fullName: "هبه القحطاني",
-    bio: "مصممة UI/UX | Figma، UX Research، Prototyping، Wireframing.",
-    avatarUrl: "/mentors/hiba-alqahtani.webp",
-  },
-  {
     id: "featured-remas-alanazi",
     fullName: "ريماس العنزي",
     bio: "مطورة برمجيات | متخصصة في التقنيات الناشئة والعميقة.",
