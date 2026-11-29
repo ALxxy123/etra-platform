@@ -316,11 +316,11 @@ export function ParticipantsPanel({
                     type="button"
                     className={`room-chip ${blocked ? "room-chip--ok" : "room-chip--danger"}`}
                     onClick={() =>
-                      void run(
-                        () => (blocked ? backendDelete<RoomStatus>(`${roomPath}/blocks/${p.userId}`) : backendPost<RoomStatus>(`${roomPath}/blocks/${p.userId}`, {})),
-                        blocked ? "سُمح بالدخول" : "تم إيقاف الوصول",
-                        "تعذّر تحديث الوصول",
-                      )
+                      blocked
+                        ? void run(() => backendDelete<RoomStatus>(`${roomPath}/blocks/${p.userId}`), "سُمح بالدخول", "تعذّر تحديث الوصول")
+                        : ask(`إيقاف وصول ${p.fullName}؟ لن يستطيع دخول هذا الفصل حتى تسمح له.`, () =>
+                            void run(() => backendPost<RoomStatus>(`${roomPath}/blocks/${p.userId}`, {}), "تم إيقاف الوصول", "تعذّر إيقاف الوصول"),
+                          )
                     }
                   >
                     {blocked ? <><ShieldCheck size={14} aria-hidden /> السماح بالدخول</> : <><ShieldBan size={14} aria-hidden /> إيقاف الوصول</>}

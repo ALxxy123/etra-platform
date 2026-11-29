@@ -1262,8 +1262,10 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
       "/courses/bootcamps/:id/participants",
       "/courses/bootcamps/:id/admin/attendance-curve",
       "/courses/bootcamps/:id/admin/audit",
+      "/live-admin/bootcamps/:courseId/blocks",
     ],
     writes: [
+      "/live-admin/bootcamps/:courseId/blocks/:userId",
       "/courses/bootcamps/:id/admin/close",
       "/courses/bootcamps/:id/admin/reopen",
       "/courses/bootcamps/:id/admin/participants/:enrollmentId/revoke",

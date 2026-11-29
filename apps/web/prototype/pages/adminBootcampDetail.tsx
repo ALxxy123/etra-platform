@@ -33,6 +33,7 @@ import { DashboardResourceState } from "../components/ResourceState/ResourceStat
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StatCard } from "../components/StatCard/StatCard";
 import {
+  backendDelete,
   backendErrorMessage,
   backendPost,
 } from "../lib/backendClient";
@@ -87,6 +88,22 @@ type AuditRow = {
   student: { id: string; fullName: string | null } | null;
 };
 
+/** طالب أوقفه المرشد أو الأدمن من البث المباشر في جلسة أو أكثر من هذا المعسكر. */
+type LiveBlock = {
+  userId: string;
+  fullName: string | null;
+  email: string | null;
+  sessions: {
+    sessionId: string;
+    title: string;
+    startAt: string;
+    roomState: string;
+    blockedAt: string | null;
+    blockedBy: string | null;
+  }[];
+};
+
+const NO_LIVE_BLOCKS: LiveBlock[] = [];
 const NO_PARTICIPANTS: BootcampParticipant[] = [];
 const NO_CURVE: CurvePoint[] = [];
 const NO_AUDIT: AuditRow[] = [];
@@ -148,6 +165,14 @@ export function AdminBootcampDetail() {
     isEmpty: () => false,
     errorMessage: "تعذّر تحميل سجلّ الأحداث.",
   });
+
+  const liveBlocks = useBackendResource<LiveBlock[]>({
+    path: courseId ? `/live-admin/bootcamps/${courseId}/blocks` : null,
+    initial: NO_LIVE_BLOCKS,
+    isEmpty: () => false,
+    errorMessage: "تعذّر تحميل الموقوفين من البث.",
+  });
+  const [unblocking, setUnblocking] = useState<LiveBlock | null>(null);
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ParticipantFilter>("ALL");
@@ -253,6 +278,25 @@ export function AdminBootcampDetail() {
       setBusy(false);
     }
   }
+
+  async function liftLiveBlock() {
+    if (!unblocking) return;
+    const name = unblocking.fullName ?? "الطالب";
+    setBusy(true);
+    setNotice(null);
+    try {
+      await backendDelete(`/live-admin/bootcamps/${courseId}/blocks/${unblocking.userId}`);
+      setUnblocking(null);
+      liveBlocks.retry();
+      setNotice({ tone: "ok", text: `رُفع إيقاف البث عن ${name}. يستطيع الدخول الآن.` });
+    } catch (error) {
+      setNotice({ tone: "error", text: backendErrorMessage(error, "تعذّر رفع الإيقاف.") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const blockedIds = new Set(liveBlocks.data.map((b) => b.userId));
 
   function exportCsv() {
     downloadCsv(
@@ -470,6 +514,61 @@ export function AdminBootcampDetail() {
                 )}
               </Card>
 
+              {liveBlocks.data.length > 0 ? (
+                <Card className="admin-card">
+                  <h2 className="etra-h4">موقوفون من البث المباشر</h2>
+                  <p className="admin-empty-line">
+                    هؤلاء يرون «تم إيقاف وصولك لهذا الفصل» عند الدخول. رفع الإيقاف يشمل كل جلسات هذا المعسكر.
+                  </p>
+                  <div className="admin-table-scroll">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">الطالب</th>
+                          <th scope="col">الجلسة</th>
+                          <th scope="col">أوقفه</th>
+                          <th scope="col">متى</th>
+                          <th scope="col">
+                            <span className="visually-hidden">إجراءات</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {liveBlocks.data.map((block) => (
+                          <tr key={block.userId}>
+                            <th scope="row">
+                              {block.fullName ?? "—"}
+                              {block.email ? (
+                                <small className="admin-table__sub" dir="ltr">
+                                  {block.email}
+                                </small>
+                              ) : null}
+                            </th>
+                            <td>{block.sessions.map((s) => s.title).join("، ")}</td>
+                            <td>{block.sessions.map((s) => s.blockedBy ?? "—").join("، ")}</td>
+                            <td>
+                              {block.sessions
+                                .map((s) => (s.blockedAt ? formatBootcampDateTime(s.blockedAt) : "—"))
+                                .join("، ")}
+                            </td>
+                            <td className="admin-table__actions">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => setUnblocking(block)}
+                              >
+                                رفع الإيقاف
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              ) : null}
+
               <Card className="admin-card">
                 <h2 className="etra-h4">المسجّلون</h2>
                 <DashboardResourceState
@@ -561,6 +660,11 @@ export function AdminBootcampDetail() {
                                     {!row.hasAccess ? (
                                       <small className="admin-table__sub">
                                         <Badge tone="error">وصوله مسحوب</Badge>
+                                      </small>
+                                    ) : null}
+                                    {blockedIds.has(row.student.id) ? (
+                                      <small className="admin-table__sub">
+                                        <Badge tone="error">موقوف من البث</Badge>
                                       </small>
                                     ) : null}
                                   </td>
@@ -717,6 +821,27 @@ export function AdminBootcampDetail() {
                   hint="يُحفظ في سجلّ الأحداث، ويصل الطالب في حالتَي السحب والإعادة."
                   onChange={(event) => setReason(event.target.value)}
                 />
+              </Modal>
+
+              <Modal
+                open={unblocking !== null}
+                title={`رفع إيقاف البث عن ${unblocking?.fullName ?? "الطالب"}`}
+                onClose={() => setUnblocking(null)}
+                footer={
+                  <>
+                    <Button variant="ghost" onClick={() => setUnblocking(null)}>
+                      إلغاء
+                    </Button>
+                    <Button variant="primary" disabled={busy} onClick={liftLiveBlock}>
+                      رفع الإيقاف
+                    </Button>
+                  </>
+                }
+              >
+                <p className="admin-notice">
+                  سيستطيع دخول البث المباشر وتسجيلاته في كل جلسات هذا المعسكر فوراً، ويُسجَّل
+                  ذلك باسمك في سجل البث.
+                </p>
               </Modal>
 
               <Modal

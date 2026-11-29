@@ -414,6 +414,85 @@ export class LiveClassroomService {
     return this.status(user, id);
   }
 
+  /**
+   * Admin view of who is blocked from this bootcamp's live classrooms, across all
+   * of its sessions (running or ended — an ended block still hides the recording).
+   */
+  async courseBlocks(user: AuthUser, courseId: string) {
+    if (user.role !== "ADMIN") throw new ForbiddenException("للإدارة فقط");
+    const rooms = await this.prisma.liveClassroom.findMany({
+      where: { session: { courseId }, NOT: { blockedUserIds: { isEmpty: true } } },
+      select: { sessionId: true, state: true, blockedUserIds: true, session: { select: { title: true, startAt: true } } },
+    });
+    const userIds = [...new Set(rooms.flatMap((r) => r.blockedUserIds))];
+    if (!userIds.length) return [];
+    const blockAudits = await this.prisma.liveRoomAudit.findMany({
+      where: {
+        roomKind: "CLASSROOM",
+        roomRef: { in: rooms.map((r) => r.sessionId) },
+        action: "PARTICIPANT_BLOCKED",
+        targetIdentity: { in: userIds.map(userIdentity) },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { roomRef: true, targetIdentity: true, actorId: true, createdAt: true },
+    });
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...userIds, ...blockAudits.flatMap((a) => (a.actorId ? [a.actorId] : []))] } },
+      select: { id: true, fullName: true, email: true },
+    });
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return userIds.map((userId) => ({
+      userId,
+      fullName: byId.get(userId)?.fullName ?? null,
+      email: byId.get(userId)?.email ?? null,
+      sessions: rooms
+        .filter((r) => r.blockedUserIds.includes(userId))
+        .map((r) => {
+          // Latest block event for this person in this room (audits are newest first).
+          const last = blockAudits.find((a) => a.roomRef === r.sessionId && a.targetIdentity === userIdentity(userId));
+          return {
+            sessionId: r.sessionId,
+            title: r.session.title,
+            startAt: r.session.startAt.toISOString(),
+            roomState: r.state,
+            blockedAt: last?.createdAt.toISOString() ?? null,
+            blockedBy: last?.actorId ? byId.get(last.actorId)?.fullName ?? null : null,
+          };
+        }),
+    }));
+  }
+
+  /** Admin lifts a student's block in every live classroom of this bootcamp. */
+  async adminUnblockInCourse(user: AuthUser, courseId: string, userId: string) {
+    if (user.role !== "ADMIN") throw new ForbiddenException("للإدارة فقط");
+    const rooms = await this.prisma.liveClassroom.findMany({
+      where: { session: { courseId }, blockedUserIds: { has: userId } },
+      select: { sessionId: true },
+    });
+    if (!rooms.length) throw new NotFoundException("هذا الطالب غير موقوف في أي جلسة بث لهذا المعسكر");
+    for (const { sessionId } of rooms) {
+      await this.locked(sessionId, async (tx) => {
+        const classroom = await tx.liveClassroom.findUnique({ where: { sessionId } });
+        if (!classroom?.blockedUserIds.includes(userId)) return;
+        // Unblocking never needs a room rotation: it only widens access.
+        await tx.liveClassroom.update({
+          where: { sessionId },
+          data: { blockedUserIds: classroom.blockedUserIds.filter((id) => id !== userId) },
+        });
+        await this.activity.audit(tx, {
+          kind: "CLASSROOM",
+          ref: sessionId,
+          actorId: user.id,
+          actorRole: user.role,
+          action: "PARTICIPANT_UNBLOCKED",
+          targetIdentity: userIdentity(userId),
+          detail: "admin:bootcamp-page",
+        });
+      });
+    }
+    return { unblockedSessions: rooms.length };
+  }
+
   /** Disconnect without blocking: the participant may re-enter with a fresh token. */
   async remove(user: AuthUser, id: string, identity: string) {
     await this.locked(id, async (tx) => {

@@ -513,6 +513,45 @@ describe("Live classroom access and lifecycle", () => {
     );
   });
 
+  it("lets only an admin list and lift a student's live block from the bootcamp page", async () => {
+    await start();
+    await env.service.block(MENTOR, "session", STUDENT.id, true);
+    const rooms = env.prisma.liveClassroom.findMany as unknown as ReturnType<typeof vi.fn>;
+    const asCourseRoom = () => [{
+      ...env.classroom,
+      session: { title: "جلسة", startAt: env.session.startAt },
+    }];
+    Object.assign(env.prisma.liveRoomAudit, {
+      findMany: vi.fn(async () => [{ roomRef: "session", targetIdentity: `etra-${STUDENT.id}`, actorId: MENTOR.id, createdAt: new Date() }]),
+    });
+    Object.assign(env.prisma.user, {
+      findMany: vi.fn(async () => [{ id: STUDENT.id, fullName: "Student", email: null }, { id: MENTOR.id, fullName: "Mentor", email: null }]),
+    });
+
+    await expect(env.service.courseBlocks(MENTOR, "course")).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(env.service.adminUnblockInCourse(MENTOR, "course", STUDENT.id)).rejects.toBeInstanceOf(ForbiddenException);
+
+    rooms.mockImplementationOnce(async () => asCourseRoom());
+    const listed = await env.service.courseBlocks(ADMIN, "course");
+    expect(listed).toEqual([
+      expect.objectContaining({
+        userId: STUDENT.id,
+        sessions: [expect.objectContaining({ sessionId: "session", blockedBy: "Mentor" })],
+      }),
+    ]);
+
+    rooms.mockImplementationOnce(async () => [{ sessionId: "session" }]);
+    expect(await env.service.adminUnblockInCourse(ADMIN, "course", STUDENT.id)).toEqual({ unblockedSessions: 1 });
+    expect(env.classroom.blockedUserIds).not.toContain(STUDENT.id);
+    expect(env.prisma.liveRoomAudit.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: "PARTICIPANT_UNBLOCKED", actorId: ADMIN.id, targetIdentity: `etra-${STUDENT.id}` }),
+    });
+    await expect(env.service.token(STUDENT, "session")).resolves.toHaveProperty("token");
+
+    rooms.mockImplementationOnce(async () => []);
+    await expect(env.service.adminUnblockInCourse(ADMIN, "course", STUDENT.id)).rejects.toThrow("غير موقوف");
+  });
+
   it("ends transport idempotently, never restarts or modifies scheduling business status", async () => {
     await start();
     await env.service.end(MENTOR, "session");
