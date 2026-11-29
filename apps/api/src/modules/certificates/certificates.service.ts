@@ -716,6 +716,9 @@ export class CertificatesService {
       );
     }
     if (!enrollment.course.isFree && Number(enrollment.course.price) > 0) {
+      // A paid bootcamp is covered by the student's own PAID payment or by a
+      // live access grant (admin gift, prize, redeemed seat invite) — the same
+      // funding sources that keep access alive in `revokeAfterRefund`.
       const paid = await db.payment.findFirst({
         where: {
           userId: enrollment.studentId,
@@ -724,9 +727,21 @@ export class CertificatesService {
         },
         select: { id: true },
       });
-      if (!paid)
+      const granted =
+        !paid && enrollment.activeGrantId
+          ? await db.accessGrant.findFirst({
+              where: {
+                id: enrollment.activeGrantId,
+                studentId: enrollment.studentId,
+                courseId: enrollment.courseId,
+                revokedAt: null,
+              },
+              select: { id: true },
+            })
+          : null;
+      if (!paid && !granted)
         throw new CertificateEligibilityError(
-          'لا تُصدر شهادة لطالب لم يُسدَّد ثمن المعسكر',
+          'لا تُصدر شهادة لطالب لم يُسدَّد ثمن المعسكر ولم يُمنح مقعداً فيه',
         );
     }
     return enrollment;

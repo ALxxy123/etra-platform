@@ -13,6 +13,7 @@ function build() {
     enrollment: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     certificate: { findUnique: vi.fn() },
     payment: { findFirst: vi.fn().mockResolvedValue({ id: 'pay-1' }) },
+    accessGrant: { findFirst: vi.fn().mockResolvedValue(null) },
     assignment: { count: vi.fn().mockResolvedValue(0) },
   };
   Object.assign(prisma, { $transaction: vi.fn(async (operation: (tx: typeof prisma) => Promise<unknown>) => operation(prisma)) });
@@ -135,6 +136,38 @@ describe('CertificatesService template administration', () => {
       course: { mentorId: 'mentor-1', isFree: false, price: 500 },
     });
     prisma.payment.findFirst.mockResolvedValue(null); // لا دفعة
+    await expect(
+      service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never),
+    ).rejects.toThrow(/لم يُسدَّد ثمن/);
+  });
+
+  it('issues a certificate for a seat the admin gifted on a paid bootcamp', async () => {
+    const { service, prisma } = build();
+    const existing = { id: 'cert-gift', enrollmentId: 'e1', emailedAt: null, status: 'ISSUED' };
+    prisma.enrollment.findFirst.mockResolvedValue({
+      id: 'e1', studentId: 's1', courseId: 'course-1', status: 'COMPLETED', activeGrantId: 'grant-1',
+      course: { mentorId: 'mentor-1', isFree: false, price: 500 },
+    });
+    prisma.payment.findFirst.mockResolvedValue(null);
+    prisma.accessGrant.findFirst.mockResolvedValue({ id: 'grant-1' });
+    prisma.certificate.findUnique.mockResolvedValue(existing);
+
+    await expect(service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never))
+      .resolves.toMatchObject({ alreadyIssued: true });
+    expect(prisma.accessGrant.findFirst).toHaveBeenCalledWith({
+      where: { id: 'grant-1', studentId: 's1', courseId: 'course-1', revokedAt: null },
+      select: { id: true },
+    });
+  });
+
+  it('still rejects a paid bootcamp whose gifted seat was revoked', async () => {
+    const { service, prisma } = build();
+    prisma.enrollment.findFirst.mockResolvedValue({
+      id: 'e1', studentId: 's1', courseId: 'course-1', status: 'ACTIVE', activeGrantId: 'grant-1',
+      course: { mentorId: 'mentor-1', isFree: false, price: 500 },
+    });
+    prisma.payment.findFirst.mockResolvedValue(null);
+    prisma.accessGrant.findFirst.mockResolvedValue(null); // revokedAt set
     await expect(
       service.issueForEnrollment('e1', { id: 'admin-1', role: 'ADMIN' } as never),
     ).rejects.toThrow(/لم يُسدَّد ثمن/);

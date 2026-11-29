@@ -1,6 +1,6 @@
 {
   "name": "@etra/api",
-  "version": "1.99.2",
+  "version": "1.99.3",
   "private": true,
   "scripts": {
     "build": "nest build && node scripts/write-build-info.mjs",
