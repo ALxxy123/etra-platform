@@ -74,6 +74,12 @@ export const FEATURED_MENTORS: FeaturedMentor[] = [
     bio: "مطورة برمجيات | متخصصة في التقنيات الناشئة والعميقة.",
     avatarUrl: "/mentors/remas-alanazi.webp",
   },
+  {
+    id: "featured-lubna-ghabbani",
+    fullName: "لبنى غباني",
+    bio: "مصممة جرافيك | التصميم البصري، توظيف الذكاء الاصطناعي في التصميم، Canva، Affinity.",
+    avatarUrl: "/mentors/lubna-ghabbani.webp",
+  },
 ];
 
 /**
