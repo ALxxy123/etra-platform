@@ -14,8 +14,10 @@ master $A/mix_no_vo.wav $FIN/audio/ETRA-Networking_mix_no-voiceover.wav
 master $A/vo.wav $FIN/audio/ETRA-Networking_voiceover-only.wav
 python3 scripts/srt.py $FIN/subtitles/ETRA-Networking_ar.srt
 TAGS=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
+# Remotion tags only the matrix; write full Rec.709 VUI (primaries / transfer / matrix, limited range) into the stream without re-encoding
+BSF="h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0"
 mux() { # video audio out
-  ffmpeg -hide_banner -loglevel error -y -i "$1" -i "$2" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -ar 48000 -t "$DUR" -movflags +faststart "$3"
+  ffmpeg -hide_banner -loglevel error -y -i "$1" -i "$2" -map 0:v -map 1:a -c:v copy -bsf:v "$BSF" "${TAGS[@]}" -c:a aac -b:a 256k -ar 48000 -t "$DUR" -movflags +faststart "$3"
 }
 for F in 9x16 16x9 1x1; do
   V=$O/video/picture_$F.mp4

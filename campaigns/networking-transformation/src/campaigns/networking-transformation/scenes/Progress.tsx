@@ -106,7 +106,7 @@ export const Progress: React.FC = () => {
       {/* from one command… to a whole network */}
       <SwissText lines={campaign.copy.headline} t={t} at={P.headline} out={timeline.next.wipe[0] - 0.15} x={pick(f, 540, R, 540)} y={pick(f, 330, 260, 200)} anchor={f === 'h' ? 'right' : 'center'} size={pick(f, 92, 76, 74)} weight={900} lineHeight={1.12} />
       <ProgressIndicator t={t} stageAt={stageAt} done={P.pullback[0] + 0.5} out={timeline.next.wipe[0]}
-        x={pick(f, 80, 140, 70)} y={pick(f, 1330, 925, 945)} w={pick(f, 860, 1640, 940)} labels={stages.map(s => s.no)} current={cur} />
+        x={pick(f, 80, 140, 70)} y={pick(f, 1400, 925, 1000)} w={pick(f, 860, 1640, 940)} labels={stages.map(s => s.no)} current={cur} />
     </AbsoluteFill>
   )
 }
