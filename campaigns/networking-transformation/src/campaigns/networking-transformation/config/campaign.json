@@ -1,0 +1,57 @@
+{
+  "campaignId": "ETRA-Networking-Transformation-Campaign",
+  "campaignName": "FROM HESITATION TO CONFIDENCE",
+  "message": "من أول أمر... إلى شبكة متكاملة.",
+  "verifiedAt": "2026-12-06",
+  "source": "GET https://etra.sa/api/courses/bootcamps/enterprise-networking-fundamentals-bootcamp · /api/student-verification/program · /api/student-wallet/cashback/catalog",
+  "bootcamp": {
+    "name": "معسكر إترا لأساسيات شبكات المؤسسات",
+    "nameLines": ["معسكر إترا", "لأساسيات شبكات المؤسسات"],
+    "nameEn": "Enterprise Networking Fundamentals Bootcamp",
+    "slug": "enterprise-networking-fundamentals-bootcamp",
+    "startDate": "2026-12-13T17:00:00.000Z",
+    "startLabel": "13 ديسمبر",
+    "startYear": "2026",
+    "days": 5,
+    "hours": 15
+  },
+  "price": { "current": "285.95", "original": "390", "currency": "SAR" },
+  "offers": {
+    "studentDiscount": { "pct": 20, "label": "خصم 20% للطلاب الجامعيين", "terms": "بعد توثيق البريد الجامعي" },
+    "cashback": { "pct": 5, "label": "كاش باك 5% في محفظة إترا", "terms": "من المبلغ المدفوع، وفق شروط العرض" },
+    "stackable": "not shown as a combined discount: cashback is computed on the amount actually paid (payments.service.ts resolveCashback)"
+  },
+  "website": "etra.sa",
+  "websiteUrl": "https://etra.sa/bootcamps/enterprise-networking-fundamentals-bootcamp",
+  "labUrl": "etra.sa/student/network-labs",
+  "voice": { "provider": "ElevenLabs", "name": "Lama - Youthful", "voiceId": "2RafFuS0Cw1Tg2XUL2au", "modelId": "eleven_v4", "take": "lama-seed137-source.mp3", "seed": 137 },
+  "fps": 60,
+  "compositions": {
+    "ETRA-Networking-Transformation-9x16": { "width": 1080, "height": 1920, "format": "v" },
+    "ETRA-Networking-Transformation-16x9": { "width": 1920, "height": 1080, "format": "h" },
+    "ETRA-Networking-Transformation-1x1": { "width": 1080, "height": 1080, "format": "s" }
+  },
+  "copy": {
+    "hesitations": ["وش لو خربت الإعدادات؟", "من وين أبدأ؟", "ما عندي أجهزة."],
+    "firstStep": ["أصعب خطوة؟", "{البداية.}"],
+    "labTitle": "مختبرات {إترا}",
+    "labChip": "Cisco IOL",
+    "labChipNote": "على خوادم مختبرات إترا",
+    "labLine": ["افتح متصفحك.", "{وابدأ.}"],
+    "labPoints": ["بدون تثبيت برامج محاكاة", "بيئة تدريبية مخصصة", "تطبيق مباشر"],
+    "daysLabel": "أيام",
+    "hoursLabel": "ساعة تدريبية",
+    "headline": ["من أول أمر...", "إلى {شبكة متكاملة.}"],
+    "stages": [
+      { "no": "01", "name": "Foundations", "topic": "IP Addressing & Subnetting" },
+      { "no": "02", "name": "Segmentation", "topic": "VLANs & 802.1Q Trunking" },
+      { "no": "03", "name": "Routing", "topic": "Static Routing & OSPF" },
+      { "no": "04", "name": "Stability & Security", "topic": "STP & BPDU Guard" },
+      { "no": "05", "name": "The Enterprise Network", "topic": "Three-Tier Architecture" }
+    ],
+    "layers": ["CORE", "DISTRIBUTION", "ACCESS", "END DEVICES"],
+    "startEyebrow": "الانطلاق",
+    "cta": "سجّل الآن",
+    "finePrint": "الخصم للطلاب الجامعيين بعد توثيق البريد الجامعي · الكاش باك من المبلغ المدفوع وفق شروط العرض"
+  }
+}
