@@ -1,0 +1,330 @@
+/* تقرير جاهزية الطالب — نافذة الأدمن. */
+
+.readiness {
+  display: grid;
+  gap: 22px;
+}
+
+.readiness section {
+  min-width: 0;
+}
+
+.readiness__title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: var(--fw-semibold, 600);
+  color: var(--text-primary);
+}
+
+.readiness__title small {
+  margin-inline-start: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.readiness__muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ── الحكم ── */
+.readiness__verdict {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-inline-start-width: 4px;
+}
+
+.readiness__verdict--success {
+  border-inline-start-color: #0f7a4a;
+  background: rgba(15, 122, 74, 0.06);
+}
+
+.readiness__verdict--error {
+  border-inline-start-color: #b42318;
+  background: rgba(180, 35, 24, 0.06);
+}
+
+.readiness__verdict--warning {
+  border-inline-start-color: #b45309;
+  background: rgba(180, 83, 9, 0.06);
+}
+
+.readiness__verdict--gray,
+.readiness__verdict--info,
+.readiness__verdict--brand {
+  border-inline-start-color: var(--text-secondary);
+}
+
+.readiness__verdict-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.readiness__waiting {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.readiness__headline {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--text-primary);
+}
+
+/* مَن عليه الخطوة: النصّ واللون معاً. */
+.readiness__owner {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: var(--fw-semibold, 600);
+  white-space: nowrap;
+}
+
+.readiness__owner--student {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.readiness__owner--mentor {
+  background: rgba(82, 52, 183, 0.12);
+  color: #5234b7;
+}
+
+.readiness__owner--admin {
+  background: rgba(180, 83, 9, 0.12);
+  color: #92400e;
+}
+
+/* ── الخطوات ── */
+.readiness__steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.readiness__steps li {
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.readiness__steps li .readiness__owner {
+  margin-inline-end: 8px;
+}
+
+/* ── الشروط ── */
+.readiness__checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.readiness__check {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  border-radius: 10px;
+}
+
+.readiness__check p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.readiness__check strong {
+  font-size: 14px;
+}
+
+.readiness__check-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.readiness__check--pass .readiness__check-icon {
+  background: rgba(15, 122, 74, 0.14);
+  color: #0f7a4a;
+}
+
+.readiness__check--fail {
+  border-color: rgba(180, 35, 24, 0.35);
+}
+
+.readiness__check--fail .readiness__check-icon {
+  background: rgba(180, 35, 24, 0.14);
+  color: #b42318;
+}
+
+.readiness__check--wait .readiness__check-icon {
+  background: rgba(180, 83, 9, 0.14);
+  color: #b45309;
+}
+
+.readiness__check--skip .readiness__check-icon {
+  background: rgba(17, 16, 22, 0.07);
+  color: var(--text-secondary);
+}
+
+.readiness__scope {
+  display: inline-block;
+  margin-inline-start: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ── المهام ── */
+.readiness__table td,
+.readiness__table th {
+  vertical-align: top;
+}
+
+.readiness__row--blocking {
+  background: rgba(180, 35, 24, 0.05);
+}
+
+.readiness__note {
+  min-width: 220px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* ── الحضور والاختبارات والدفعات ── */
+.readiness__sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.readiness__sessions li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.readiness__sessions small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.readiness__details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.readiness__details ul {
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.readiness__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.readiness__facts dt {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.readiness__facts dd {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.readiness__copied {
+  align-self: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ── خلية الجدول وشريط الصناديق ── */
+.readiness-cell {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  border: none;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.readiness-cell small {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.readiness-cell:hover small,
+.readiness-cell:focus-visible small {
+  text-decoration: underline;
+}
+
+.readiness-buckets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 14px;
+}
+
+.readiness-bucket {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-default, rgba(17, 16, 22, 0.12));
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.readiness-bucket strong {
+  font-size: 16px;
+}
+
+.readiness-bucket[aria-pressed="true"] {
+  border-color: #5234b7;
+  box-shadow: 0 0 0 1px #5234b7 inset;
+}
+
+.readiness-bucket:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

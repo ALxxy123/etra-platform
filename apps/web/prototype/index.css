@@ -88,6 +88,19 @@ textarea {
   border: 0;
 }
 
+/*
+ * أغلفة الجداول المُمرَّرة تُنشئ كتلة احتواء لأبنائها المطلقين.
+ * بدونها يفلت نصّ `.visually-hidden` (مطلق) داخل ترويسة جدول عريض من قصّ
+ * الغلاف، ويقف في موضعه الساكن خارج الشاشة (يساراً في RTL)، فيمدّ الصفحة
+ * كلّها أفقياً على الجوال: 708px على شاشة 390px في صفحة المعسكر.
+ */
+.etra-table-wrap,
+.admin-table-scroll,
+.guidance-admin__table-scroll,
+.gl-table-scroll {
+  position: relative;
+}
+
 .skip-link {
   position: absolute;
   inset-inline-start: 16px;

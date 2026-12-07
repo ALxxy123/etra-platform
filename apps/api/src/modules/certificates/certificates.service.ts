@@ -976,6 +976,40 @@ export class CertificatesService {
     } while (cursor);
   }
 
+  /**
+   * الحرّاس الحقيقية نفسها في وضع «جرّب ولا تُصدر» — بلا كتابة ولا إشعار.
+   *
+   * يقرؤها تقرير جاهزية الطالب ليقارن تفكيكه المفصّل بحكم الحارس الفعلي:
+   * `manual` ما يقوله زرّ «تسليم شهادة»، و`automatic` ما يقوله الإصدار
+   * التلقائي. `null` = يمرّ.
+   */
+  async officialBlockers(
+    enrollmentId: string,
+  ): Promise<{ manual: string | null; automatic: string | null }> {
+    const attempt = async (automatic: boolean) => {
+      try {
+        const enrollment = await this.validateEnrollment(enrollmentId);
+        if (automatic && !enrollment.certificateManualPending)
+          await this.assertAutomaticCompletion(enrollment);
+        await this.assertRequiredWorkCompleted(
+          enrollment.studentId,
+          enrollment.courseId,
+        );
+        return null;
+      } catch (error) {
+        if (
+          error instanceof CertificateEligibilityError ||
+          error instanceof RequiredWorkOutstandingError ||
+          error instanceof CertificateDisabledError ||
+          error instanceof NotFoundException
+        )
+          return error.message;
+        throw error;
+      }
+    };
+    return { manual: await attempt(false), automatic: await attempt(true) };
+  }
+
   private async assertRequiredWorkCompleted(
     studentId: string,
     courseId: string,

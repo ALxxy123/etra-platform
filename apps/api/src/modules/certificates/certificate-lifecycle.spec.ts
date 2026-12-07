@@ -509,3 +509,37 @@ describe('certificate reconciliation', () => {
     );
   });
 });
+
+describe('officialBlockers (dry run of the real guards)', () => {
+  it('passes both paths without writing anything', async () => {
+    const { service, prisma, notifications } = setup();
+    await expect(service.officialBlockers('e')).resolves.toEqual({
+      manual: null,
+      automatic: null,
+    });
+    expect(prisma.certificate.create).not.toHaveBeenCalled();
+    expect(prisma.enrollment.updateMany).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+  it('reports the required-work message the issue button would show', async () => {
+    const { service, prisma } = setup();
+    prisma.assignment.count.mockResolvedValue(2);
+    const result = await service.officialBlockers('e');
+    expect(result.manual).toContain('أكمل تسليم جميع الواجبات');
+    expect(result.automatic).toContain('أكمل تسليم جميع الواجبات');
+  });
+  it('separates attendance (automatic only) from manual issuance', async () => {
+    const { service, prisma } = setup();
+    prisma.liveSession.findMany.mockResolvedValue([
+      {
+        status: 'COMPLETED',
+        startAt: new Date('2026-01-01'),
+        endAt: new Date('2026-01-02'),
+        participants: [{ attended: false }],
+      },
+    ]);
+    const result = await service.officialBlockers('e');
+    expect(result.manual).toBeNull();
+    expect(result.automatic).toContain('حضور');
+  });
+});

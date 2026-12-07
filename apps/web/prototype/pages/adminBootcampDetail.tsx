@@ -32,6 +32,7 @@ import { PageHeader } from "../components/PageHeader/PageHeader";
 import { DashboardResourceState } from "../components/ResourceState/ResourceState";
 import { SaudiRiyalAmount } from "../components/SaudiRiyalAmount/SaudiRiyalAmount";
 import { StatCard } from "../components/StatCard/StatCard";
+import { StudentReadinessModal } from "../components/StudentReadiness/StudentReadinessModal";
 import {
   backendDelete,
   backendErrorMessage,
@@ -55,6 +56,16 @@ import {
 import { datedFileName, downloadCsv } from "../lib/csv";
 import { formatArNumber } from "../lib/formatAr";
 import { useBackendResource } from "../lib/useBackendResource";
+import {
+  BUCKET_LABELS,
+  STATUS_LABELS,
+  bucketCounts,
+  inBucket,
+  statusTone,
+  summaryLine,
+  type ReadinessBucket,
+  type ReadinessSummary,
+} from "../lib/studentReadiness";
 import "./admin-tables.css";
 
 /**
@@ -107,6 +118,7 @@ const NO_LIVE_BLOCKS: LiveBlock[] = [];
 const NO_PARTICIPANTS: BootcampParticipant[] = [];
 const NO_CURVE: CurvePoint[] = [];
 const NO_AUDIT: AuditRow[] = [];
+const NO_READINESS: ReadinessSummary[] = [];
 
 const ACTION_LABELS: Record<string, string> = {
   ENROLLMENT_CLOSED: "أُقفل التسجيل",
@@ -173,6 +185,20 @@ export function AdminBootcampDetail() {
     errorMessage: "تعذّر تحميل الموقوفين من البث.",
   });
   const [unblocking, setUnblocking] = useState<LiveBlock | null>(null);
+  const readiness = useBackendResource<ReadinessSummary[]>({
+    path: courseId ? `/certificates/admin/bootcamps/${courseId}/readiness` : null,
+    initial: NO_READINESS,
+    isEmpty: () => false,
+    errorMessage: "تعذّر تحميل جاهزية الشهادات.",
+  });
+  const readinessById = useMemo(
+    () => new Map(readiness.data.map((row) => [row.enrollmentId, row])),
+    [readiness.data],
+  );
+  const buckets = useMemo(() => bucketCounts(readiness.data), [readiness.data]);
+  const [bucket, setBucket] = useState<ReadinessBucket | null>(null);
+  /** ملف الطالب المفتوح — ومعه رسالة رفض الإصدار إن كانت هي ما فتحه. */
+  const [profile, setProfile] = useState<{ enrollmentId: string; error: string | null } | null>(null);
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ParticipantFilter>("ALL");
@@ -185,10 +211,14 @@ export function AdminBootcampDetail() {
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const rows = participants.data;
-  const visible = useMemo(
-    () => filterParticipants(rows, filter, query),
-    [rows, filter, query],
-  );
+  const visible = useMemo(() => {
+    const filtered = filterParticipants(rows, filter, query);
+    if (!bucket) return filtered;
+    return filtered.filter((row) => {
+      const summary = readinessById.get(row.enrollmentId);
+      return summary ? inBucket(summary, bucket) : false;
+    });
+  }, [rows, filter, query, bucket, readinessById]);
   const points = curve.data;
   const worst = useMemo(() => worstSession(points), [points]);
 
@@ -197,6 +227,7 @@ export function AdminBootcampDetail() {
     participants.retry();
     curve.retry();
     audit.retry();
+    readiness.retry();
   }
 
   /** كل فعل يمرّ من هنا: سبب إلزامي، ثم إعادة تحميل، ثم رسالة. */
@@ -262,18 +293,21 @@ export function AdminBootcampDetail() {
     }
   }
 
-  async function issueCertificate(row: BootcampParticipant) {
+  async function issueCertificate(enrollmentId: string) {
     setBusy(true);
     setNotice(null);
     try {
       const result = await backendPost<{ pendingName?: boolean }>("/certificates/admin/issue", {
-        enrollmentId: row.enrollmentId,
+        enrollmentId,
       });
       participants.retry();
       overview.retry();
+      readiness.retry();
+      setProfile(null);
       setNotice({ tone: "ok", text: result.pendingName ? "انتظار تأكيد اسم الطالب" : "صدرت الشهادة." });
     } catch (error) {
-      setNotice({ tone: "error", text: backendErrorMessage(error, "تعذّر إصدار الشهادة.") });
+      // الرفض وحده لا يكفي: نفتح ملف الطالب ليرى الأدمن أيّ مهمة ناقصة ولماذا.
+      setProfile({ enrollmentId, error: backendErrorMessage(error, "تعذّر إصدار الشهادة.") });
     } finally {
       setBusy(false);
     }
@@ -608,6 +642,24 @@ export function AdminBootcampDetail() {
                         </p>
                       </div>
 
+                      {readiness.data.length > 0 ? (
+                        <div className="readiness-buckets" role="group" aria-label="ترشيح حسب جاهزية الشهادة">
+                          {BUCKET_LABELS.map(([value, label]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              className="readiness-bucket"
+                              aria-pressed={bucket === value}
+                              disabled={buckets[value] === 0 && bucket !== value}
+                              onClick={() => setBucket(bucket === value ? null : value)}
+                            >
+                              <strong>{formatArNumber(buckets[value])}</strong>
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+
                       {rows.length >= 100 ? (
                         <p className="admin-notice" role="status">
                           يُعرض أول ١٠٠ مسجّل. إن تجاوز المعسكر ذلك فبعضهم خارج هذه القائمة.
@@ -635,7 +687,7 @@ export function AdminBootcampDetail() {
                                 <th scope="col">الحضور</th>
                                 <th scope="col">التقدّم</th>
                                 <th scope="col">الدفع</th>
-                                <th scope="col">الشهادة</th>
+                                <th scope="col">جاهزية الشهادة</th>
                                 <th scope="col">ملاحظات</th>
                                 <th scope="col">
                                   <span className="visually-hidden">إجراءات</span>
@@ -690,11 +742,17 @@ export function AdminBootcampDetail() {
                                     </span>
                                   </td>
                                   <td>
-                                    {row.certificate
-                                      ? row.certificate.status === "REVOKED"
-                                        ? "مسحوبة"
-                                        : "صادرة"
-                                      : "—"}
+                                    <ReadinessCell
+                                      summary={readinessById.get(row.enrollmentId)}
+                                      fallback={
+                                        row.certificate
+                                          ? row.certificate.status === "REVOKED"
+                                            ? "مسحوبة"
+                                            : "صادرة"
+                                          : "—"
+                                      }
+                                      onOpen={() => setProfile({ enrollmentId: row.enrollmentId, error: null })}
+                                    />
                                   </td>
                                   <td>
                                     {row.riskFlags.length === 0 ? (
@@ -710,12 +768,19 @@ export function AdminBootcampDetail() {
                                     )}
                                   </td>
                                   <td className="admin-table__actions">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={() => setProfile({ enrollmentId: row.enrollmentId, error: null })}
+                                    >
+                                      ملف الطالب
+                                    </Button>
                                     {!row.certificate && row.hasAccess ? (
                                       <Button
                                         size="sm"
                                         variant="ghost"
                                         disabled={busy}
-                                        onClick={() => issueCertificate(row)}
+                                        onClick={() => issueCertificate(row.enrollmentId)}
                                       >
                                         تسليم شهادة
                                       </Button>
@@ -823,6 +888,15 @@ export function AdminBootcampDetail() {
                 />
               </Modal>
 
+              <StudentReadinessModal
+                key={profile ? `${profile.enrollmentId}:${profile.error ?? ""}` : "closed"}
+                enrollmentId={profile?.enrollmentId ?? null}
+                error={profile?.error}
+                busy={busy}
+                onClose={() => setProfile(null)}
+                onIssue={issueCertificate}
+              />
+
               <Modal
                 open={unblocking !== null}
                 title={`رفع إيقاف البث عن ${unblocking?.fullName ?? "الطالب"}`}
@@ -888,5 +962,28 @@ export function AdminBootcampDetail() {
         }}
       </DashboardResourceState>
     </Container>
+  );
+}
+
+/** خلية «جاهزية الشهادة»: الحالة وعلى من الخطوة، وتفتح ملف الطالب بالنقر. */
+function ReadinessCell({
+  summary,
+  fallback,
+  onOpen,
+}: {
+  summary: ReadinessSummary | undefined;
+  fallback: string;
+  onOpen: () => void;
+}) {
+  if (!summary) return <>{fallback}</>;
+  const line = summaryLine(summary);
+  return (
+    <button type="button" className="readiness-cell" onClick={onOpen} title={summary.headline}>
+      <Badge tone={statusTone(summary.status)}>{STATUS_LABELS[summary.status]}</Badge>
+      <small>
+        {line ? `${line} · ` : ""}
+        المطلوب {formatArNumber(summary.counts.requiredDone)}/{formatArNumber(summary.counts.requiredTotal)}
+      </small>
+    </button>
   );
 }

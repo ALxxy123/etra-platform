@@ -36,6 +36,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { resolveCspHosts } from '../../config/security-headers';
 import { certificateDocumentCsp } from './certificate-document';
 import { CertificatesService } from './certificates.service';
+import { CertificateReadinessService } from './certificate-readiness.service';
 
 class ClaimCertificateDto extends createZodDto(certificateClaimSchema) {}
 class BootcampFeedbackDto extends createZodDto(bootcampFeedbackSchema) {}
@@ -51,7 +52,28 @@ class CertificateTemplateDto extends createZodDto(
 @ApiTags('certificates')
 @Controller('certificates')
 export class CertificatesController {
-  constructor(private readonly certificates: CertificatesService) {}
+  constructor(
+    private readonly certificates: CertificatesService,
+    private readonly readiness: CertificateReadinessService,
+  ) {}
+
+  /** جاهزية شهادة كل مسجّلي معسكر — سطرٌ لكل طالب في جدول المسجّلين. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/bootcamps/:courseId/readiness')
+  courseReadiness(@Param('courseId', ParseUUIDPipe) courseId: string) {
+    return this.readiness.forCourse(courseId);
+  }
+
+  /** كل ما يخصّ طالباً واحداً في معسكره: ما سلّم، وما ينقصه، وعلى من الخطوة. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Get('admin/enrollments/:enrollmentId/readiness')
+  enrollmentReadiness(
+    @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,
+  ) {
+    return this.readiness.forEnrollment(enrollmentId);
+  }
 
   @ApiBearerAuth()
   @Roles(ROLES.STUDENT)

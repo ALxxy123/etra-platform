@@ -292,9 +292,19 @@
   .admin-workspace .dash-content {
     padding: 20px 16px 32px;
   }
+  /*
+   * المسار ومبدّل المظهر و«عرض المنصة» أعرض من 390px معاً؛ بلا التفاف كان
+   * المبدّل يخرج يسار الشاشة (35px) ويمدّ الصفحة أفقياً.
+   */
   .admin-workspace-bar {
+    flex-wrap: wrap;
+    row-gap: 8px;
     padding: 12px 16px;
     min-height: 48px;
+  }
+  .admin-workspace-bar nav {
+    flex-wrap: wrap;
+    min-width: 0;
   }
   .admin-workspace .etra-page-header h1 {
     font-size: 23px;
