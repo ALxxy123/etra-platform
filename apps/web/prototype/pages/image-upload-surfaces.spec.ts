@@ -96,6 +96,25 @@ describe('صورة الحساب', () => {
       expect(source).toContain('avatarUrl: updated.avatarUrl ?? null')
     }
   })
+
+  /*
+   * صورة الأدمن تظهر كاتباً في المدوّنة ومُرسِلاً في المحادثات والبث،
+   * ولم يكن له سطح يرفعها منه إلا الدخول بقوقل.
+   */
+  it('الأدمن يرفع صورته من «ملفي الشخصي» ويُحفظ الإزالة والجلسة كغيره', () => {
+    const admin = read('admin/AdminProfile.tsx')
+    expect(admin).toContain('spec="avatar"')
+    expect(admin).toContain('onBusyChange={setAvatarBusy}')
+    expect(admin).toContain('avatarUrl: avatarUrl ?? ""')
+    expect(admin).toContain('avatarUrl: updated.avatarUrl ?? null')
+    // الجوال والنبذة لا يُرسلان: `undefined` يُتجاهل فلا يُمحيان.
+    expect(admin).not.toMatch(/phone:|bio:/)
+
+    const routes = readFileSync(resolve(import.meta.dirname, '../AppRoutes.tsx'), 'utf8')
+    expect(routes).toContain('<Route path="profile" element={<AdminProfile />} />')
+    const nav = readFileSync(resolve(import.meta.dirname, '../nav/config.ts'), 'utf8')
+    expect(nav).toContain('to: "/admin/profile"')
+  })
 })
 
 describe('عرض الصورة الرمزية', () => {

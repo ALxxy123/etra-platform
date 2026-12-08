@@ -83,6 +83,7 @@ const AdminStudentDetail = lazyNamed(adminUserDetail, 'AdminStudentDetail')
 const AdminMentorDetail = lazyNamed(adminUserDetail, 'AdminMentorDetail')
 const AdminAmbassadorDetail = lazyNamed(adminUserDetail, 'AdminAmbassadorDetail')
 const AdminPlatformSettings = lazyNamed(() => import('./pages/admin/AdminPlatformSettings'), 'AdminPlatformSettings')
+const AdminProfile = lazyNamed(() => import('./pages/admin/AdminProfile'), 'AdminProfile')
 const AccountSecurityPage = lazyNamed(() => import('./pages/accountSecurity'), 'AccountSecurityPage')
 const AdminTracks = lazyNamed(() => import('./pages/admin/AdminTracks'), 'AdminTracks')
 const AdminBlog = lazyNamed(() => import('./pages/admin/AdminBlog'), 'AdminBlog')
@@ -556,6 +557,7 @@ export function AppRoutes() {
           <Route path="mail" element={<MailWorkspace />} />
           <Route path="support" element={<AdminSupportTickets />} />
           <Route path="settings" element={<AdminPlatformSettings />} />
+          <Route path="profile" element={<AdminProfile />} />
           <Route path="security" element={<AccountSecurityPage />} />
           <Route path="tracks" element={<AdminTracks />} />
           <Route path="bootcamps" element={<AdminBootcamps />} />

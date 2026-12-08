@@ -337,6 +337,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { to: "/admin/announcements", label: "الإعلانات", icon: Megaphone },
       { to: "/admin/send-notification", label: "إرسال إشعار", icon: BellRing },
       { to: "/admin/settings", label: "إعدادات المنصة", icon: Settings },
+      { to: "/admin/profile", label: "ملفي الشخصي", icon: UserRound },
       { to: "/admin/security", label: "أمان الحساب", icon: ShieldCheck },
     ],
   },
