@@ -26,7 +26,7 @@ export const RoadmapWorld: React.FC = () => {
   const cam = cameraAt(t, g)
   const E = timeline.end
   const mapFade = brandEase(clamp((t - E.fade) / 0.9))
-  const worldOp = lerp(1, 0.14, mapFade)
+  const worldOp = lerp(1, 0.2, mapFade)
   // stations: dimmed by distance from the camera focus (depth), all lit on the pull-back
   const near = (ys: number[]) => {
     const d = Math.min(...ys.map(y => Math.abs(y - cam.y)))
@@ -43,7 +43,7 @@ export const RoadmapWorld: React.FC = () => {
     { show: span(S(3) - 100, st[3].box.y + st[3].box.h + 80), a: near([F.s4]), el: <Day04RoutingSecurity t={t} g={g} part="security" /> },
     { show: span(S(4) - 100, st[4].box.y + st[4].box.h + 80), a: near([F.s5]), el: <Day05EnterpriseNetwork t={t} g={g} /> },
   ]
-  const hookA = near([F.hook]) * (1 - 0.75 * mapFade)   // the big «5» must not read through the end card
+  const hookA = near([F.hook]) * (1 - mapFade)   // the big «5» must not read through the end card
   // survey grid in world space (moves with the camera), plus a farther, slower layer for depth
   const gx = g.W / 2 - cam.x * cam.z, gy = g.FY - cam.y * cam.z
   const s1 = 96 * cam.z, s2 = 96 * 5 * cam.z
@@ -66,7 +66,7 @@ export const RoadmapWorld: React.FC = () => {
       {mapFade > 0 && <AbsoluteFill style={{ opacity: mapFade, background: 'radial-gradient(ellipse 75% 65% at 50% 50%, rgba(5,6,15,.7) 0%, rgba(5,6,15,.25) 60%, rgba(5,6,15,0) 90%)' }} />}
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse 120% 90% at 50% 50%, rgba(0,0,0,0) 60%, rgba(3,4,12,.55) 100%)' }} />
       {/* scrim under the HUD so passing content never collides with the day indicator */}
-      <div style={{ position: 'absolute', left: 0, top: 0, width: g.W, height: g.hud.y + (f === 'v' ? 120 : 80), background: `linear-gradient(180deg, ${C.navy} 0%, rgba(9,11,29,.92) 55%, rgba(9,11,29,0) 100%)`, opacity: 1 - mapFade }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, width: g.W, height: g.hud.y + (f === 'v' ? 170 : 110), background: `linear-gradient(180deg, ${C.navy} 0px, rgba(9,11,29,.97) ${g.hud.y + 34}px, rgba(9,11,29,0) 100%)`, opacity: 1 - mapFade }} />
       <DayIndicator t={t} g={g} s={f === 'v' ? 1.15 : 1} />
       <CampaignEndCard t={t} f={f} />
     </AbsoluteFill>

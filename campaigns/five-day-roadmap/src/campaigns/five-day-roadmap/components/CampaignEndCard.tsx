@@ -31,9 +31,9 @@ export const CampaignEndCard: React.FC<{ t: number; f: Format }> = ({ t, f }) =>
   if (t < E.fade - 0.1) return null
   const L = pick(f,
     { logo: { x: 540, y: 300, w: 270 }, name: { x: 540, y: 505, s: 66, anchor: 'center' as const }, sum: { x: 540, y: 645, s: 34 }, eye: { x: 540, y: 742, s: 30 }, date: { x: 540, y: 822, s: 96 },
-      price: { x: 540, y: 990, s: 112, old: 54 }, offers: { x: 540, y: 1132, s: 31, dir: 'column' as const, gap: 16 }, cta: { x: 540, y: 1330, w: 520, h: 104, s: 42 }, url: { x: 540, y: 1446, s: 30 }, fine: { x: 540, y: 1504, s: 20, w: 940 } },
+      price: { x: 540, y: 990, s: 112, old: 54 }, offers: { x: 540, y: 1104, s: 31, dir: 'column' as const, gap: 16 }, cta: { x: 540, y: 1340, w: 520, h: 104, s: 42 }, url: { x: 540, y: 1456, s: 30 }, fine: { x: 540, y: 1512, s: 20, w: 940 } },
     { logo: { x: 1645, y: 150, w: 230 }, name: { x: 1760, y: 335, s: 62, anchor: 'right' as const }, sum: { x: 1760, y: 462, s: 31 }, eye: { x: 1760, y: 568, s: 27 }, date: { x: 1760, y: 645, s: 86 },
-      price: { x: 560, y: 300, s: 104, old: 50 }, offers: { x: 560, y: 470, s: 28, dir: 'column' as const, gap: 14 }, cta: { x: 560, y: 655, w: 470, h: 96, s: 38 }, url: { x: 560, y: 768, s: 28 }, fine: { x: 960, y: 912, s: 19, w: 1500 } },
+      price: { x: 560, y: 300, s: 104, old: 50 }, offers: { x: 560, y: 455, s: 28, dir: 'column' as const, gap: 14 }, cta: { x: 560, y: 672, w: 470, h: 96, s: 38 }, url: { x: 560, y: 785, s: 28 }, fine: { x: 960, y: 912, s: 19, w: 1500 } },
     { logo: { x: 540, y: 96, w: 190 }, name: { x: 540, y: 232, s: 50, anchor: 'center' as const }, sum: { x: 540, y: 335, s: 26 }, eye: { x: 790, y: 432, s: 25 }, date: { x: 790, y: 498, s: 66 },
       price: { x: 300, y: 470, s: 76, old: 38 }, offers: { x: 540, y: 612, s: 23, dir: 'row' as const, gap: 14 }, cta: { x: 540, y: 735, w: 420, h: 86, s: 36 }, url: { x: 540, y: 835, s: 25 }, fine: { x: 540, y: 885, s: 16.5, w: 1000 } })
   const ra = (x: number) => (L.name.anchor === 'right' ? 'translate(-100%, -50%)' : 'translate(-50%, -50%)')
