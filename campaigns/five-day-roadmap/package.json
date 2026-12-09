@@ -1,0 +1,25 @@
+{
+  "name": "etra-five-day-roadmap",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ETRA — THE FIVE-DAY ROADMAP · Enterprise Networking Fundamentals Bootcamp motion ad (Remotion). Frame-deterministic, config driven.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "typecheck": "tsc -p .",
+    "render": "scripts/render-all.sh",
+    "audio": "python3 src/campaigns/five-day-roadmap/audio/score.py",
+    "master": "scripts/master.sh",
+    "qa": "python3 scripts/qa.py"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.250",
+    "@remotion/cli": "^4.0.250",
+    "@remotion/google-fonts": "^4.0.250",
+    "@remotion/renderer": "^4.0.250",
+    "@types/react": "^18.3.12",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.250",
+    "typescript": "^5.6.3"
+  }
+}

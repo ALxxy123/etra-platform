@@ -1,0 +1,178 @@
+{
+ "campaignId": "ETRA-Networking-FiveDay-Roadmap",
+ "campaignName": "THE FIVE-DAY ROADMAP · خمسة أيام تصنع الفرق",
+ "message": "خمسة أيام تفصلك عن بناء أول شبكة مؤسسات لك.",
+ "verifiedAt": "2026-12-09",
+ "source": "https://etra.sa/api/courses/bootcamps/enterprise-networking-fundamentals-bootcamp",
+ "bootcamp": {
+  "name": "معسكر إترا لأساسيات شبكات المؤسسات",
+  "nameLines": [
+   "معسكر إترا",
+   "لأساسيات شبكات المؤسسات"
+  ],
+  "nameEn": "Enterprise Networking Fundamentals Bootcamp",
+  "slug": "enterprise-networking-fundamentals-bootcamp",
+  "startDate": "2026-12-13T17:00:00.000Z",
+  "startLabel": "13 ديسمبر",
+  "startYear": 2026,
+  "days": 5,
+  "hours": 15,
+  "deliveryLabel": "عن بُعد",
+  "seatsLimited": false
+ },
+ "price": {
+  "current": "285.95",
+  "original": "390",
+  "currency": "SAR"
+ },
+ "offers": {
+  "studentDiscount": {
+   "label": "خصم 20% للطلاب الجامعيين",
+   "pct": 20,
+   "terms": "بعد توثيق البريد الجامعي"
+  },
+  "cashback": {
+   "label": "كاش باك 5% في محفظة إترا",
+   "pct": 5,
+   "terms": "من المبلغ المدفوع، وفق شروط العرض"
+  },
+  "stackableNote": "Shown as two separate offers; never summed into one discount."
+ },
+ "website": "etra.sa",
+ "websiteUrl": "https://etra.sa",
+ "bootcampUrl": "https://etra.sa/bootcamps/enterprise-networking-fundamentals-bootcamp",
+ "voice": {
+  "provider": "ElevenLabs",
+  "name": "Lama - Youthful",
+  "voiceId": "2RafFuS0Cw1Tg2XUL2au",
+  "modelId": "eleven_v4",
+  "take": "vo-lama-final.wav",
+  "seed": 59,
+  "edit": "Seed 59 full take for every word up to «مع»; the final word «إترا» from the end-sentence regeneration end-b (seed 59, previous_text context). Phrases joined at natural word gaps, no time-stretch (scripts/vo-edit.py).",
+  "sources": [
+   "lama-seed59-source.mp3",
+   "end-b-seed59.mp3"
+  ]
+ },
+ "fps": 60,
+ "compositions": [
+  {
+   "id": "ETRA-Networking-FiveDay-Roadmap",
+   "fmt": "9x16",
+   "format": "v",
+   "width": 1080,
+   "height": 1920
+  },
+  {
+   "id": "ETRA-Networking-FiveDay-Roadmap-16x9",
+   "fmt": "16x9",
+   "format": "h",
+   "width": 1920,
+   "height": 1080
+  },
+  {
+   "id": "ETRA-Networking-FiveDay-Roadmap-1x1",
+   "fmt": "1x1",
+   "format": "s",
+   "width": 1080,
+   "height": 1080
+  }
+ ],
+ "colors": {
+  "navy": "#090B1D",
+  "navyDeep": "#05060F",
+  "violet": "#5234B7",
+  "violetSoft": "#9E59CD",
+  "lavender": "#C59BEF",
+  "progress": "#16A34A",
+  "progressSoft": "#4ADE80",
+  "paper": "#F6F3ED",
+  "ink": "#111016",
+  "note": "violet/violetSoft/lavender/paper/ink: brand tokens. progress = the platform's own success token (--color-success). navy = the brand indigo hue at very low lightness."
+ },
+ "copy": {
+  "openNumber": "5",
+  "openUnit": "أيام",
+  "openLine": "لبناء أول شبكة مؤسسات لك.",
+  "days": [
+   {
+    "n": "01",
+    "label": "اليوم الأول",
+    "title": "أساسيات الشبكات وعناوين IP",
+    "tags": [
+     "Cisco IOL",
+     "IP Addressing",
+     "Subnetting"
+    ],
+    "note": "مختبرات Cisco IOL من متصفحك",
+    "titleLines": [
+     "أساسيات الشبكات",
+     "وعناوين IP"
+    ]
+   },
+   {
+    "n": "02",
+    "label": "اليوم الثاني",
+    "title": "تقسيم الشبكة",
+    "tags": [
+     "VLANs",
+     "802.1Q Trunking"
+    ],
+    "titleLines": [
+     "تقسيم الشبكة"
+    ]
+   },
+   {
+    "n": "03",
+    "label": "اليوم الثالث",
+    "title": "التوجيه",
+    "tags": [
+     "Inter-VLAN Routing",
+     "OSPF"
+    ],
+    "titleLines": [
+     "التوجيه"
+    ]
+   },
+   {
+    "n": "04",
+    "label": "اليوم الرابع",
+    "title": "استقرار الشبكة وحمايتها",
+    "tags": [
+     "STP",
+     "BPDU Guard"
+    ],
+    "titleLines": [
+     "استقرار الشبكة",
+     "وحمايتها"
+    ]
+   },
+   {
+    "n": "05",
+    "label": "اليوم الخامس",
+    "title": "مشروع شبكة مؤسسات متكامل",
+    "tags": [
+     "Three-Tier Architecture"
+    ],
+    "titleLines": [
+     "مشروع شبكة",
+     "مؤسسات متكامل"
+    ]
+   }
+  ],
+  "summary": [
+   "5 أيام",
+   "15 ساعة تدريبية",
+   "عن بُعد"
+  ],
+  "tiers": [
+   "CORE",
+   "DISTRIBUTION",
+   "ACCESS"
+  ],
+  "startEyebrow": "يبدأ",
+  "cta": "سجّل الآن",
+  "finePrint": "الخصم للطلاب الجامعيين بعد توثيق البريد الجامعي · الكاش باك من المبلغ المدفوع وفق شروط العرض"
+ },
+ "labUrl": "etra.sa/student/network-labs"
+}
