@@ -42,7 +42,7 @@ export const BootcampLaunchTitle: React.FC<{ t: number; f: Format }> = ({ t, f }
       {pre > 0 && <div dir="rtl" style={{ position: 'absolute', left: center.x, top: center.y - pick(f, 40, 30, 30), transform: `translate(-50%, -50%) translateY(${(1 - pre) * 20}px)`, opacity: pre,
         fontFamily: font.ui, fontWeight: 700, fontSize: pick(f, 64, 60, 52), color: C.paper, whiteSpace: 'nowrap' }}>{campaign.copy.s5.presents}</div>}
       {nw > 0 && <div dir="rtl" style={{ position: 'absolute', left: center.x, top: center.y + pick(f, 60, 56, 50), transform: `translate(-50%, -50%) scale(${0.92 + 0.08 * nw})`, opacity: nw,
-        fontFamily: font.ui, fontWeight: 700, fontSize: pick(f, 30, 28, 26), color: C.greenSoft, padding: '8px 22px', borderRadius: 999, border: `1px solid ${C.greenSoft}`, background: 'rgba(22,163,74,.10)', whiteSpace: 'nowrap' }}>{campaign.copy.s5.new}</div>}
+        fontFamily: font.ui, fontWeight: 700, fontSize: pick(f, 38, 32, 30), color: C.greenSoft, padding: '10px 28px', borderRadius: 999, border: `1px solid ${C.greenSoft}`, background: 'rgba(22,163,74,.10)', whiteSpace: 'nowrap' }}>{campaign.copy.s5.new}</div>}
       <Logo width={logoP.w} x={logoP.x} y={logoP.y} reveal={clamp((t - S.logo) / 0.9)} white />
       {line('eye', up(t, S.title - 0.05), nm.eyebrow, { fontWeight: 700, color: C.lavender })}
       {line('main', mainA, nm.main, { fontWeight: 900, color: 'transparent', backgroundImage: `linear-gradient(100deg, ${C.lavender} 0%, #FFFFFF ${sweep * 140 - 45}%, #FFFFFF ${sweep * 140 - 20}%, ${C.lavender} ${sweep * 140 + 10}%, #FFFFFF 160%)`,

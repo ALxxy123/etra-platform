@@ -15,7 +15,7 @@ const V: Geo = {
   B: { x: -420, y: 0, z: -2400 }, Cz: { x: -840, y: 0, z: -4800 },
   cam: { macro: 380, table: 1350, tables: 2450, editor: 1300, zoneB: 1250, zoneC: 1900, wide: 5000, wideYaw: 22, widePitch: 44, cYaw: [-16, 14], cPitch: 18 },
   text: {
-    s1: { x: 540, y: 1430, size: 66 }, s2verbs: { x: 540, y: 1560, size: 56 }, s2sql: { x: 540, y: 330, size: 190 },
+    s1: { x: 540, y: 1590, size: 64 }, s2verbs: { x: 540, y: 1560, size: 56 }, s2sql: { x: 540, y: 330, size: 190 },
     s3raw: { x: 540, y: 1300, size: 50 }, s4chain: { x: 540, y: 300, size: 50 }, s4line: { x: 540, y: 1500, size: 62 },
   },
 }

@@ -18,6 +18,8 @@ export const SceneText: React.FC<{ t: number; g: Geo }> = ({ t, g }) => {
   const raw = brandEase(clamp((t - T.s3.raw) / 0.5)), ready = brandEase(clamp((t - T.s3.ready) / 0.5)), s3out = 1 - inOut(clamp((t - T.s3.points - 0.2) / 0.5))
   return (
     <>
+      {t < T.s2.pull + 0.4 && <div style={{ position: 'absolute', left: 0, right: 0, top: X.s1.y - X.s1.size * 2.4, height: X.s1.size * 4.8, opacity: 1 - clamp((t - T.s2.pull) / 0.4),
+        background: 'radial-gradient(ellipse 60% 50% at 50% 50%, rgba(8,10,28,.82) 0%, rgba(8,10,28,.5) 55%, rgba(8,10,28,0) 100%)' }} />}
       <SwissText lines={[cp.s1[0], '{' + cp.s1[1] + '}']} t={t} at={[T.s1.line1, T.s1.line2]} out={T.s2.pull - 0.1} x={X.s1.x} y={X.s1.y} anchor={X.s1.anchor} size={X.s1.size} weight={700} lineHeight={1.3} />
       {/* استخرج. اربط. نظّم. — one verb per spoken verb */}
       <div dir="rtl" style={{ position: 'absolute', left: X.s2verbs.x, top: X.s2verbs.y, transform: `translate(${X.s2verbs.anchor === 'right' ? '-100%' : '-50%'}, -50%)`, display: 'flex', gap: X.s2verbs.size * 0.5, opacity: verbOut,

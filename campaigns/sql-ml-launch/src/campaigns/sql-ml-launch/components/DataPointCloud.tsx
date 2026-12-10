@@ -28,12 +28,13 @@ export const DataPointCloud: React.FC<{ fade: number }> = ({ fade }) => {
     .filter(o => o.a > 0 && o.pr.visible).sort((a, b) => b.pr.d - a.pr.d)
   return (
     <g opacity={fade}>
+      <defs><filter id="bokeh" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" /></filter></defs>
       {items.map(({ pt, pr, a, i }) => {
-        const r = Math.max(1.6, (pt.real ? 9 : 6.5) * pr.s)
+        const r = Math.max(1.6, (pt.real ? 9 : 6.5) * pr.s), bokeh = clamp((pr.s - 0.9) / 1.4)
         const test = pt.test ? split : 0
         const fill = test > 0.5 ? 'none' : pt.real ? '#FFFFFF' : C.lavender
         return (
-          <g key={i} opacity={a * (0.55 + 0.45 * Math.min(1, pr.s * 1.6))}>
+          <g key={i} opacity={a * (0.55 + 0.45 * Math.min(1, pr.s * 1.6)) * (1 - 0.75 * bokeh)} filter={bokeh > 0.05 ? 'url(#bokeh)' : undefined}>
             {pt.real && <circle cx={pr.x} cy={pr.y} r={r * 2.6} fill="rgba(197,155,239,.18)" />}
             <circle cx={pr.x} cy={pr.y} r={r} fill={fill} stroke={test > 0 ? C.greenSoft : 'none'} strokeWidth={test * Math.max(1.4, 2.4 * pr.s)} />
           </g>
