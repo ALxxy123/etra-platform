@@ -1,0 +1,70 @@
+{
+  "campaignId": "ETRA-SQL-ML-OfficialLaunch",
+  "verifiedAt": "2026-12-10",
+  "bootcamp": {
+    "officialName": "معسكر إترا | SQL التطبيقي: من قواعد البيانات إلى نماذج التعلم الآلي",
+    "nameLines": { "eyebrow": "معسكر إترا", "main": "SQL التطبيقي", "sub": "من قواعد البيانات إلى نماذج التعلم الآلي" },
+    "slug": "sql-from-database-to-machine-learning",
+    "url": "https://etra.sa/bootcamps/sql-from-database-to-machine-learning",
+    "displayUrl": "etra.sa",
+    "registration": { "status": "OPEN", "state": "UPCOMING", "enrollmentOpen": true, "label": "التسجيل متاح الآن", "cta": "سجّل الآن" },
+    "startsAt": "2026-12-20T17:00:00.000Z",
+    "endsAt": "2026-12-24T19:00:00.000Z",
+    "startLabel": "20 ديسمبر",
+    "durationDays": 5,
+    "trainingHours": 10,
+    "hoursPerDay": 2,
+    "deliveryMode": "LIVE",
+    "deliveryLabel": "جلسات مباشرة",
+    "level": "INTERMEDIATE",
+    "hasCertificate": true,
+    "seats": null,
+    "seatsLimited": false,
+    "instructor": { "name": "Lura Al Mehthel", "bio": null, "publishedOnLanding": false, "showOnScreen": false },
+    "curriculum": [
+      "اليوم الأول: التعرف على قواعد البيانات والعلاقات بين الجداول + أساسيات SQL",
+      "اليوم الثاني: استخراج البيانات باستخدام SQL + JOIN وعمليات التجميع",
+      "اليوم الثالث: بناء الـ Dataset وتنظيف البيانات وتحليلها",
+      "اليوم الرابع: تجهيز البيانات وFeature Engineering + تطبيق مبسط على Machine Learning",
+      "اليوم الخامس: بناء النموذج وتقييمه + استكمال وعرض المشروع"
+    ],
+    "technologyStack": ["SQL (JOIN, aggregation)", "Dataset building", "Data cleaning & analysis", "Feature Engineering", "Machine Learning: build, evaluate, interpret"],
+    "techNotStated": ["Python", "PostgreSQL", "MySQL", "Pandas", "scikit-learn", "model type (classification / regression)"]
+  },
+  "price": { "current": "95", "original": "150", "currency": "SAR" },
+  "offers": {
+    "studentDiscount": { "pct": 20, "label": "خصم 20% للطلاب الجامعيين" },
+    "cashback": { "pct": 5, "label": "كاش باك 5% في محفظة إترا" }
+  },
+  "copy": {
+    "s1": ["كل نموذج ذكي...", "يبدأ من البيانات."],
+    "s2": { "word": "SQL", "verbs": ["استخرج.", "اربط.", "نظّم."] },
+    "s3": ["بيانات خام", "بيانات جاهزة للاستفادة منها"],
+    "s4": { "chain": ["Database", "SQL", "Machine Learning"], "line": ["من قاعدة البيانات", "إلى نموذج تعلّم آلي."] },
+    "s5": { "presents": "إترا تقدّم", "new": "معسكر جديد", "practical": "SQL بشكل عملي" },
+    "summary": ["5 أيام", "10 ساعات تدريبية", "جلسات مباشرة"],
+    "startEyebrow": "يبدأ",
+    "finePrint": "الخصم للطلاب الجامعيين بعد توثيق البريد الجامعي · الكاش باك من المبلغ المدفوع وفق شروط العرض"
+  },
+  "colors": {
+    "navy": "#080A1C", "navyDeep": "#05060F", "violet": "#5234B7", "violetSoft": "#9E59CD", "lavender": "#C59BEF",
+    "green": "#16A34A", "greenSoft": "#4ADE80", "paper": "#F6F3ED", "ink": "#111016"
+  },
+  "voice": {
+    "provider": "ElevenLabs", "name": "Lama - Youthful", "voiceId": "2RafFuS0Cw1Tg2XUL2au", "modelId": "eleven_v4",
+    "script": [
+      "كل نموذج ذكي تشوفه اليوم، بدايته من البيانات.",
+      "لكن كيف تستخرج هالبيانات وتربطها وتستفيد منها؟ هنا يجي دور الـ SQL.",
+      "ومن هنا، تبدأ تحوّل البيانات الخام إلى بيانات تقدر تستفيد منها في بناء النماذج.",
+      "رحلة تبدأ من قاعدة البيانات، وتوصلك إلى بناء نموذج تعلّم آلي بتطبيق عملي.",
+      "إترا تطلق معسكرها الجديد: من قاعدة البيانات إلى نموذج تعلّم آلي.",
+      "ابدأ رحلتك في عالم البيانات وتعلّم الآلة مع إترا. سجّل الحين."
+    ]
+  },
+  "fps": 60,
+  "compositions": [
+    { "id": "ETRA-SQL-ML-OfficialLaunch", "fmt": "9x16", "format": "v", "width": 1080, "height": 1920 },
+    { "id": "ETRA-SQL-ML-OfficialLaunch-16x9", "fmt": "16x9", "format": "h", "width": 1920, "height": 1080 },
+    { "id": "ETRA-SQL-ML-OfficialLaunch-1x1", "fmt": "1x1", "format": "s", "width": 1080, "height": 1080 }
+  ]
+}
