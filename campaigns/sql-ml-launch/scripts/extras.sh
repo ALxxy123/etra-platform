@@ -13,8 +13,8 @@ for F in 9x16 16x9 1x1; do
     -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 256k -ar 48000 -movflags +faststart $FIN/teaser/ETRA-SQL-ML-Launch_teaser_$F.mp4
 done
 # five ad frames, rendered at full resolution from the composition (not grabbed from the compressed video)
-SCALE=1 node scripts/stills.mjs 9x16 3.3,10.1,14.95,20.35,26.4 $FIN/frames
-SCALE=1 node scripts/stills.mjs 16x9 20.35,33.8 $FIN/frames
+SCALE=1 node scripts/stills.mjs 9x16 3.3,10.1,14.95,20.85,27.85 $FIN/frames
+SCALE=1 node scripts/stills.mjs 16x9 20.85,33.8 $FIN/frames
 # 4K vertical master (2160×3840) — the same composition rendered at scale 2, muxed with the mastered mix
 if [ ! -f $O/video/picture_9x16_4k.ok ]; then
   npx remotion render src/index.ts ETRA-SQL-ML-OfficialLaunch $O/video/picture_9x16_4k.mp4 --scale=2 --muted --color-space=bt709 --crf=16 --log=error && touch $O/video/picture_9x16_4k.ok
