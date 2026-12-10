@@ -12,6 +12,8 @@ function tokens(line: string) {
     return <span key={i} style={{ color: c, fontWeight: KEYWORDS.includes(s) ? 700 : 500 }}>{s}</span>
   })
 }
+/** the card's height (for occlusion of the overlay lines behind it) */
+export const EDITOR_H = 120 + QUERY.length * 46 + 70
 export const LINE_T = (i: number) => timeline.s2.editor + 0.18 + i * 0.22
 /** the query card — an illustrative editor, not a copy of any product UI */
 export const SQLQueryEditor: React.FC<{ t: number; w: number }> = ({ t, w }) => {

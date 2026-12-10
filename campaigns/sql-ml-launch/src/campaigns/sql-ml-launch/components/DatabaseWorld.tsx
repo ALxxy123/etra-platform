@@ -3,13 +3,13 @@ import { AbsoluteFill } from 'remotion'
 import { C, timeline } from '../config'
 import { customers, products } from '../config/dataset'
 import type { Geo } from '../config/layout'
-import { add3, lerp3, v3, type Cam } from '../animations/projection'
+import { add3, lerp3, v3, type Cam, type V3 } from '../animations/projection'
 import { brandEase, clamp, hash, inOut } from '../../../shared/motion/motion'
 import { CinematicCamera, Plane, useCam, useProject } from './CinematicCamera'
 import { ProceduralDataGrid } from './ProceduralDataGrid'
 import { RelationalTable } from './RelationalTable'
 import { DatabaseRelationship } from './DatabaseRelationship'
-import { SQLQueryEditor } from './SQLQueryEditor'
+import { EDITOR_H, SQLQueryEditor } from './SQLQueryEditor'
 import { QueryExecutionAnimation } from './QueryExecutionAnimation'
 import { DataTransformation } from './DataTransformation'
 import { DataPointCloud } from './DataPointCloud'
@@ -36,9 +36,11 @@ export const DatabaseWorld: React.FC<{ t: number; g: Geo; cam: Cam }> = ({ t, g,
     tags: t > S2.rel ? { 0: 'PK' } : undefined,
   })
   const ed = brandEase(clamp((t - S2.editor + 0.15) / 0.5)) * (1 - inOut(clamp((t - S2.rows - 0.1) / 0.5)))
+  const edP = back > 0 ? lerp3(g.A.editor.p, sqlStage(g), back) : add3(g.A.editor.p, v3(0, (1 - ed) * 30, 0))
+  const edS = 0.96 + 0.04 * Math.max(ed, back), edW = g.W === 1920 ? 980 : g.H === 1920 ? 830 : 880
   return (
     <AbsoluteFill style={t > S5.collapse ? { clipPath: sweepClip(t, g.W, g.H) } : undefined}>
-    <CinematicCamera cam={cam} g={g} t={t} overlay={<WorldOverlay fade={fade} zoneA={zoneA} />}>
+    <CinematicCamera cam={cam} g={g} t={t} overlay={<WorldOverlay fade={fade} zoneA={zoneA} occ={{ p: edP, w: edW * edS, h: EDITOR_H * edS, op: Math.max(ed, back) * fade }} />}>
       {/* soft light pool behind the hero cell (scene 01) */}
       <Plane p={v3(0, 0, -60)} focus={false} op={(0.15 + 0.55 * clamp((t - timeline.s1.cell) / 2.5)) * (1 - clamp((t - S2.v2) / 1.2)) * fade}>
         <div style={{ width: 1400, height: 1400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(82,52,183,.36) 0%, rgba(82,52,183,.08) 30%, rgba(82,52,183,0) 55%)' }} />
@@ -46,7 +48,7 @@ export const DatabaseWorld: React.FC<{ t: number; g: Geo; cam: Cam }> = ({ t, g,
       <Plane p={g.A.customers.p} ry={g.A.customers.ry} op={fade * zoneA}><RelationalTable tb={customers} fx={side(customers, 0.2, true)} /></Plane>
       <Plane p={g.A.products.p} ry={g.A.products.ry} op={fade * zoneA}><RelationalTable tb={products} fx={side(products, 0.45, false)} /></Plane>
       <Plane p={g.A.orders.p} ry={g.A.orders.ry} deep={t < timeline.s1.settle + 0.3} op={fade * zoneA}><ProceduralDataGrid t={t} /></Plane>
-      <Plane p={back > 0 ? lerp3(g.A.editor.p, sqlStage(g), back) : add3(g.A.editor.p, v3(0, (1 - ed) * 30, 0))} op={Math.max(ed, back) * fade} scale={0.96 + 0.04 * Math.max(ed, back)}><SQLQueryEditor t={back > 0 ? timeline.s2.rows + 1 : t} w={g.W === 1920 ? 980 : g.H === 1920 ? 830 : 880} /></Plane>
+      <Plane p={edP} op={Math.max(ed, back) * fade} scale={edS}><SQLQueryEditor t={back > 0 ? timeline.s2.rows + 1 : t} w={edW} /></Plane>
       <QueryExecutionAnimation t={t} from={g.A.orders.p} to={g.B} />
       <Plane p={g.B} op={fade}><DataTransformation t={t} /></Plane>
       {back > 0 && <Plane p={g.B} op={back * fade}><DataTransformation t={timeline.s3.points - 0.05} /></Plane>}
@@ -56,13 +58,21 @@ export const DatabaseWorld: React.FC<{ t: number; g: Geo; cam: Cam }> = ({ t, g,
 }
 
 /** SVG layer projected with the same camera: relationships, flow path, points, the model, dust */
-const WorldOverlay: React.FC<{ fade: number; zoneA: number }> = ({ fade, zoneA }) => {
-  const { g } = useCam()
+type Occ = { p: V3; w: number; h: number; op: number }
+/** lines that pass BEHIND the query card are masked by its projected outline (the overlay is otherwise always on top) */
+const WorldOverlay: React.FC<{ fade: number; zoneA: number; occ: Occ }> = ({ fade, zoneA, occ }) => {
+  const { g } = useCam(); const P = useProject()
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => P(add3(occ.p, v3(sx * occ.w / 2, sy * occ.h / 2, 0))))
+  const masked = occ.op > 0.02 && corners.every(c => c.visible)
   return (
     <AbsoluteFill>
       <svg width={g.W} height={g.H} style={{ position: 'absolute', inset: 0 }}>
-        <Dust />
-        <DatabaseRelationship fade={fade * Math.min(1, zoneA)} />
+        {masked && <defs><mask id="occ" maskUnits="userSpaceOnUse" x={0} y={0} width={g.W} height={g.H}><rect width={g.W} height={g.H} fill="#fff" />
+          <polygon points={corners.map(c => `${c.x},${c.y}`).join(' ')} fill="#000" fillOpacity={Math.min(1, occ.op * 1.2)} /></mask></defs>}
+        <g mask={masked ? 'url(#occ)' : undefined}>
+          <Dust />
+          <DatabaseRelationship fade={fade * Math.min(1, zoneA)} />
+        </g>
         <JourneyPath fade={fade} />
         <MachineLearningVisualization fade={fade} />
         <DataPointCloud fade={fade} />
