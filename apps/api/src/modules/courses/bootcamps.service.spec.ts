@@ -137,6 +137,80 @@ describe('BootcampsService.listPublished limit', () => {
   });
 });
 
+describe('BootcampsService catalog order', () => {
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+
+  function orderingService() {
+    const harness = service();
+    const tx = vi.fn().mockResolvedValue([]);
+    const updateMany = vi.fn((args: unknown) => ({ op: 'updateMany', args }));
+    const update = vi.fn((args: unknown) => ({ op: 'update', args }));
+    Object.assign(harness.prisma.course, { updateMany, update });
+    Object.assign(harness.prisma, { $transaction: tx });
+    return { ...harness, tx, updateMany, update };
+  }
+
+  it('lists the admin order first, then the automatic order', async () => {
+    const { prisma, bootcamps } = service();
+    await bootcamps.listPublished();
+    expect(prisma.course.findMany.mock.calls[0]?.[0]).toMatchObject({
+      orderBy: [
+        { catalogPosition: { sort: 'asc', nulls: 'last' } },
+        { startsAt: 'asc' },
+        { createdAt: 'desc' },
+      ],
+    });
+  });
+
+  it('writes positions 1..n in one transaction and clears published bootcamps left out', async () => {
+    const { prisma, bootcamps, tx, updateMany, update } = orderingService();
+    prisma.course.findMany
+      .mockResolvedValueOnce([{ id: B }, { id: A }])
+      .mockResolvedValueOnce([course]);
+
+    await bootcamps.setCatalogOrder([B, A]);
+
+    expect(prisma.course.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: { in: [B, A] }, kind: 'BOOTCAMP', status: 'PUBLISHED', deletedAt: null },
+    });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        kind: 'BOOTCAMP',
+        status: 'PUBLISHED',
+        id: { notIn: [B, A] },
+        catalogPosition: { not: null },
+      },
+      data: { catalogPosition: null },
+    });
+    expect(update.mock.calls.map(([args]) => args)).toEqual([
+      { where: { id: B }, data: { catalogPosition: 1 }, select: { id: true } },
+      { where: { id: A }, data: { catalogPosition: 2 }, select: { id: true } },
+    ]);
+    expect(tx).toHaveBeenCalledTimes(1);
+    expect(tx.mock.calls[0]?.[0]).toHaveLength(3);
+  });
+
+  it('rejects a stale list instead of applying half of it', async () => {
+    const { prisma, bootcamps, tx } = orderingService();
+    prisma.course.findMany.mockResolvedValueOnce([{ id: A }]);
+
+    await expect(bootcamps.setCatalogOrder([A, B])).rejects.toThrow(
+      /تغيّرت قائمة المعسكرات/,
+    );
+    expect(tx).not.toHaveBeenCalled();
+  });
+
+  it('reset clears every manual position', async () => {
+    const { bootcamps, updateMany } = orderingService();
+    await bootcamps.resetCatalogOrder();
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { kind: 'BOOTCAMP', catalogPosition: { not: null } },
+      data: { catalogPosition: null },
+    });
+  });
+});
+
 describe('BootcampsService public privacy', () => {
   it('does not expose private course fields anywhere in the anonymous list', async () => {
     const { bootcamps } = service();

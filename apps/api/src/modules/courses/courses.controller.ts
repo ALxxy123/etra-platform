@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -29,6 +30,7 @@ import { BootcampEnrollmentsService } from './bootcamp-enrollments.service';
 import {
   BootcampAdminReasonDto,
   BootcampAnnounceDto,
+  BootcampCatalogOrderDto,
   CreateCourseDto,
   UpdateCourseDto,
 } from './dto/course.dto';
@@ -103,6 +105,22 @@ export class CoursesController {
   @Get('bootcamps/admin/list')
   adminBootcamps() {
     return this.bootcamps.listForAdmin();
+  }
+
+  /** ترتيب المعسكرات في واجهة العرض — يردّ القائمة العامة بترتيبها الجديد. */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Put('bootcamps/admin/catalog-order')
+  setBootcampCatalogOrder(@Body() dto: BootcampCatalogOrderDto) {
+    return this.bootcamps.setCatalogOrder(dto.ids);
+  }
+
+  /** العودة إلى الترتيب التلقائي (الأقرب بداية أولاً). */
+  @ApiBearerAuth()
+  @Roles(ROLES.ADMIN)
+  @Delete('bootcamps/admin/catalog-order')
+  resetBootcampCatalogOrder() {
+    return this.bootcamps.resetCatalogOrder();
   }
 
   @ApiBearerAuth()

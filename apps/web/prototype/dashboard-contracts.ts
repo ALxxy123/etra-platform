@@ -918,8 +918,17 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     route: "/admin/bootcamps",
     role: "ADMIN",
     source: "apps/web/prototype/pages/adminBootcamps.tsx",
-    reads: ["/courses/bootcamps/admin/list", "/users"],
-    writes: ["/courses", "/courses/:id", "/storage/product-image/upload"],
+    reads: [
+      "/courses/bootcamps/admin/list",
+      "/users",
+      "/courses/bootcamps",
+    ],
+    writes: [
+      "/courses",
+      "/courses/:id",
+      "/storage/product-image/upload",
+      "/courses/bootcamps/admin/catalog-order",
+    ],
   },
   // الرابط القديم يحوّل إلى المعسكرات؛ لا توجد شاشة مستقلة لإدارة الشركاء.
   {

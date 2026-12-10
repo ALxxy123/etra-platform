@@ -60,6 +60,8 @@ import { useBackendResource } from "../lib/useBackendResource";
 import { BootcampFaqField } from "./adminBootcampFaqField";
 import { BootcampPartnersField } from "./adminBootcampPartners";
 import { BootcampDiscordSettings } from "./adminBootcampDiscord";
+import { BootcampCatalogOrderModal } from "./adminBootcampCatalogOrder";
+import { ListOrdered } from "lucide-react";
 import "./adminBootcamps.css";
 
 type MentorOption = {
@@ -119,6 +121,7 @@ export function AdminBootcamps() {
   const [loadedMentorId, setLoadedMentorId] = useState("");
   const [handover, setHandover] = useState<MentorHandoverPreview | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
 
   const bootcampsResource = useBackendResource<Bootcamp[]>({
     path: "/courses/bootcamps/admin/list",
@@ -336,10 +339,30 @@ export function AdminBootcamps() {
         title="إدارة المعسكرات"
         subtitle={`${formatArNumber(bootcamps.length)} معسكراً · ${formatArNumber(totals.published)} منشور · ${formatArNumber(totals.seatsTaken)} مقعداً مباعاً`}
         actions={
-          <Button variant="primary" onClick={editing ? closeForm : openCreate}>
-            {editing ? "إغلاق النموذج" : "معسكر جديد +"}
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setOrderOpen(true)}
+              disabled={totals.published < 2}
+              title={
+                totals.published < 2
+                  ? "يلزم معسكران منشوران على الأقل لترتيبهما"
+                  : undefined
+              }
+            >
+              <ListOrdered aria-hidden size={16} style={{ marginInlineEnd: 6 }} />
+              ترتيب العرض
+            </Button>
+            <Button variant="primary" onClick={editing ? closeForm : openCreate}>
+              {editing ? "إغلاق النموذج" : "معسكر جديد +"}
+            </Button>
+          </>
         }
+      />
+      <BootcampCatalogOrderModal
+        open={orderOpen}
+        onClose={() => setOrderOpen(false)}
+        onSaved={setNotice}
       />
 
       {error ? (

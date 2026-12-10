@@ -1,0 +1,392 @@
+/* ترتيب المعسكرات في الواجهة — نافذة الأدمن */
+
+.bco {
+  display: grid;
+  gap: 16px;
+}
+
+.bco-intro {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.bco-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.bco-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-input);
+  font-size: 14px;
+  font-weight: 600;
+}
+.bco-alert--error {
+  background: var(--bg-tag-red);
+  color: var(--color-error);
+}
+.bco-alert--success {
+  background: var(--bg-tag-green);
+  color: var(--color-success);
+}
+
+.bco-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* ---- المعاينة: أول ما يراه الزائر ---- */
+.bco-preview {
+  padding: 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-section-alt);
+}
+.bco-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.bco-preview ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bco-preview li {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.bco-preview img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--bg-section-gray);
+}
+.bco-preview__num {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 6px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--text-on-primary);
+  font-size: 12px;
+  font-weight: 800;
+}
+.bco-preview__title {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- شريط الأدوات ---- */
+.bco-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bco-toolbar__meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.bco-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.bco-quick select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+.bco-quick select:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.bco-hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-input);
+  background: var(--bg-tag-purple);
+  color: var(--text-brand);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---- القائمة ----
+ * بلا منطقة تمرير خاصة: جسم النافذة هو الحاوية الوحيدة التي تُمرَّر. تمريرٌ
+ * داخل تمرير كان يُخفي آخر صف تحت التذييل على الجوال ويشتّت التمرير التلقائي. */
+.bco-list {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bco-list.is-sorting {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.bco-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto 72px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.bco-row:hover {
+  border-color: var(--border-strong);
+}
+/* ما تغيّر موضعه عن المحفوظ: شريط رفيع لا حدّ يلتفّ مع الزوايا. */
+.bco-row.is-moved::before {
+  content: "";
+  position: absolute;
+  inset-block: 14px;
+  inset-inline-start: -1px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+}
+.bco-row.is-dragging {
+  z-index: 2;
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-dropdown);
+  background: var(--bg-card);
+}
+.bco-row--skeleton {
+  height: 64px;
+  background: linear-gradient(
+    90deg,
+    var(--bg-section-gray) 25%,
+    var(--bg-section-alt) 50%,
+    var(--bg-section-gray) 75%
+  );
+  background-size: 200% 100%;
+  animation: bco-shimmer 1.2s linear infinite;
+}
+@keyframes bco-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.bco-handle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.bco-handle:hover {
+  background: var(--bg-section-gray);
+  color: var(--text-primary);
+}
+.bco-handle:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+  color: var(--text-primary);
+}
+.is-dragging .bco-handle {
+  cursor: grabbing;
+  color: var(--color-primary);
+}
+.bco-handle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.bco-row__pos {
+  min-width: 26px;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-brand);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bco-row__cover {
+  width: 72px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--bg-section-gray);
+  pointer-events: none;
+}
+
+.bco-row__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bco-row__body strong {
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bco-row__meta {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bco-row__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.bco-row__actions {
+  display: flex;
+  gap: 2px;
+}
+.bco-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.bco-icon:hover:not(:disabled) {
+  border-color: var(--border-default);
+  background: var(--bg-section-gray);
+  color: var(--text-primary);
+}
+.bco-icon:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.bco-icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---- التذييل ---- */
+.bco-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.bco-footer__spacer {
+  flex: 1;
+}
+.bco-footer .etra-btn svg {
+  margin-inline-end: 6px;
+}
+
+/* ---- الجوال ---- */
+@media (max-width: 640px) {
+  /* على الجوال القائمة المرقّمة نفسها هي المعاينة؛ صور المعاينة تدفع
+     الصفوف خارج الشاشة. */
+  .bco-preview {
+    display: none;
+  }
+  .bco-intro {
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .bco-row {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 8px;
+  }
+  .bco-row__cover,
+  .bco-row__tags {
+    display: none;
+  }
+  .bco-row__body strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    line-height: 1.5;
+  }
+  .bco-row__pos {
+    min-width: 18px;
+    font-size: 16px;
+  }
+  .bco-icon {
+    width: 30px;
+  }
+  .bco-footer__spacer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bco-row,
+  .bco-row--skeleton {
+    transition: none;
+    animation: none;
+  }
+}

@@ -137,6 +137,23 @@ export type BootcampAdminReasonInput = z.infer<
   typeof bootcampAdminReasonSchema
 >;
 
+/**
+ * ترتيب المعسكرات في واجهة العرض: المعرّفات بالترتيب المطلوب، الأول أولاً.
+ * ما لم يُذكر يفقد ترتيبه اليدوي ويعود إلى الترتيب التلقائي بعد المذكورة.
+ */
+export const bootcampCatalogOrderSchema = z.object({
+  ids: z
+    .array(z.string().uuid())
+    .min(1)
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'لا يتكرر المعسكر في الترتيب',
+    }),
+});
+export type BootcampCatalogOrderInput = z.infer<
+  typeof bootcampCatalogOrderSchema
+>;
+
 /** مراسلة مسجّلي معسكر — نصّ مجرّد يُهرَّب قبل وضعه في قالب البريد. */
 export const bootcampAnnounceSchema = z.object({
   subject: z.string().trim().min(3).max(150),

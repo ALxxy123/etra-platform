@@ -10,7 +10,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { Course, PartnershipType } from '@prisma/client';
+import type { Course, PartnershipType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -246,6 +246,19 @@ function toPublicCurriculum(
   }));
 }
 
+/**
+ * ترتيب واجهة العرض — **مصدر واحد** للرئيسية و`/bootcamps` وصفحات الشركاء.
+ *
+ * ترتيب الأدمن اليدوي أولاً، ثم ما لم يُرتَّب بالترتيب التلقائي القديم
+ * (الأقرب بداية أولاً، وغير المجدول في الآخر). فمعسكر يُنشر لاحقاً لا يقفز
+ * فوق ما رتّبه الأدمن، ولا يختفي: يظهر بعد المرتَّبة حتى يضعه في مكانه.
+ */
+export const PUBLIC_CATALOG_ORDER = [
+  { catalogPosition: { sort: 'asc', nulls: 'last' } },
+  { startsAt: 'asc' },
+  { createdAt: 'desc' },
+] satisfies Prisma.CourseOrderByWithRelationInput[];
+
 function toMentorView(mentor: MentorRow | null): BootcampView['mentor'] {
   if (!mentor) return null;
   const { mentorPublishedAt, ...rest } = mentor;
@@ -262,7 +275,63 @@ export class BootcampsService {
   ) {}
 
   /**
-   * المعسكرات المنشورة — أقربها بداية أولاً، وغير المجدولة في الآخر.
+   * يضع ترتيب الأدمن لواجهة العرض: `ids` معسكرات منشورة بالترتيب المطلوب.
+   *
+   * كل المعرّفات يجب أن تكون معسكرات **منشورة** قائمة: قائمة قديمة في متصفّح
+   * الأدمن (معسكر أُلغي نشره أو حُذف في تبويب آخر) تُرفض ولا تُطبَّق نصفاً.
+   * المنشور الذي لم يُذكر يعود إلى الترتيب التلقائي بعد المذكورة، أمّا غير
+   * المنشور فيحتفظ بموضعه ليعود إليه إن نُشر.
+   *
+   * معاملة واحدة: لا يرى الزائر ترتيباً نصف مكتوب.
+   */
+  async setCatalogOrder(ids: readonly string[]): Promise<BootcampView[]> {
+    const found = await this.prisma.course.findMany({
+      where: {
+        id: { in: [...ids] },
+        kind: 'BOOTCAMP',
+        status: 'PUBLISHED',
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (found.length !== ids.length) {
+      throw new BadRequestException(
+        'تغيّرت قائمة المعسكرات المنشورة منذ فتحت الصفحة — حدّثها ثم أعد الترتيب.',
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.course.updateMany({
+        where: {
+          kind: 'BOOTCAMP',
+          status: 'PUBLISHED',
+          id: { notIn: [...ids] },
+          catalogPosition: { not: null },
+        },
+        data: { catalogPosition: null },
+      }),
+      ...ids.map((id, index) =>
+        this.prisma.course.update({
+          where: { id },
+          data: { catalogPosition: index + 1 },
+          select: { id: true },
+        }),
+      ),
+    ]);
+    return this.listPublished();
+  }
+
+  /** يمحو الترتيب اليدوي كله فتعود الواجهة إلى الترتيب التلقائي. */
+  async resetCatalogOrder(): Promise<BootcampView[]> {
+    await this.prisma.course.updateMany({
+      where: { kind: 'BOOTCAMP', catalogPosition: { not: null } },
+      data: { catalogPosition: null },
+    });
+    return this.listPublished();
+  }
+
+  /**
+   * المعسكرات المنشورة بترتيب واجهة العرض (`PUBLIC_CATALOG_ORDER`).
    *
    * `limit` اختياري ويقيّد القراءة (مساعد إترا يطلب سقفاً+١ فيعرف هل بقي غيرها
    * دون قراءة الكتالوج كله). قيمة غير صحيحة موجبة تُهمَل: لا تصل قاعدة البيانات.
@@ -280,7 +349,7 @@ export class BootcampsService {
           : {}),
       },
       include: BOOTCAMP_INCLUDE,
-      orderBy: [{ startsAt: 'asc' }, { createdAt: 'desc' }],
+      orderBy: PUBLIC_CATALOG_ORDER,
       ...(Number.isInteger(filter.limit) && (filter.limit as number) > 0
         ? { take: filter.limit }
         : {}),
