@@ -9,14 +9,14 @@
 | `ETRA-SQL-ML-Launch_16x9_no-voiceover.mp4` | 1920×1080 | 2100 | 35.00s | bt709/bt709 | 4.3 Mb/s | -13.7 | -1.4 | ✓ |
 | `ETRA-SQL-ML-Launch_16x9_subtitled-ar.mp4` | 1920×1080 | 2100 | 35.00s | bt709/bt709 | 3.9 Mb/s | -14.0 | -1.1 | ✓ |
 | `ETRA-SQL-ML-Launch_1x1.mp4` | 1080×1080 | 2100 | 35.00s | bt709/bt709 | 3.3 Mb/s | -14.0 | -1.1 | ✓ |
-| `ETRA-SQL-ML-Launch_1x1_no-music.mp4` | 1080×1080 | 2100 | 35.00s | bt709/bt709 | 3.3 Mb/s | -14.0 | -1.3 | ✓ |
+| `ETRA-SQL-ML-Launch_1x1_no-music.mp4` | 1080×1080 | 2100 | 35.00s | bt709/bt709 | 3.2 Mb/s | -14.0 | -1.3 | ✓ |
 | `ETRA-SQL-ML-Launch_1x1_no-voiceover.mp4` | 1080×1080 | 2100 | 35.00s | bt709/bt709 | 3.3 Mb/s | -13.7 | -1.4 | ✓ |
 | `ETRA-SQL-ML-Launch_1x1_subtitled-ar.mp4` | 1080×1080 | 2100 | 35.00s | bt709/bt709 | 2.9 Mb/s | -14.0 | -1.1 | ✓ |
 | `ETRA-SQL-ML-Launch_9x16.mp4` | 1080×1920 | 2100 | 35.00s | bt709/bt709 | 4.4 Mb/s | -14.0 | -1.1 | ✓ |
 | `ETRA-SQL-ML-Launch_9x16_4K.mp4` | 2160×3840 | 2100 | 35.00s | bt709/bt709 | 8.2 Mb/s | -14.0 | -1.1 | ✓ |
 | `ETRA-SQL-ML-Launch_9x16_no-music.mp4` | 1080×1920 | 2100 | 35.00s | bt709/bt709 | 4.4 Mb/s | -14.0 | -1.3 | ✓ |
 | `ETRA-SQL-ML-Launch_9x16_no-voiceover.mp4` | 1080×1920 | 2100 | 35.00s | bt709/bt709 | 4.4 Mb/s | -13.7 | -1.4 | ✓ |
-| `ETRA-SQL-ML-Launch_9x16_subtitled-ar.mp4` | 1080×1920 | 2100 | 35.00s | bt709/bt709 | 4.0 Mb/s | -14.0 | -1.1 | ✓ |
+| `ETRA-SQL-ML-Launch_9x16_subtitled-ar.mp4` | 1080×1920 | 2100 | 35.00s | bt709/bt709 | 3.9 Mb/s | -14.0 | -1.1 | ✓ |
 | `teaser/ETRA-SQL-ML-Launch_teaser_16x9.mp4` | 1920×1080 | 771 | 12.85s | bt709/bt709 | 2.4 Mb/s | -14.3 | -2.0 | ✓ |
 | `teaser/ETRA-SQL-ML-Launch_teaser_1x1.mp4` | 1080×1080 | 771 | 12.85s | bt709/bt709 | 1.7 Mb/s | -14.3 | -2.0 | ✓ |
 | `teaser/ETRA-SQL-ML-Launch_teaser_9x16.mp4` | 1080×1920 | 771 | 12.85s | bt709/bt709 | 2.4 Mb/s | -14.3 | -2.0 | ✓ |
