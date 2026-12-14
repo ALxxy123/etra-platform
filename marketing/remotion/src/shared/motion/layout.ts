@@ -29,7 +29,7 @@ export const regions: Record<
     caption: { x: 100, y: 236, w: 880, h: 380 },
     stage: { x: 40, y: 626, w: 1000, h: 1000 },
     logo: { x: 96, y: 128, h: 40 },
-    subtitle: { x: 90, y: 1452, w: 900, h: 120 },
+    subtitle: { x: 90, y: 1632, w: 900, h: 96 },
     disclaimer: { right: 96, y: 132, size: 21 },
   },
   landscape: {

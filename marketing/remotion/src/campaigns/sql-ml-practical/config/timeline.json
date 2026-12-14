@@ -379,16 +379,16 @@
         "why": "to pipeline"
       },
       {
-        "frame": 158,
-        "id": "connect",
-        "gain": -15,
-        "why": "pipeline link"
+        "frame": 150,
+        "id": "complete",
+        "gain": -16,
+        "why": "prediction card enters"
       },
       {
         "frame": 236,
         "id": "complete",
         "gain": -10,
-        "why": "prediction"
+        "why": "prediction reaches 69%"
       },
       {
         "frame": 266,

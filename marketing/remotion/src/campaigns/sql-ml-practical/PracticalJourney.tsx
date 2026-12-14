@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, Freeze, Sequence, staticFile, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { Audio } from '@remotion/media';
 import { z } from 'zod';
 import { brand, copy } from './config/campaign';
@@ -83,9 +83,9 @@ export const PracticalJourney: React.FC<JourneyProps> = ({ subtitles, audio }) =
 /* ========================= 15 s cutdown (900 f) ========================= */
 // Montage of the main film's own frames (time-shifted, never re-styled) + the same end card.
 //  0–150   S1: dataset splits into scattered tables   (main 250→400)  «من جداول متفرقة…»
-//  150–300 P4: pipeline → prediction                   (main 1600→1750) «إلى نموذج يتنبأ.»
+//  150–300 P4: pipeline → prediction (69% complete by 236) (main 1672→1790) «إلى نموذج يتنبأ.»
 //  280–900 end card, complete by ~382 (6.4 s) → 8.6 s hold
-export const CUT = { segA: { at: 0, src: 250, len: 152 }, segB: { at: 150, src: 1610, len: 150 }, card: 282, pulse: CUT_VO_START + 556, sig: 640 };
+export const CUT = { segA: { at: 0, src: 250, len: 152 }, segB: { at: 150, src: 1672, len: 150 }, card: 282, pulse: CUT_VO_START + 556, sig: 640 };
 
 export const Cutdown15: React.FC<JourneyProps> = ({ subtitles, audio }) => {
   const f = useCurrentFrame();
@@ -138,11 +138,12 @@ export const Cover: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: brand.surface, overflow: 'hidden' }}>
       <Backdrop />
-      <Freeze frame={1790}>
+      {/* time-shift the workspace to its prediction moment (frame 1790) */}
+      <Sequence from={-1790} layout="none">
         <Stage rect={regions[fmt].stage} clip={36}>
           <PracticalDataWorkspace />
         </Stage>
-      </Freeze>
+      </Sequence>
       <div style={{ position: 'absolute', left: r.x, top: r.y - (fmt === 'portrait' ? 20 : 0), width: r.w, direction: 'rtl', textAlign: 'right' }}>
         <div style={{ fontFamily: AR, fontSize: big * 0.36, fontWeight: 700, color: brand.primary }}>
           معسكر إترا · <Ltr>SQL</Ltr> بشكل عملي
