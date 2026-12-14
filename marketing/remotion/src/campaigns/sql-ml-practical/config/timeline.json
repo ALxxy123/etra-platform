@@ -1,0 +1,419 @@
+{
+  "_doc": "Single source of truth for timing. Shared by Remotion (video) and scripts/build_audio.py (mix). Frames at 60 fps.",
+  "fps": 60,
+  "durationInFrames": 2700,
+  "scenes": {
+    "s1_realWorld": {
+      "from": 0,
+      "to": 414
+    },
+    "p1_query": {
+      "from": 414,
+      "to": 795
+    },
+    "p2_dataset": {
+      "from": 795,
+      "to": 1164
+    },
+    "p3_model": {
+      "from": 1164,
+      "to": 1503
+    },
+    "p4_project": {
+      "from": 1503,
+      "to": 1845
+    },
+    "s3_schedule": {
+      "from": 1845,
+      "to": 2292
+    },
+    "s4_cta": {
+      "from": 2292,
+      "to": 2700
+    }
+  },
+  "voiceover": [
+    {
+      "id": "vo01",
+      "file": "audio/voiceover/vo01.wav",
+      "startFrame": 21,
+      "text": "في مشاريع البيانات الحقيقية، مو دايم يجيك ملف جاهز… أحيانًا تبدأ من جداول متفرقة."
+    },
+    {
+      "id": "vo02",
+      "file": "audio/voiceover/vo02.wav",
+      "startFrame": 421,
+      "text": "تبدأ مع SQL، تفهم العلاقات، وتربط الجداول وتستخرج البيانات اللي تحتاجها."
+    },
+    {
+      "id": "vo03",
+      "file": "audio/voiceover/vo03.wav",
+      "startFrame": 804,
+      "text": "بعدها تنظّف البيانات، تحلّلها، وتجهّز الخصائص اللي يحتاجها نموذجك."
+    },
+    {
+      "id": "vo04",
+      "file": "audio/voiceover/vo04.wav",
+      "startFrame": 1167,
+      "text": "ثم تبني نموذج تعلّم آلي، تقيّم أداءه، وتفهم وش تعني نتائجه."
+    },
+    {
+      "id": "vo05",
+      "file": "audio/voiceover/vo05.wav",
+      "startFrame": 1512,
+      "text": "وكل هالخطوات تطبّقها في مشروع واحد، يحاكي طريقة العمل على البيانات."
+    },
+    {
+      "id": "vo06",
+      "file": "audio/voiceover/vo06.wav",
+      "startFrame": 1849,
+      "text": "المعسكر للمستوى المتوسط: خمسة أيام، عشر ساعات مباشرة، ومشروع تطبّقه خطوة بخطوة."
+    },
+    {
+      "id": "vo07",
+      "file": "audio/voiceover/vo07.wav",
+      "startFrame": 2305,
+      "text": "من عشرين إلى أربعة وعشرين ديسمبر، ابدأ مشروعك الجاي مع إترا. سجّل الحين."
+    }
+  ],
+  "voTempo": 1.03,
+  "music": {
+    "file": "audio/music/music_main.wav",
+    "startFrame": 0,
+    "fadeOutFromFrame": 2640
+  },
+  "sfx": [
+    {
+      "frame": 8,
+      "id": "pulse_soft",
+      "gain": -12,
+      "why": "dataset.csv card appears"
+    },
+    {
+      "frame": 150,
+      "id": "select",
+      "gain": -15,
+      "why": "'جاهز' chip"
+    },
+    {
+      "frame": 214,
+      "id": "select",
+      "gain": -16,
+      "why": "chip turns to 'مو دايم'"
+    },
+    {
+      "frame": 262,
+      "id": "paper_split",
+      "gain": -10,
+      "why": "card splits into 3 tables"
+    },
+    {
+      "frame": 418,
+      "id": "ui_transition",
+      "gain": -15,
+      "why": "tables align"
+    },
+    {
+      "frame": 452,
+      "id": "keys",
+      "gain": -18,
+      "why": "SQL typing"
+    },
+    {
+      "frame": 498,
+      "id": "keys",
+      "gain": -19,
+      "why": "SQL typing"
+    },
+    {
+      "frame": 544,
+      "id": "keys",
+      "gain": -19,
+      "why": "SQL typing"
+    },
+    {
+      "frame": 528,
+      "id": "connect",
+      "gain": -12,
+      "why": "relationship customer_id draws"
+    },
+    {
+      "frame": 592,
+      "id": "select",
+      "gain": -15,
+      "why": "JOIN focus"
+    },
+    {
+      "frame": 632,
+      "id": "select",
+      "gain": -15,
+      "why": "GROUP BY focus"
+    },
+    {
+      "frame": 664,
+      "id": "execute",
+      "gain": -10,
+      "why": "Run"
+    },
+    {
+      "frame": 706,
+      "id": "rows",
+      "gain": -16,
+      "why": "result row 1"
+    },
+    {
+      "frame": 722,
+      "id": "rows",
+      "gain": -17,
+      "why": "result row 2"
+    },
+    {
+      "frame": 738,
+      "id": "rows",
+      "gain": -17,
+      "why": "result row 3"
+    },
+    {
+      "frame": 754,
+      "id": "rows",
+      "gain": -17,
+      "why": "result row 4"
+    },
+    {
+      "frame": 798,
+      "id": "ui_transition",
+      "gain": -15,
+      "why": "result becomes dataset"
+    },
+    {
+      "frame": 852,
+      "id": "select",
+      "gain": -13,
+      "why": "NULL flagged"
+    },
+    {
+      "frame": 892,
+      "id": "fix",
+      "gain": -13,
+      "why": "NULL → Unknown"
+    },
+    {
+      "frame": 946,
+      "id": "chart",
+      "gain": -14,
+      "why": "recency bars grow"
+    },
+    {
+      "frame": 986,
+      "id": "feature",
+      "gain": -13,
+      "why": "avg_order column"
+    },
+    {
+      "frame": 1024,
+      "id": "feature",
+      "gain": -13,
+      "why": "days_since_last column"
+    },
+    {
+      "frame": 1066,
+      "id": "feature",
+      "gain": -12,
+      "why": "target column"
+    },
+    {
+      "frame": 1170,
+      "id": "ui_transition",
+      "gain": -14,
+      "why": "dataset → train/test split"
+    },
+    {
+      "frame": 1224,
+      "id": "chart",
+      "gain": -16,
+      "why": "training curve starts"
+    },
+    {
+      "frame": 1310,
+      "id": "complete",
+      "gain": -12,
+      "why": "trained / evaluation"
+    },
+    {
+      "frame": 1392,
+      "id": "chart",
+      "gain": -15,
+      "why": "feature weights"
+    },
+    {
+      "frame": 1506,
+      "id": "ui_transition",
+      "gain": -13,
+      "why": "fold into project pipeline"
+    },
+    {
+      "frame": 1552,
+      "id": "connect",
+      "gain": -14,
+      "why": "link 1"
+    },
+    {
+      "frame": 1574,
+      "id": "connect",
+      "gain": -15,
+      "why": "link 2"
+    },
+    {
+      "frame": 1596,
+      "id": "connect",
+      "gain": -15,
+      "why": "link 3"
+    },
+    {
+      "frame": 1618,
+      "id": "connect",
+      "gain": -14,
+      "why": "link 4"
+    },
+    {
+      "frame": 1696,
+      "id": "complete",
+      "gain": -10,
+      "why": "prediction"
+    },
+    {
+      "frame": 1840,
+      "id": "ui_transition",
+      "gain": -13,
+      "why": "to schedule"
+    },
+    {
+      "frame": 1980,
+      "id": "pulse_soft",
+      "gain": -11,
+      "why": "big 5"
+    },
+    {
+      "frame": 2050,
+      "id": "pulse_soft",
+      "gain": -11,
+      "why": "big 10"
+    },
+    {
+      "frame": 2164,
+      "id": "rows",
+      "gain": -17,
+      "why": "project day 1"
+    },
+    {
+      "frame": 2180,
+      "id": "rows",
+      "gain": -17,
+      "why": "project day 2"
+    },
+    {
+      "frame": 2196,
+      "id": "rows",
+      "gain": -17,
+      "why": "project day 3"
+    },
+    {
+      "frame": 2212,
+      "id": "rows",
+      "gain": -17,
+      "why": "project day 4"
+    },
+    {
+      "frame": 2228,
+      "id": "rows",
+      "gain": -16,
+      "why": "project day 5"
+    },
+    {
+      "frame": 2266,
+      "id": "ui_transition",
+      "gain": -13,
+      "why": "to end card"
+    },
+    {
+      "frame": 2340,
+      "id": "select",
+      "gain": -13,
+      "why": "price"
+    },
+    {
+      "frame": 2350,
+      "id": "select",
+      "gain": -14,
+      "why": "CTA"
+    },
+    {
+      "frame": 2652,
+      "id": "signature",
+      "gain": -7,
+      "why": "ETRA sonic signature on the final hold"
+    }
+  ],
+  "cutdown": {
+    "durationInFrames": 900,
+    "voFile": "audio/voiceover/vo_cut15.wav",
+    "voStartFrame": 12,
+    "musicFrom": 30.9,
+    "sfx": [
+      {
+        "frame": 8,
+        "id": "pulse_soft",
+        "gain": -12,
+        "why": "open"
+      },
+      {
+        "frame": 12,
+        "id": "paper_split",
+        "gain": -10,
+        "why": "tables split"
+      },
+      {
+        "frame": 146,
+        "id": "ui_transition",
+        "gain": -14,
+        "why": "to pipeline"
+      },
+      {
+        "frame": 158,
+        "id": "connect",
+        "gain": -15,
+        "why": "pipeline link"
+      },
+      {
+        "frame": 236,
+        "id": "complete",
+        "gain": -10,
+        "why": "prediction"
+      },
+      {
+        "frame": 266,
+        "id": "ui_transition",
+        "gain": -13,
+        "why": "to end card"
+      },
+      {
+        "frame": 342,
+        "id": "select",
+        "gain": -13,
+        "why": "price"
+      },
+      {
+        "frame": 352,
+        "id": "select",
+        "gain": -14,
+        "why": "CTA"
+      },
+      {
+        "frame": 640,
+        "id": "signature",
+        "gain": -7,
+        "why": "sonic signature"
+      }
+    ]
+  }
+}
