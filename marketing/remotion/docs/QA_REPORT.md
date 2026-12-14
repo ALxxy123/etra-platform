@@ -48,7 +48,18 @@ Not claimed anywhere: job guarantees, certificate wording, named libraries/algor
 
 ## 5. Technical verification (measured on the final files)
 
-MEASUREMENTS_PLACEHOLDER
+| File | Size | Video | fps | Duration | Color | Audio | Loudness (I / TP) |
+|---|---|---|---|---|---|---|---|
+| ETRA_SQL-ML_Cutdown_15s_9x16.mp4 | 3.7 MB | h264 High 1080×1920 yuv420p | 60/1 | 15.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -14.0 LUFS / -1.3 dBTP |
+| ETRA_SQL-ML_PracticalJourney_16x9_1920x1080.mp4 | 12.0 MB | h264 High 1920×1080 yuv420p | 60/1 | 45.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -14.0 LUFS / -1.4 dBTP |
+| ETRA_SQL-ML_PracticalJourney_1x1_1080x1080.mp4 | 8.8 MB | h264 High 1080×1080 yuv420p | 60/1 | 45.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -14.0 LUFS / -1.4 dBTP |
+| ETRA_SQL-ML_PracticalJourney_9x16_1080x1920.mp4 | 12.6 MB | h264 High 1080×1920 yuv420p | 60/1 | 45.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -14.0 LUFS / -1.4 dBTP |
+| ETRA_SQL-ML_PracticalJourney_9x16_ArabicSubtitles.mp4 | 13.0 MB | h264 High 1080×1920 yuv420p | 60/1 | 45.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -14.0 LUFS / -1.4 dBTP |
+| ETRA_SQL-ML_PracticalJourney_9x16_NoMusic.mp4 | 12.3 MB | h264 High 1080×1920 yuv420p | 60/1 | 45.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -14.0 LUFS / -1.5 dBTP |
+| ETRA_SQL-ML_PracticalJourney_9x16_NoVO.mp4 | 12.6 MB | h264 High 1080×1920 yuv420p | 60/1 | 45.00 s | bt709/bt709/bt709 | aac 48000 Hz 2ch | -13.9 LUFS / -1.4 dBTP |
+
+Measured with ffprobe and ffmpeg `ebur128` (`python3 -I scripts/verify_outputs.py`). Every file meets the spec: H.264 High, 60 fps, Rec.709 (primaries, transfer and matrix), AAC 48 kHz, -14 LUFS ±0.1, true peak ≤ -1.3 dBTP (target ≤ -1 dBTP).
+Covers: PNG 1080×1920 and 1920×1080 (frame 1790). Ad frames: 5 × PNG 1080×1920 (frames 1060, 1440, 1760, 2240, 2690). VO master: WAV 48 kHz, 24-bit. SRT: UTF-8 with RLE/PDF marks for RTL.
 
 ## 6. Visual review
 
@@ -61,10 +72,22 @@ Reviewed on frames extracted from the rendered MP4s (not only from code): contac
 6. Calendar date overflowed its card in portrait → month moved under the date.
 7. Square stage enlarged.
 
+Second pass, on the first full set of rendered files:
+
+8. Covers (vertical/horizontal) were missing the workspace: `<Freeze>` renders nothing inside a `<Still>` in this setup → replaced by a `<Sequence from={-1790}>` time-shift; re-rendered and re-checked (pipeline + 69% card visible).
+9. 15 s cutdown held the 69% prediction for under a second → segment B now starts at frame 1672, so the card is fully built and readable (~2 s) before the end card.
+10. Burned-in subtitle pill sat over the SQL focus lines in portrait → moved to y 1632 (below the stage).
+
 Safe zones: portrait keeps the bottom ~300 px free of essential info (URL/CTA end above 1300 px); captions, logo and label stay inside 90 px side margins.
+Exception (disclosed): in the **subtitled** vertical, the subtitle pill sits at y 1632–1728, i.e. inside the bottom ~10% that some platforms overlay with their own UI. The alternative (over the stage) hid the SQL lines. For Reels/TikTok placements, prefer the clean vertical + platform captions (`.srt`), and use the burned-in version where the UI overlay is small (Stories without CTA sticker, WhatsApp, in-feed).
 
 ## 7. Not done / limitations
 
 - The previous ETRA launch ad could not be reviewed: it is not in this repository or any reachable source, so “visually different from the launch ad” was achieved by following the brief's style list (no geometric/3D/cinematic reveal), not by side-by-side comparison.
 - Final mixes are delivered as AAC 320 kb/s inside the MP4s; uncompressed mixes are rebuilt by `npm run audio`.
 - Video files are not committed to git (no Git LFS in the repo); they are reproducible with `npm run render:all`.
+- Pronunciation and the overall VO performance have been checked by transcription only; a human listen is still needed before launch.
+- Music licence for paid ads depends on the ElevenLabs plan of the generating account (to confirm).
+- The sonic signature is a proposal (no approved ETRA signature found).
+- Platform repo untouched: no change to `apps/` or production data, so no platform version bump / release note (AGENTS.md rule applies to platform releases).
+- HawkScan (DAST) not applicable: offline render project, no running web app; Codeflash not run: the CLI is not installed/configured in this environment and the code is frame-render logic, not a hot path.
