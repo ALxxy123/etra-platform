@@ -10,6 +10,7 @@ import {
   buildThumbnailArgs,
   buildTranscodeArgs,
   computeLadder,
+  processingBudgetMs,
   thumbnailSeek,
   VideoJobError,
   type ProbeResult,
@@ -24,7 +25,13 @@ export interface TranscodeOptions {
   tmpRoot?: string;
   preset: string;
   threads: number;
+  /**
+   * المهلة الدنيا للمهمة كلها. بعد فحص المقطع تُمدّ بحسب مدته
+   * (`processingBudgetMs`)، فلا تُقطع محاضرة طويلة عند حدٍّ ثابت.
+   */
   timeoutMs: number;
+  /** دقائق معالجة لكل دقيقة من المقطع. الافتراضي `DEFAULT_TIMEOUT_FACTOR` في `ladder.ts`. */
+  timeoutFactor?: number;
   signal?: AbortSignal;
   /** نسبة 0–100 كلما تقدّم الترميز */
   onProgress?: (percent: number) => void;
@@ -66,7 +73,11 @@ const IMMUTABLE = 'private, max-age=31536000, immutable';
 export async function transcodeUpload(options: TranscodeOptions): Promise<TranscodeResult> {
   const work = await mkdtemp(join(options.tmpRoot ?? tmpdir(), 'etra-video-'));
   const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(new VideoJobError('TIMEOUT', 'تجاوزت مهمة المعالجة المهلة المحددة.', false)), options.timeoutMs);
+  const startedAt = Date.now();
+  const expire = () => deadline.abort(new VideoJobError('TIMEOUT', 'تجاوزت مهمة المعالجة المهلة المحددة.', false));
+  // المهلة الدنيا تحرس التنزيل والفحص؛ بعد الفحص تُستبدل بمهلة على قدر المقطع.
+  let budgetMs = options.timeoutMs;
+  let timer = setTimeout(expire, budgetMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal;
   try {
     const input = join(work, 'source');
@@ -81,6 +92,10 @@ export async function transcodeUpload(options: TranscodeOptions): Promise<Transc
     const probe = await probeFile(options.bins, input, 120_000, signal);
     const ladder = computeLadder(probe);
 
+    budgetMs = processingBudgetMs(probe.durationSeconds, options.timeoutMs, options.timeoutFactor);
+    clearTimeout(timer);
+    timer = setTimeout(expire, Math.max(0, startedAt + budgetMs - Date.now()));
+
     const totalUs = probe.durationSeconds * 1_000_000;
     let lastReported = -1;
     const run = await runProcess(
@@ -94,7 +109,7 @@ export async function transcodeUpload(options: TranscodeOptions): Promise<Transc
         threads: options.threads,
       }),
       {
-        timeoutMs: options.timeoutMs,
+        timeoutMs: Math.max(1, startedAt + budgetMs - Date.now()),
         signal,
         onStdoutLine: (line) => {
           const match = /^out_time_us=(\d+)/.exec(line);

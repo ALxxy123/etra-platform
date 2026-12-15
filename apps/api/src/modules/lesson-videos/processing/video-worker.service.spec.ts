@@ -35,3 +35,12 @@ describe('worker database outages', () => {
     expect(failJob).toHaveBeenCalledOnce();
   });
 });
+
+describe('worker settings', () => {
+  it('reads the timeout factor, falling back to the default when missing or out of range', () => {
+    expect(workerSettings({}, 'test').timeoutFactor).toBe(2);
+    expect(workerSettings({ VIDEO_WORKER_TIMEOUT_FACTOR: '1.5' }, 'test').timeoutFactor).toBe(1.5);
+    expect(workerSettings({ VIDEO_WORKER_TIMEOUT_FACTOR: '0' }, 'test').timeoutFactor).toBe(2);
+    expect(workerSettings({ VIDEO_WORKER_TIMEOUT_FACTOR: 'abc' }, 'test').timeoutFactor).toBe(2);
+  });
+});

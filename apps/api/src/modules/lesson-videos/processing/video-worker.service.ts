@@ -16,7 +16,7 @@ import {
   reportProgress,
   type ClaimedJob,
 } from './job-queue';
-import { VideoJobError } from './ladder';
+import { DEFAULT_TIMEOUT_FACTOR, VideoJobError } from './ladder';
 import { transcodeUpload } from './transcode';
 
 const POLL_MS = 5_000;
@@ -26,6 +26,7 @@ export interface WorkerSettings {
   concurrency: number;
   maxAttempts: number;
   timeoutMs: number;
+  timeoutFactor: number;
   preset: string;
   threads: number;
   tmpRoot?: string;
@@ -37,12 +38,17 @@ export function workerSettings(env: Record<string, string | undefined>, version:
     const parsed = Number(env[key]);
     return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
   };
+  const decimal = (key: string, fallback: number, min: number, max: number) => {
+    const parsed = Number(env[key]);
+    return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
+  };
   const presets = new Set(['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium']);
   const preset = env.VIDEO_FFMPEG_PRESET?.trim() ?? '';
   return {
     concurrency: int('VIDEO_WORKER_CONCURRENCY', 1, 1, 4),
     maxAttempts: int('VIDEO_WORKER_MAX_ATTEMPTS', 3, 1, 10),
     timeoutMs: int('VIDEO_WORKER_JOB_TIMEOUT_MINUTES', 120, 5, 360) * 60_000,
+    timeoutFactor: decimal('VIDEO_WORKER_TIMEOUT_FACTOR', DEFAULT_TIMEOUT_FACTOR, 0.5, 10),
     preset: presets.has(preset) ? preset : 'veryfast',
     threads: int('VIDEO_FFMPEG_THREADS', 0, 0, 32),
     tmpRoot: env.VIDEO_WORKER_TMP_DIR?.trim() || undefined,
@@ -171,6 +177,7 @@ export class VideoWorkerService implements OnApplicationShutdown {
         preset: this.settings.preset,
         threads: this.settings.threads,
         timeoutMs: this.settings.timeoutMs,
+        timeoutFactor: this.settings.timeoutFactor,
         signal: abort.signal,
         onProgress: (percent) => {
           void reportProgress(this.prisma, job.id, this.workerId, percent, job.attempt).catch(() => {
