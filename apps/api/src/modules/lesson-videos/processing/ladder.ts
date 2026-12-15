@@ -40,7 +40,27 @@ export const KEYFRAME_SECONDS = 2;
 export const MAX_DURATION_SECONDS = 6 * 60 * 60;
 export const MIN_SHORT_SIDE = 144;
 const MAX_SIDE = 8192;
-const MAX_FPS = 60;
+/**
+ * أعلى معدّل إطارات في المخرجات. الدروس تسجيل شاشة وشرح: ٦٠ إطاراً لا تضيف
+ * للطالب شيئاً، وتضاعف زمن الترميز وحجم ما يحمّله.
+ */
+export const MAX_OUTPUT_FPS = 30;
+
+/** دقائق معالجة مسموحة لكل دقيقة مقطع. المقيس على CranL ≈ ١٫٣ لـ1080p60 تحت الحمل. */
+export const DEFAULT_TIMEOUT_FACTOR = 2;
+/** هامش التنزيل والفحص والتحقّق ورفع المخرجات، فوق زمن الترميز. */
+export const TIMEOUT_OVERHEAD_MS = 30 * 60_000;
+
+/**
+ * مهلة المهمة بعد معرفة مدة المقطع: مدته × المعامل + الهامش، ولا تقلّ عن
+ * المهلة المضبوطة. مقطع ٣ ساعات بالمعامل ٢ ⇒ ٦٫٥ ساعة، ومقطع ١٠ دقائق ⇒ المهلة
+ * المضبوطة كما هي. أطول مقطع مقبول (٦ ساعات) ⇒ ١٢٫٥ ساعة؛ الإجارة تُجدَّد طوال المهمة.
+ */
+export function processingBudgetMs(durationSeconds: number, floorMs: number, factor = DEFAULT_TIMEOUT_FACTOR): number {
+  const safeFactor = Number.isFinite(factor) && factor > 0 ? factor : DEFAULT_TIMEOUT_FACTOR;
+  const scaled = Math.ceil(durationSeconds * 1000 * safeFactor) + TIMEOUT_OVERHEAD_MS;
+  return Math.max(floorMs, scaled);
+}
 
 export class VideoJobError extends Error {
   constructor(
@@ -136,7 +156,7 @@ export function parseProbe(json: unknown): ProbeResult {
 const even = (value: number) => Math.max(2, Math.round(value / 2) * 2);
 
 export function outputFps(probe: ProbeResult): number {
-  return Math.min(MAX_FPS, Math.round(probe.fps) || 30);
+  return Math.min(MAX_OUTPUT_FPS, Math.round(probe.fps) || 30);
 }
 
 /**
@@ -153,7 +173,6 @@ export function computeLadder(probe: ProbeResult, maxHeight = 1080): Rendition[]
   const landscape = probe.width >= probe.height;
   const shortSide = Math.min(probe.width, probe.height);
   const longSide = Math.max(probe.width, probe.height);
-  const fpsFactor = outputFps(probe) > 30 ? 1.5 : 1;
   const sourceCap = probe.videoBitrate ? Math.ceil((probe.videoBitrate * 1.05) / 1000) : Infinity;
 
   const targets: number[] = TARGETS.filter((t) => t <= shortSide && t <= maxHeight);
@@ -165,7 +184,7 @@ export function computeLadder(probe: ProbeResult, maxHeight = 1080): Rendition[]
     const height = landscape ? target : scaledLong;
     const base =
       BASE_KBPS[target] ?? Math.max(300, Math.round((800 * target * target) / (360 * 360)));
-    const videoKbps = Math.max(200, Math.min(Math.round(base * fpsFactor), sourceCap));
+    const videoKbps = Math.max(200, Math.min(base, sourceCap));
     return {
       name: `${target}p`,
       width,
@@ -205,7 +224,7 @@ export function buildTranscodeArgs(args: TranscodeArgs): string[] {
   const { ladder, probe } = args;
   const fps = outputFps(probe);
   const gop = Math.max(1, Math.round(fps * KEYFRAME_SECONDS));
-  const fpsFilter = probe.fps > MAX_FPS + 0.5 ? `fps=${MAX_FPS},` : '';
+  const fpsFilter = probe.fps > MAX_OUTPUT_FPS + 0.5 ? `fps=${MAX_OUTPUT_FPS},` : '';
   const split = ladder.map((_, i) => `[s${i}]`).join('');
   const chains = ladder
     .map(

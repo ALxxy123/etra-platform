@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -22,6 +22,39 @@ describe('processing deadlines', () => {
       expect(store.readStream.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal);
     } finally {
       body.destroy();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('extends the deadline from the probed duration instead of killing a long encode at the floor', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'etra-budget-'));
+    try {
+      const probeJson = JSON.stringify({
+        format: { duration: '10566.4', bit_rate: '1356488' },
+        streams: [
+          { codec_type: 'video', codec_name: 'h264', width: 1920, height: 1080, avg_frame_rate: '60/1', bit_rate: '1219476' },
+          { codec_type: 'audio', codec_name: 'aac', bit_rate: '124240' },
+        ],
+      });
+      const ffprobe = join(root, 'ffprobe');
+      const ffmpeg = join(root, 'ffmpeg');
+      await writeFile(ffprobe, `#!/bin/sh\ncat <<'JSON'\n${probeJson}\nJSON\n`);
+      // A "long" encode: outlives the 100 ms floor, then exits without producing output.
+      await writeFile(ffmpeg, '#!/bin/sh\nsleep 0.4\nexit 0\n');
+      await chmod(ffprobe, 0o755);
+      await chmod(ffmpeg, 0o755);
+      const store = { readStream: vi.fn(async () => Readable.from([Buffer.from('source')])) };
+      const tmp = join(root, 'work');
+      await mkdir(tmp);
+      // Before: TIMEOUT at the fixed 100 ms. After: the encode is allowed to finish and
+      // the empty output is caught by verification instead.
+      await expect(transcodeUpload({
+        store: store as never, bins: { ffmpeg, ffprobe },
+        uploadId: 'upload', originalKey: 'videos/upload/original', attempt: 1,
+        tmpRoot: tmp, preset: 'ultrafast', threads: 1, timeoutMs: 100,
+      })).rejects.toMatchObject({ code: 'VERIFY_FAILED' });
+      expect(await readdir(tmp)).toEqual([]);
+    } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
