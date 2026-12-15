@@ -221,7 +221,7 @@ describe('سلّم الجودات', () => {
     expect(low[0]!.videoKbps).toBeLessThanOrEqual(1050);
   });
 
-  it('مصدر ٦٠ إطاراً: مرشّح fps=30 ومفتاحي كل ثانيتين (٦٠ إطاراً)، و٢٩٫٩٧ لا يُمسّ', () => {
+  it('ما فوق ٣٠ إطاراً يمرّ بمرشّح fps=30 (٦٠ و٣٠٫٣)، و٢٩٫٩٧ لا يُمسّ', () => {
     const p60 = probe({ fps: 60 });
     const args = buildTranscodeArgs({
       input: 'in', outputDir: 'out', ladder: computeLadder(p60), probe: p60, preset: 'veryfast', threads: 0,
@@ -233,6 +233,11 @@ describe('سلّم الجودات', () => {
       input: 'in', outputDir: 'out', ladder: computeLadder(ntsc), probe: ntsc, preset: 'veryfast', threads: 0,
     });
     expect(plain[plain.indexOf('-filter_complex') + 1]).not.toContain('fps=');
+    const vfr = probe({ fps: 30.3 });
+    const capped = buildTranscodeArgs({
+      input: 'in', outputDir: 'out', ladder: computeLadder(vfr), probe: vfr, preset: 'veryfast', threads: 0,
+    });
+    expect(capped[capped.indexOf('-filter_complex') + 1]).toContain('fps=30,');
   });
 
   it('مهلة المعالجة على قدر المقطع ولا تقلّ عن المضبوطة', () => {

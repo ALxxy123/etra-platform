@@ -39,19 +39,20 @@ describe('processing deadlines', () => {
       const ffprobe = join(root, 'ffprobe');
       const ffmpeg = join(root, 'ffmpeg');
       await writeFile(ffprobe, `#!/bin/sh\ncat <<'JSON'\n${probeJson}\nJSON\n`);
-      // A "long" encode: outlives the 100 ms floor, then exits without producing output.
-      await writeFile(ffmpeg, '#!/bin/sh\nsleep 0.4\nexit 0\n');
+      // A "long" encode: outlives the 1 s floor, then exits without producing output.
+      // The floor leaves the download and the probe a whole second on a loaded runner.
+      await writeFile(ffmpeg, '#!/bin/sh\nsleep 1.6\nexit 0\n');
       await chmod(ffprobe, 0o755);
       await chmod(ffmpeg, 0o755);
       const store = { readStream: vi.fn(async () => Readable.from([Buffer.from('source')])) };
       const tmp = join(root, 'work');
       await mkdir(tmp);
-      // Before: TIMEOUT at the fixed 100 ms. After: the encode is allowed to finish and
+      // Before: TIMEOUT at the fixed 1 s. After: the encode is allowed to finish and
       // the empty output is caught by verification instead.
       await expect(transcodeUpload({
         store: store as never, bins: { ffmpeg, ffprobe },
         uploadId: 'upload', originalKey: 'videos/upload/original', attempt: 1,
-        tmpRoot: tmp, preset: 'ultrafast', threads: 1, timeoutMs: 100,
+        tmpRoot: tmp, preset: 'ultrafast', threads: 1, timeoutMs: 1_000,
       })).rejects.toMatchObject({ code: 'VERIFY_FAILED' });
       expect(await readdir(tmp)).toEqual([]);
     } finally {

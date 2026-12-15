@@ -41,8 +41,9 @@ export const MAX_DURATION_SECONDS = 6 * 60 * 60;
 export const MIN_SHORT_SIDE = 144;
 const MAX_SIDE = 8192;
 /**
- * أعلى معدّل إطارات في المخرجات. الدروس تسجيل شاشة وشرح: ٦٠ إطاراً لا تضيف
- * للطالب شيئاً، وتضاعف زمن الترميز وحجم ما يحمّله.
+ * أعلى معدّل إطارات في مخرجات HLS. الدروس تسجيل شاشة وشرح: ٦٠ إطاراً لا تضيف
+ * للطالب شيئاً، وتضاعف زمن الترميز. لا يمسّ وضع `VIDEO_PROCESSING_MODE=direct`
+ * الذي يشغّل الأصل بلا عامل.
  */
 export const MAX_OUTPUT_FPS = 30;
 
@@ -224,7 +225,8 @@ export function buildTranscodeArgs(args: TranscodeArgs): string[] {
   const { ladder, probe } = args;
   const fps = outputFps(probe);
   const gop = Math.max(1, Math.round(fps * KEYFRAME_SECONDS));
-  const fpsFilter = probe.fps > MAX_OUTPUT_FPS + 0.5 ? `fps=${MAX_OUTPUT_FPS},` : '';
+  // أي مصدر فوق ٣٠ (ومنه ٣٠٫٣ لتسجيلات الهاتف المتغيّرة) يُخفَّض؛ ٢٩٫٩٧ و٣٠ تمرّ كما هي.
+  const fpsFilter = probe.fps > MAX_OUTPUT_FPS ? `fps=${MAX_OUTPUT_FPS},` : '';
   const split = ladder.map((_, i) => `[s${i}]`).join('');
   const chains = ladder
     .map(
