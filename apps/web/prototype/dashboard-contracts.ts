@@ -590,12 +590,16 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     reads: [
       "/courses/bootcamps/mentor/list",
       "/assignments",
-      "/assignments/submissions/pending",
+      "/assignments/submissions/review",
+      "/assignments/submissions/review/filters",
+      "/assignments/submissions/:id",
     ],
     writes: [
       "/assignments",
       "/assignments/:id",
+      "/assignments/submissions/:id/impact",
       "/assignments/submissions/:id/review",
+      "/assignments/submissions/:id/reopen",
     ],
   },
   {
@@ -1246,6 +1250,21 @@ export const DASHBOARD_CONTRACTS: DashboardContract[] = [
     writes: [
       "/certificates/admin/:id/revoke",
       "/certificates/admin/:id/resend",
+    ],
+  },
+  {
+    route: "/admin/submissions",
+    role: "ADMIN",
+    source: "apps/web/prototype/pages/adminSubmissions.tsx",
+    reads: [
+      "/assignments/submissions/review",
+      "/assignments/submissions/review/filters",
+      "/assignments/submissions/:id",
+    ],
+    writes: [
+      "/assignments/submissions/:id/impact",
+      "/assignments/submissions/:id/review",
+      "/assignments/submissions/:id/reopen",
     ],
   },
   {

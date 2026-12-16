@@ -102,6 +102,10 @@ describeE2E('ترقيم طابور مراجعة المرشد (e2e)', () => {
           role: 'STUDENT',
         },
       });
+      // تسجيلٌ نشط: نطاق المرشد (1.105.0) يشترطه كما يشترطه حارس التقييم.
+      await prisma.enrollment.create({
+        data: { studentId: student.id, courseId: course.id },
+      });
       await prisma.assignmentSubmission.create({
         data: {
           assignmentId: assignment.id,
@@ -124,6 +128,9 @@ describeE2E('ترقيم طابور مراجعة المرشد (e2e)', () => {
         role: 'STUDENT',
       },
     });
+    await prisma.enrollment.create({
+      data: { studentId: gradedStudent.id, courseId: course.id },
+    });
     await prisma.assignmentSubmission.create({
       data: {
         assignmentId: assignment.id,
@@ -139,6 +146,9 @@ describeE2E('ترقيم طابور مراجعة المرشد (e2e)', () => {
         fullName: 'طالب غيره',
         role: 'STUDENT',
       },
+    });
+    await prisma.enrollment.create({
+      data: { studentId: foreignStudent.id, courseId: foreignCourse.id },
     });
     await prisma.assignmentSubmission.create({
       data: {

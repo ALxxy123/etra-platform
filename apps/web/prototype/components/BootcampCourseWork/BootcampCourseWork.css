@@ -28,3 +28,11 @@
 .bootcamp-work__message--ok { color: #0f7a4a; }
 .bootcamp-work__error { margin-top: 24px; }
 .bootcamp-work__certificate-note { margin: 7px 0 0; color: var(--text-secondary); font-size: 14px; }
+
+/* «أُعيد فتح التسليم»: سبب المرشد والمطلوب والموعد الخاص بالطالب — قبل التقييم السابق. */
+.bootcamp-work__returned { margin-top: 18px; padding: 14px; border-radius: 8px; background: #fffaeb; border: 1px solid #fedf89; color: #7a2e0e; font-size: 14px; line-height: 1.8; }
+.bootcamp-work__returned strong { display: block; margin-bottom: 4px; color: #93370d; }
+.bootcamp-work__returned p { margin: 6px 0 0; }
+.bootcamp-work__returned p > span { font-weight: 600; }
+.bootcamp-work__due-override { margin: 4px 0 0; color: #93370d; font-weight: 600; }
+.bootcamp-work__cert-note { margin-top: 10px !important; padding-top: 10px; border-top: 1px dashed rgba(82,52,183,.2); color: var(--text-secondary); }

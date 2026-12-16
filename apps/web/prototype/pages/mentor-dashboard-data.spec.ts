@@ -29,7 +29,7 @@ describe('mentor dashboard data truth', () => {
    * والتراجع عن صفحة أُفرغت) فمُستخرَج دوالَّ نقيّة تُختبر في
    * `lib/pagedResource.spec.ts` سلوكاً لا نصّاً.
    */
-  describe('ترقيم طابور المراجعة', () => {
+  describe('طابور المراجعة في لوحة المرشد', () => {
     it('يطلب صفحة محدّدة بحجم مضبوط لا القائمة كلها', () => {
       expect(source).toContain(
         '`/assignments/submissions/pending?page=${submissionsPage}&pageSize=${SUBMISSIONS_PAGE_SIZE}`',
@@ -38,39 +38,57 @@ describe('mentor dashboard data truth', () => {
     })
 
     /* الانهيار الذي وُجدت `pageOf` لأجله: `.map` على كائن الصفحة. */
-    it('لا يعامل كائن الصفحة معاملة المصفوفة في أيٍّ من المستهلكَين', () => {
+    it('لا يعامل كائن الصفحة معاملة المصفوفة', () => {
       expect(source).toContain('submissionData.items.map(submissionRow)')
-      expect(source).toContain('data.items.map(submissionRow)')
-      expect(source).toContain('data.items.find((item) => item.id === r.id)')
       expect(source).not.toContain('submissionData.map(')
-      expect(source).not.toContain('data.find((item) => item.id === r.id)')
     })
 
-    it('لوحة المرشد لا تدير صفحة — الشاشة وحدها تديرها', () => {
+    it('لوحة المرشد وشاشة الطلاب تقرآن الصفحة الأولى بلا إدارة صفحات', () => {
       expect(source).toContain('function useMentorData(submissionsPage = 1)')
-      // اللوحة وشاشة الطلاب تناديانه بلا معامل ⇒ الصفحة الأولى كما كانتا.
       expect(source).toContain(
         'const { user, dashboard, submissions, sessions, earnings } = useMentorData()',
       )
       expect(source).toContain('const { students } = useMentorData()')
-      expect(source).toContain('useMentorData(page)')
+    })
+  })
+
+  /*
+   * شاشة «الواجبات والمشاريع» صارت مركز التسليمات (1.105.0): كل تسليمات
+   * النطاق بتبويبات وعدّادات وبحث وتصفية وترقيم **من الخادم**. المنطق النقيّ
+   * في `lib/submissionReview.spec.ts`؛ هنا وصلات الشاشة على المصدر.
+   */
+  describe('مركز التسليمات والتقييمات', () => {
+    const center = readFileSync(new URL('./mentorSubmissionsCenter.tsx', import.meta.url), 'utf8')
+
+    it('يحلّ محلّ طابور SUBMITTED وحده في شاشة الواجبات', () => {
+      expect(source).toContain('<MentorSubmissionsCenter />')
+      expect(source).not.toContain('تسليمات بانتظار المراجعة')
     })
 
-    it('يعرض شريط صفحات بنمط المشروع ويعطّل طرفيه', () => {
-      expect(source).toContain('صفحة {page.toLocaleString(')
-      expect(source).toContain('disabled={page <= 1}')
-      expect(source).toContain('disabled={page >= data.totalPages}')
-      expect(source).toContain('setPage((current) => current - 1)')
-      expect(source).toContain('setPage((current) => current + 1)')
-      // لا نمط ثانٍ: لا تمرير لا نهائي.
-      expect(source).not.toContain('IntersectionObserver')
-      expect(source).not.toContain('infinite')
+    it('يجلب صفحةً مصفّاة من الخادم لا القائمة كلها', () => {
+      expect(center).toContain('`/assignments/submissions/review?${query}`')
+      expect(center).toContain('buildReviewQuery(filters)')
+      expect(center).not.toContain('collectAllPages')
+      expect(center).toContain('data.totalPages')
     })
 
-    it('يتراجع عن صفحة أُفرغت بعد التقييم عبر الدالّة النقيّة', () => {
-      expect(source).toContain('shouldStepBackAfterEmptyPage({')
-      // التراجع بعد نجاح الجلب لا قبله، والتقييم يُعيد الجلب أولاً.
-      expect(source).toContain('submissions.retry()')
+    it('يعرض التبويبات بعدّادات الخادم ويتراجع عن صفحة أُفرغت', () => {
+      expect(center).toContain('role="tablist"')
+      expect(center).toContain('counts[tab.key]')
+      expect(center).toContain('filters.page > data.totalPages')
+    })
+
+    it('يرسل نسخة الصفّ مع كل كتابة، ويمرّ التعديل وإعادة الفتح بالتأكيد', () => {
+      expect(center).toContain('expectedVersion: detail.version')
+      expect(center).toContain('/assignments/submissions/${detail.id}/impact')
+      expect(center).toContain('/assignments/submissions/${detail.id}/review')
+      expect(center).toContain('/assignments/submissions/${detail.id}/reopen')
+      expect(center).toContain('else void toConfirm(action)')
+    })
+
+    it('يمنع النقر المتكرر أثناء التنفيذ', () => {
+      expect(center).toContain('if (!detail || busy) return')
+      expect(center).toContain('disabled={!canConfirm}')
     })
   })
 
@@ -111,10 +129,7 @@ describe('mentor dashboard data truth', () => {
     })
   })
 
-  it('wires review, profile save, and CSV exports', () => {
-    expect(source).toContain(
-      'backendPatch(`/assignments/submissions/${selected.id}/review`',
-    )
+  it('wires profile save and CSV exports', () => {
     expect(source).toContain("backendPatch<MentorProfileData>('/users/me'")
     expect(source).toContain('downloadCsv(')
   })

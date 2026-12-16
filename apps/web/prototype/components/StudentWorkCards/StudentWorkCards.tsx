@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Badge } from '../Badge/Badge'
 import { QuizBreakdownBar } from '../QuizAttemptReview/QuizAttemptReview'
-import { assignmentState } from '../../lib/bootcampLearning'
+import { assignmentState, effectiveDueAt } from '../../lib/bootcampLearning'
 import { formatBootcampDateTime } from '../../lib/bootcamps'
 import { formatArNumber, formatArPercent } from '../../lib/formatAr'
 import {
@@ -24,8 +24,10 @@ import './StudentWorkCards.css'
 export function AssignmentWorkCard({ row, showCourse = true }: { row: EnrolledAssignment; showCourse?: boolean }) {
   const stage = workStage(row.submission)
   const state = assignmentState(row.submission)
-  const due = stage === 'TODO' ? relativeDue(row.dueAt) : null
-  const when = formatBootcampDateTime(row.dueAt)
+  // موعد إعادة التسليم الاستثنائي لهذا الطالب (إن أعاد المرشد فتحه) يسبق موعد المهمة العام.
+  const dueAt = effectiveDueAt(row.dueAt, row.submission)
+  const due = stage === 'TODO' ? relativeDue(dueAt) : null
+  const when = formatBootcampDateTime(dueAt)
   const score = row.submission?.score
   const cta =
     stage !== 'TODO'

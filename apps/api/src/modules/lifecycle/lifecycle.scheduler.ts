@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { ROLES } from '@etra/constants';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { pendingForMentorWhere } from '../assignments/mentor-review-scope';
+import {
+  loadMentorReviewScope,
+  pendingForMentorWhere,
+} from '../assignments/mentor-review-scope';
 import { lastLearningActivity } from './lifecycle.activity';
 import {
   DAY,
@@ -50,7 +53,7 @@ type DigestState = {
   students: Map<string, Array<{ title: string; progressPercent: number; expiresAt?: string }>>;
   mentors: Map<
     string,
-    { students: Set<string>; inactive: Set<string>; scope: Array<{ studentId: string; courseId: string }> }
+    { students: Set<string>; inactive: Set<string> }
   >;
 };
 
@@ -395,7 +398,10 @@ export class LifecycleScheduler {
 
     for (const [mentorId, stats] of digest.mentors) {
       const pendingReviews = await this.prisma.assignmentSubmission.count({
-        where: pendingForMentorWhere(mentorId, stats.scope),
+        // النطاق نفسه الذي يبني مركز التسليمات وعدّاد اللوحة.
+        where: pendingForMentorWhere(
+          await loadMentorReviewScope(this.prisma, mentorId),
+        ),
       });
       if (!pendingReviews && !stats.inactive.size) continue;
       intents.push({
@@ -547,10 +553,8 @@ export function enrollmentIntents(
       const stats = digest.mentors.get(enrollment.mentorId) ?? {
         students: new Set<string>(),
         inactive: new Set<string>(),
-        scope: [],
       };
       stats.students.add(studentId);
-      stats.scope.push({ studentId, courseId });
       const idleSince = lastActivity ?? availableAt;
       if (incomplete && now.getTime() - idleSince.getTime() >= 7 * DAY) stats.inactive.add(studentId);
       digest.mentors.set(enrollment.mentorId, stats);

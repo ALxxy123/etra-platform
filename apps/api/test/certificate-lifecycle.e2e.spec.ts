@@ -156,7 +156,8 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
     authorized(
       http().patch(`/api/assignments/submissions/${id}/review`),
       token,
-    ).send({ score: 100, status: "GRADED", certificatePassed });
+    // السبب إلزامي لتعديل تقييمٍ قائم (1.105.0) ومقبولٌ في التقييم الأول.
+    ).send({ score: 100, status: "GRADED", certificatePassed, reason: "مراجعة اختبار e2e" });
   async function readyLive() {
     const f = await fixture();
     const assignment = await project(f.course.id);
@@ -187,12 +188,18 @@ suite("certificate lifecycle through HTTP and PostgreSQL", () => {
       reasons: [],
     });
     expect(await certificateFor(f.enrollment.id)).toBeNull();
+    // ما قُيّم نهائياً يعود للطالب من «إعادة فتح التسليم» وحدها (1.105.0).
     await authorized(
-      http().patch(`/api/assignments/submissions/${id}/review`),
+      http().post(`/api/assignments/submissions/${id}/reopen`),
       mentorToken,
     )
-      .send({ score: 0, status: "RETURNED", certificatePassed: false })
-      .expect(200);
+      .send({
+        reason: "يحتاج نسخة معدّلة",
+        expectedVersion: (
+          await db.assignmentSubmission.findUniqueOrThrow({ where: { id } })
+        ).version,
+      })
+      .expect(201);
     await submit(assignment.id);
     expect((await eligibility(f.enrollment.id))?.status).toBe("BLOCKED");
     expect(

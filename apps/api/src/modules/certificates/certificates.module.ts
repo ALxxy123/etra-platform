@@ -19,6 +19,6 @@ const queueWorkers: Provider[] =
     CertificateReadinessService,
     ...queueWorkers,
   ],
-  exports: [CertificatesService, CertificateDispatcher],
+  exports: [CertificatesService, CertificateDispatcher, CertificateReadinessService],
 })
 export class CertificatesModule {}

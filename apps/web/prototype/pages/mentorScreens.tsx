@@ -29,7 +29,6 @@ import {
   TextAreaField,
 } from '../components/InputField/InputField'
 import { PageHeader } from '../components/PageHeader/PageHeader'
-import { PlainProse } from '../components/PlainProse/PlainProse'
 import { DashboardResourceState } from '../components/ResourceState/ResourceState'
 import { SaudiRiyalAmount } from '../components/SaudiRiyalAmount/SaudiRiyalAmount'
 import { StatCard } from '../components/StatCard/StatCard'
@@ -48,12 +47,11 @@ import { datedFileName, downloadCsv } from '../lib/csv'
 import { formatArNumber, formatArPercent } from '../lib/formatAr'
 import {
   pageOf,
-  shouldStepBackAfterEmptyPage,
   type ResourcePage,
 } from '../lib/pagedResource'
 import { useBackendResource } from '../lib/useBackendResource'
-import { safeExternalUrl } from '../lib/bootcampLearning'
 import { MentorAssignmentsAuthoring } from './mentorAssignmentsAuthoring'
+import { MentorSubmissionsCenter } from './mentorSubmissionsCenter'
 import {
   formatRiyadhDateTime,
   formatRiyadhToday,
@@ -979,242 +977,19 @@ export function MentorStudentDetail() {
   )
 }
 
+/**
+ * الواجبات والمشاريع: إنشاء المهام، ثم مركز التسليمات والتقييمات.
+ *
+ * كانت الصفحة تعرض طابور `SUBMITTED` وحده، فيختفي التسليم بعد تقييمه ولا
+ * طريق لتعديل درجته أو إعادة فتحه إلا عبر الإدارة. المركز يعرض كل تسليمات
+ * نطاق المرشد بتبويباتها، ويتيح التعديل بسبب موثّق وإعادة الفتح لطالبٍ واحد.
+ */
 export function MentorAssignments() {
-  const [page, setPage] = useState(1)
-  const { submissions } = useMentorData(page)
-  const [selected, setSelected] = useState<MentorSubmission | null>(null)
-  const [score, setScore] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const [certificateDecision, setCertificateDecision] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [actionError, setActionError] = useState('')
-
-  /*
-   * صفحةٌ أفرغها التقييم لا يبقى المرشد فيها.
-   *
-   * راجَعَ آخر تسليم في الصفحة الثالثة ⇒ الجلب التالي يعيدها فارغة، ولا زرّ
-   * «التالي» يعمل ولا محتوى يُعرض. فنتراجع صفحةً ويُعاد الجلب من تغيّر المسار.
-   *
-   * لا حلقة: الشرط `page > 1` يقف عند الأولى، وكل تراجع يستهلك صفحةً فالعدد
-   * متناقص محدود. ولا نداء زائد: لا يعمل الشرط إلا بعد أن يستقرّ الجلب على
-   * `success` بصفحة فارغة فعلاً — لا أثناء التحميل ولا قبل نجاح التقييم.
-   */
-  const submissionCount = submissions.data.items.length
-  useEffect(() => {
-    if (
-      shouldStepBackAfterEmptyPage({
-        status: submissions.status,
-        page,
-        itemCount: submissionCount,
-      })
-    ) {
-      setPage((current) => current - 1)
-    }
-  }, [submissions.status, submissionCount, page])
-
-  async function review(status: 'RETURNED' | 'GRADED') {
-    if (!selected) return
-    if (busy) return
-    if (selected.assignment?.kind === 'PROJECT' && status === 'GRADED' && !certificateDecision) { setActionError('اختر اجتاز أو يحتاج تعديل للمشروع.'); return }
-    const numericScore = Number(score)
-    if (
-      !score.trim() ||
-      !Number.isInteger(numericScore) ||
-      numericScore < 0 ||
-      numericScore > (selected.assignment?.maxScore ?? 100)
-    ) {
-      setActionError(`أدخل درجة صحيحة من ٠ إلى ${formatArNumber(selected.assignment?.maxScore ?? 100)}`)
-      return
-    }
-    setBusy(true)
-    setActionError('')
-    try {
-      await backendPatch(`/assignments/submissions/${selected.id}/review`, {
-        score: numericScore,
-        feedback: feedback.trim() || undefined,
-        status,
-        ...(selected.assignment?.kind === 'PROJECT' ? { certificatePassed: status === 'GRADED' && certificateDecision === 'passed' } : {}),
-      })
-      setSelected(null)
-      setScore('')
-      setFeedback('')
-      submissions.retry()
-    } catch (error) {
-      setActionError(backendErrorMessage(error, 'تعذّر حفظ التقييم'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <Container>
       <PageHeader title="الواجبات والمشاريع" />
       <MentorAssignmentsAuthoring />
-      <h2 className="mentor-review-heading">تسليمات بانتظار المراجعة</h2>
-      <DashboardResourceState
-        state={submissions}
-        emptyTitle="لا توجد تسليمات بانتظار التقييم"
-        onRetry={submissions.retry}
-      >
-        {(data) => {
-          const rows = data.items.map(submissionRow)
-          return (
-            <div className="mentor-grid mentor-grid--assignments">
-              <MentorPanel title="التسليمات">
-                <Table
-                  rowKey={(r) => r.id}
-                  columns={[
-                    {
-                      key: 'student',
-                      header: 'الطالب',
-                      render: (r) => r.student,
-                    },
-                    {
-                      key: 'assignment',
-                      header: 'الواجب',
-                      render: (r) => r.assignment,
-                    },
-                    {
-                      key: 'submitted',
-                      header: 'وقت التسليم',
-                      render: (r) => r.submitted,
-                    },
-                    {
-                      key: 'status',
-                      header: 'الحالة',
-                      render: (r) => <Badge tone="brand">{r.status}</Badge>,
-                    },
-                    {
-                      key: 'action',
-                      header: '',
-                      render: (r) => (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            const source =
-                              data.items.find((item) => item.id === r.id) ??
-                              null
-                            setSelected(source)
-                            setScore(
-                              source?.score === null ||
-                                source?.score === undefined
-                                ? ''
-                                : String(source.score),
-                            )
-                            setFeedback(source?.feedback ?? '')
-                            setCertificateDecision('')
-                            setActionError('')
-                          }}
-                        >
-                          فتح التقييم
-                        </Button>
-                      ),
-                    },
-                  ]}
-                  rows={rows}
-                />
-                {!rows.length ? (
-                  <MentorEmpty text="لا توجد تسليمات بانتظار التقييم." />
-                ) : null}
-                {/* شريط الصفحات على نمط «الحسابات الموثّقة» — لا نمط ثانٍ. */}
-                <nav
-                  aria-label="صفحات طابور المراجعة"
-                  style={{ display: 'flex', gap: 12, alignItems: 'center' }}
-                >
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={page <= 1}
-                    onClick={() => setPage((current) => current - 1)}
-                  >
-                    السابق
-                  </Button>
-                  <span>
-                    صفحة {page.toLocaleString('ar-SA')} من{' '}
-                    {Math.max(1, data.totalPages).toLocaleString('ar-SA')}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={page >= data.totalPages}
-                    onClick={() => setPage((current) => current + 1)}
-                  >
-                    التالي
-                  </Button>
-                </nav>
-              </MentorPanel>
-              <MentorPanel title="لوحة التقييم">
-                {selected ? (
-                  <>
-                    <div className="mentor-submission-preview">
-                      <strong>{selected.student?.fullName ?? 'الطالب'}</strong>
-                      <span>{selected.assignment?.title ?? 'الواجب'}</span>
-                      {selected.assignment?.rubric ? <details><summary>معايير تقييم المهمة</summary><PlainProse source={selected.assignment.rubric} /></details> : null}
-                      {selected.assignment?.deliverables ? <details><summary>المخرجات المطلوبة</summary><PlainProse source={selected.assignment.deliverables} /></details> : null}
-                      {selected.content ? <PlainProse source={selected.content} /> : null}
-                      {safeExternalUrl(selected.fileUrl) ? (
-                        <a
-                          href={safeExternalUrl(selected.fileUrl)!}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          فتح الملف المرفق
-                        </a>
-                      ) : null}
-                      {!selected.content && !selected.fileUrl ? (
-                        <MentorEmpty text="لم يرفق الطالب نصاً أو ملفاً." />
-                      ) : null}
-                    </div>
-                    <InputField
-                      label={`الدرجة من ${formatArNumber(selected.assignment?.maxScore ?? 100)}`}
-                      type="number"
-                      min={0}
-                      max={selected.assignment?.maxScore ?? 100}
-                      inputMode="numeric"
-                      value={score}
-                      onChange={(event) => setScore(event.target.value)}
-                    />
-                    {selected.assignment?.kind === 'PROJECT' ? <SelectField label="قرار اجتياز المشروع" value={certificateDecision} onChange={event => setCertificateDecision(event.target.value)}>
-                      <option value="">اختر قراراً صريحاً</option><option value="passed">اجتاز</option><option value="revision">يحتاج تعديل</option>
-                    </SelectField> : null}
-                    <TextAreaField
-                      id="assignment-review-feedback"
-                      label="ملاحظات للطالب"
-                      rows={4}
-                      value={feedback}
-                      onChange={(event) => setFeedback(event.target.value)}
-                    />
-                    {actionError ? (
-                      <p role="alert" className="mentor-empty-line">
-                        {actionError}
-                      </p>
-                    ) : null}
-                    <div className="mentor-inline-actions">
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => review('RETURNED')}
-                      >
-                        إرجاع للتعديل
-                      </Button>
-                      <Button
-                        variant="primary"
-                        disabled={busy}
-                        onClick={() => review('GRADED')}
-                      >
-                        {busy ? 'جارٍ الحفظ…' : 'حفظ التقييم'}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <MentorEmpty text="اختر تسليماً من القائمة لعرض محتواه وتقييمه." />
-                )}
-              </MentorPanel>
-            </div>
-          )
-        }}
-      </DashboardResourceState>
+      <MentorSubmissionsCenter />
     </Container>
   )
 }

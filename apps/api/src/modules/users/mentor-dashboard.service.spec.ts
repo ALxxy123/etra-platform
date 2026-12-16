@@ -184,8 +184,15 @@ describe("UsersService.mentorDashboard", () => {
     expect(prisma.guidanceLabAttempt.count).toHaveBeenCalledWith({
       where: { enrollmentId: { in: ["assigned-enrollment"] }, status: "submitted" },
     });
-    expect(count.mock.calls[0]?.[0].where).toEqual(pendingForMentorWhere("mentor-1"));
-    expect(JSON.stringify(count.mock.calls[0]?.[0].where)).toContain('"deletedAt":null');
+    // العدّاد يبني شرطه من النطاق الموحّد نفسه الذي يبني مركز التسليمات.
+    expect(count.mock.calls[0]?.[0].where).toEqual(
+      pendingForMentorWhere({ supervised: [], delegated: [] }),
+    );
+    // والنطاق يشترط تسجيلاً نشطاً وإسناداً شاملاً لم يُنهَ.
+    expect(JSON.stringify(prisma.enrollment.findMany.mock.calls[0]?.[0].where)).toContain('"deletedAt":null');
+    expect(prisma.mentorStudent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { mentorId: "mentor-1", deletedAt: null } }),
+    );
   });
 
   it("does not count all submissions just because the mentor authors their track", async () => {

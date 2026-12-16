@@ -113,6 +113,7 @@ const AdminChat = lazyNamed(() => import('./pages/adminChat'), 'AdminChat')
 const AdminCommunity = lazyNamed(() => import('./pages/adminCommunity'), 'AdminCommunity')
 const AdminCertificates = lazyNamed(() => import('./pages/adminCertificates'), 'AdminCertificates')
 const AdminBootcampFeedback = lazyNamed(() => import('./pages/adminBootcampFeedback'), 'AdminBootcampFeedback')
+const AdminSubmissions = lazyNamed(() => import('./pages/adminSubmissions'), 'AdminSubmissions')
 const AdminCertificateTemplate = lazyNamed(() => import('./pages/adminCertificateTemplate'), 'AdminCertificateTemplate')
 const AdminComments = lazyNamed(() => import('./pages/adminComments'), 'AdminComments')
 const AdminReferrals = lazyNamed(() => import('./pages/adminReferrals'), 'AdminReferrals')
@@ -614,6 +615,7 @@ export function AppRoutes() {
           <Route path="certificates" element={<AdminCertificates />} />
           <Route path="network-labs" element={<AdminCiscoLabs />} />
           <Route path="bootcamp-feedback" element={<AdminBootcampFeedback />} />
+          <Route path="submissions" element={<AdminSubmissions />} />
           <Route path="alumni-projects" element={<AlumniProjectsAdminPage />} />
           <Route path="referrals" element={<AdminReferrals />} />
           <Route path="ambassadors" element={<AdminAmbassadorProgram />} />

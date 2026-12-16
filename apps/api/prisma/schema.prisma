@@ -1148,6 +1148,19 @@ model AssignmentSubmission {
   reviewedById      String?          @db.Uuid
   submittedAt       DateTime?
   reviewedAt        DateTime?
+  /// رمز التزامن المتفائل: يزيد مع كل كتابة. تقييمٌ مبنيٌّ على نسخة قديمة
+  /// (مرشدان معاً، أو طالب أعاد التسليم أثناء التقييم) يُرفض بـ409 لا يُدهس.
+  version           Int              @default(0)
+  /// رقم النسخة المسلّمة: ١ للتسليم الأول، ويزيد مع كل إعادة تسليم.
+  attempt           Int              @default(1)
+  /// «إعادة فتح التسليم»: سبب المرشد الظاهر للطالب، ومتى ومن فعلها.
+  reopenReason      String?
+  /// تعليمات المرشد للطالب عند إعادة الفتح (اختيارية) — لا تمسّ ملاحظات التقييم.
+  reopenInstructions String?
+  reopenedAt        DateTime?
+  reopenedById      String?          @db.Uuid
+  /// موعد إعادة تسليم استثنائي **لهذا الطالب وحده** — لا يمسّ `Assignment.dueAt`.
+  resubmitDueAt     DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1161,7 +1174,60 @@ model AssignmentSubmission {
   @@index([studentId])
   @@index([status])
   @@index([reviewedById])
+  @@index([assignmentId, status])
   @@map("assignment_submissions")
+}
+
+enum SubmissionEventType {
+  /// التسليم الأول
+  SUBMITTED
+  /// نسخة جديدة بعد تسليم سابق (معدّلة، أو بعد إعادة فتح)
+  RESUBMITTED
+  /// أول تقييم/مراجعة لنسخةٍ لم تُقيَّم
+  REVIEWED
+  /// تعديل تقييمٍ قائم — السبب إلزامي
+  REVIEW_UPDATED
+  /// «إعادة فتح التسليم» بعد تقييمه — السبب إلزامي
+  REOPENED
+}
+
+/// سجلّ تسليمات الواجبات وتقييماتها — **لا يُعدَّل** (مشغّل يرفض UPDATE).
+///
+/// كل كتابة على `AssignmentSubmission` تُكتب هنا في المعاملة نفسها بلقطتين
+/// قبل/بعد: الدرجة والملاحظات وقرار الاجتياز والحالة، ونصّ التسليم ورابطه.
+/// فلا يُستبدل تقييم ولا تضيع نسخة سابقة من عمل الطالب.
+///
+/// بلا مفاتيح أجنبية عن قصد (على نمط `BootcampAdminAudit`): السجلّ يعمّر بعد
+/// ما يوثّقه، ولا يُحذف بالتتابع مع تسليم أو مستخدم.
+model AssignmentSubmissionEvent {
+  id           String              @id @default(uuid()) @db.Uuid
+  submissionId String              @db.Uuid
+  assignmentId String              @db.Uuid
+  courseId     String              @db.Uuid
+  studentId    String              @db.Uuid
+  /// منفّذ العملية ودوره لحظتها
+  actorId      String              @db.Uuid
+  actorRole    String
+  type         SubmissionEventType
+  /// سبب التعديل أو إعادة الفتح (إلزامي لهما)
+  reason       String?
+  fromStatus   SubmissionStatus?
+  toStatus     SubmissionStatus
+  /// رقم نسخة التسليم التي يخصّها الحدث
+  attempt      Int
+  /// لقطة الصفّ قبل الكتابة (غائبة في التسليم الأول)
+  before       Json?
+  /// لقطة الصفّ بعد الكتابة
+  after        Json
+  /// أثر الشهادة لحظة العملية، وتعليمات الطالب، وغيرها
+  metadata     Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([submissionId, createdAt])
+  @@index([courseId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("assignment_submission_events")
 }
 
 enum AlumniProjectStatus {

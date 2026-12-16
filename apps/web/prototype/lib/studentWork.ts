@@ -1,4 +1,4 @@
-import { assignmentTiming, type CourseAssignment, type StudentSubmission } from './bootcampLearning'
+import { assignmentTiming, effectiveDueAt, type CourseAssignment, type StudentSubmission } from './bootcampLearning'
 
 /**
  * «الواجبات والاختبارات» — نموذج الصفحة الجامعة لكل معسكرات الطالب.
@@ -133,7 +133,8 @@ export function relativeDue(
  */
 export function sortTodo(rows: EnrolledAssignment[]): EnrolledAssignment[] {
   const time = (row: EnrolledAssignment) => {
-    const value = row.dueAt ? new Date(row.dueAt).getTime() : NaN
+    const dueAt = effectiveDueAt(row.dueAt, row.submission)
+    const value = dueAt ? new Date(dueAt).getTime() : NaN
     return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY
   }
   return [...rows].sort(

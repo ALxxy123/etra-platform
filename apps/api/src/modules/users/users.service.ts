@@ -9,7 +9,10 @@ import type { Prisma, User } from "@prisma/client";
 import type { Role, UserStatus } from "@etra/constants";
 import type { PaginatedResult } from "@etra/types";
 import { PrismaService } from "../../database/prisma/prisma.service";
-import { pendingForMentorWhere } from "../assignments/mentor-review-scope";
+import {
+  loadMentorReviewScope,
+  pendingForMentorWhere,
+} from "../assignments/mentor-review-scope";
 import { activeEnrollmentWhere } from "../enrollments/enrollment-active";
 import { USERS_REPOSITORY, type IUsersRepository } from "./users.repository";
 import { DiscordAccessService } from "../discord/discord-access.service";
@@ -163,17 +166,14 @@ export class UsersService {
       ...labTracks.map((t) => t.id),
       ...studentAssignments.map((a) => a.enrollment.trackId),
     ]);
-    const reviewScope = await this.prisma.enrollment.findMany({
-      where: { mentorId, ...activeEnrollmentWhere() },
-      select: { studentId: true, courseId: true },
-    });
+    const reviewScope = await loadMentorReviewScope(this.prisma, mentorId);
     const [students, pendingSubmissions, reviewedSubmissions] =
       await Promise.all([
         this.listStudentsForMentor(mentorId),
         // الشرط نفسه الذي يبني طابور المراجعة — كان هنا شرطٌ أضيق يُغفل طلاب
         // المعسكر، فيقول العدّاد «لا شيء» والطابور ممتلئ.
         this.prisma.assignmentSubmission.count({
-          where: pendingForMentorWhere(mentorId, reviewScope),
+          where: pendingForMentorWhere(reviewScope),
         }),
         this.prisma.assignmentSubmission.count({
           where: { reviewedById: mentorId },

@@ -27,6 +27,15 @@ export type StudentSubmission = {
   score?: number | null
   feedback?: string | null
   submittedAt?: string | null
+  /** قرار اجتياز المشروع (المشاريع وحدها). */
+  certificatePassed?: boolean | null
+  /** رقم النسخة المسلّمة — ١ للأولى. */
+  attempt?: number | null
+  /** «إعادة فتح التسليم» من المرشد: السبب والتعليمات والموعد الخاص بالطالب. */
+  reopenReason?: string | null
+  reopenInstructions?: string | null
+  reopenedAt?: string | null
+  resubmitDueAt?: string | null
 }
 
 export type LearnerCourseWork = CourseAssignment & {
@@ -54,7 +63,8 @@ export function assignmentState(submission: StudentSubmission | null): {
 } {
   if (!submission || submission.status === 'PENDING') return { label: 'لم يُسلَّم', tone: 'gray' }
   if (submission.status === 'GRADED') return { label: 'مُقيَّم', tone: 'success' }
-  if (submission.status === 'RETURNED') return { label: 'مطلوب تعديل', tone: 'warning' }
+  if (submission.status === 'RETURNED')
+    return { label: submission.reopenedAt ? 'أُعيد فتحه للتعديل' : 'مطلوب تعديل', tone: 'warning' }
   if (submission.status === 'REVIEWED') return { label: 'تمت المراجعة', tone: 'brand' }
   return { label: 'قيد المراجعة', tone: 'brand' }
 }
@@ -71,17 +81,33 @@ export function continueLessonId(
   return lessonIds.find((id) => !completed.has(id)) ?? lessonIds[0] ?? null
 }
 
-export function assignmentTiming(
+/**
+ * الموعد الذي يخصّ هذا الطالب: موعد إعادة التسليم الاستثنائي إن أعاد المرشد
+ * فتح تسليمه بموعد، وإلا موعد المهمة العام. الموعد الخاص لا يمسّ زملاءه.
+ */
+export function effectiveDueAt(
   dueAt: string | null | undefined,
+  submission: StudentSubmission | null,
+): string | null {
+  if (submission?.status === 'RETURNED' && submission.resubmitDueAt) return submission.resubmitDueAt
+  return dueAt ?? null
+}
+
+export function assignmentTiming(
+  assignmentDueAt: string | null | undefined,
   submission: StudentSubmission | null,
   now: Date = new Date(),
 ): 'ON_TIME' | 'OVERDUE' | 'LATE' {
+  const dueAt = effectiveDueAt(assignmentDueAt, submission)
   if (!dueAt) return 'ON_TIME'
   const due = new Date(dueAt).getTime()
   if (!Number.isFinite(due)) return 'ON_TIME'
   const awaiting = !submission || submission.status === 'PENDING' || submission.status === 'RETURNED'
   if (awaiting) return now.getTime() > due ? 'OVERDUE' : 'ON_TIME'
   const submitted = submission.submittedAt ? new Date(submission.submittedAt).getTime() : NaN
+  // نسخةٌ أُرسلت بعد «إعادة فتح» طلبها المرشد ليست تأخّراً عن موعد المهمة العام.
+  const reopened = submission.reopenedAt ? new Date(submission.reopenedAt).getTime() : NaN
+  if (Number.isFinite(reopened) && Number.isFinite(submitted) && submitted >= reopened) return 'ON_TIME'
   return Number.isFinite(submitted) && submitted > due ? 'LATE' : 'ON_TIME'
 }
 

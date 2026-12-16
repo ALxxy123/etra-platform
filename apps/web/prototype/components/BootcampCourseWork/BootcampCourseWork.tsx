@@ -173,6 +173,50 @@ export function BootcampCourseWork({ work }: { work: BootcampCourseWorkState }) 
   )
 }
 
+/**
+ * أثر المشروع على الشهادة بصياغة لا تناقض حالته: مشروعٌ معاد للتعديل لا يُقال
+ * عنه «معتمد»، ومشروعٌ قيد المراجعة لا يُقال عنه «مُنجز».
+ */
+function projectCertificateNote(row: LearnerCourseWork): string | null {
+  if (row.kind !== 'PROJECT' || !row.submission) return null
+  const required = row.isRequired
+  switch (row.submission.status) {
+    case 'RETURNED':
+      return required
+        ? 'اعتماد هذا المشروع معلّق حتى يقيّم المرشد نسختك المعدّلة — وهو مطلوب لاستحقاق الشهادة.'
+        : 'اعتماد هذا المشروع معلّق حتى يقيّم المرشد نسختك المعدّلة.'
+    case 'SUBMITTED':
+    case 'REVIEWED':
+      return 'بانتظار قرار المرشد باعتماد المشروع.'
+    case 'GRADED':
+      return row.submission.certificatePassed === true
+        ? 'اعتمد المرشد اجتياز هذا المشروع.'
+        : 'قيّم المرشد المشروع دون اعتماد اجتيازه — راجع ملاحظاته أو تواصل معه.'
+    default:
+      return null
+  }
+}
+
+function ReturnedNotice({ row, submission }: { row: LearnerCourseWork; submission: StudentSubmission }) {
+  return (
+    <div className="bootcamp-work__returned" role="note">
+      <strong>{submission.reopenedAt ? 'أعاد مرشدك فتح هذا التسليم لتعدّله' : 'طلب مرشدك تعديل هذا التسليم'}</strong>
+      {submission.reopenReason ? <p><span>السبب:</span> {submission.reopenReason}</p> : null}
+      {submission.reopenInstructions ? (
+        <div className="bootcamp-work__feedback">
+          <span>تعليمات المرشد</span>
+          <PlainProse source={submission.reopenInstructions} />
+        </div>
+      ) : null}
+      <p>
+        <span>المطلوب منك:</span> عدّل عملك وفق الملاحظات ثم اضغط «أرسل النسخة المعدّلة»
+        {submission.resubmitDueAt ? ` قبل ${formatBootcampDateTime(submission.resubmitDueAt)} بتوقيت الرياض` : ''}.
+        {row.kind === 'PROJECT' ? ' تعود نسختك إلى المرشد للتقييم فور إرسالها.' : ''}
+      </p>
+    </div>
+  )
+}
+
 type CardActions = {
   draftFor: (row: LearnerCourseWork) => Draft
   saveFor: (row: LearnerCourseWork) => SaveState
@@ -203,6 +247,8 @@ function WorkCard({ row, actions }: { row: LearnerCourseWork; actions: CardActio
   const draft = actions.draftFor(row)
   const open = actions.isOpen(row)
   const editable = canResubmit(row.submission)
+  const returned = row.submission?.status === 'RETURNED'
+  const certificateNote = projectCertificateNote(row)
   const formId = `work-form-${row.id}`
   const toggleLabel = !row.submission
     ? 'ابدأ التسليم'
@@ -221,6 +267,9 @@ function WorkCard({ row, actions }: { row: LearnerCourseWork; actions: CardActio
         </div>
         <h3>{row.title}</h3>
         <p>{dueLabel(row.dueAt)} · الدرجة القصوى {formatArNumber(row.maxScore)}</p>
+        {returned && row.submission?.resubmitDueAt ? (
+          <p className="bootcamp-work__due-override">موعد نسختك المعدّلة: {formatBootcampDateTime(row.submission.resubmitDueAt)} بتوقيت الرياض</p>
+        ) : null}
       </header>
 
       {[row.description, row.requirements, row.deliverables, row.rubric].some((value) => value?.trim()) ? (
@@ -232,23 +281,33 @@ function WorkCard({ row, actions }: { row: LearnerCourseWork; actions: CardActio
         </div>
       ) : null}
 
+      {row.submission?.status === 'RETURNED' ? (
+        <ReturnedNotice row={row} submission={row.submission} />
+      ) : null}
+
       {row.submission ? (
         <div className="bootcamp-work__review">
-          <strong>نتيجة التسليم</strong>
+          <strong>{returned ? 'التقييم السابق' : 'نتيجة التسليم'}</strong>
           <p>
             الدرجة:{' '}
             {row.submission.score == null
-              ? 'بانتظار التقييم'
+              ? returned
+                ? 'لا درجة سابقة'
+                : 'بانتظار التقييم'
               : `${formatArNumber(row.submission.score)} من ${formatArNumber(row.maxScore)}`}
+            {row.submission.status === 'SUBMITTED' && (row.submission.attempt ?? 1) > 1
+              ? ` — النسخة ${formatArNumber(row.submission.attempt ?? 1)} قيد مراجعة المرشد`
+              : ''}
           </p>
           {row.submission.feedback ? (
             <div className="bootcamp-work__feedback">
-              <span>ملاحظات المرشد</span>
+              <span>{returned ? 'ملاحظات التقييم السابق' : 'ملاحظات المرشد'}</span>
               <PlainProse source={row.submission.feedback} />
             </div>
           ) : (
             <p>لم يُضف المرشد ملاحظات بعد.</p>
           )}
+          {certificateNote ? <p className="bootcamp-work__cert-note">{certificateNote}</p> : null}
         </div>
       ) : null}
 

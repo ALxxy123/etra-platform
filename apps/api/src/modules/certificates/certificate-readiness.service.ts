@@ -134,10 +134,62 @@ export class CertificateReadinessService {
     };
   }
 
+  /**
+   * أثر تغيير تسليمٍ واحد على جاهزية شهادة الطالب: الحكم الآن، والحكم لو
+   * طُبّق التغيير — من المقيّم نفسه (`evaluateReadiness`) لا من قواعد مكرّرة.
+   *
+   * يقرؤه مركز تسليمات المرشد قبل الحفظ (نافذة التأكيد) وبعده (السجلّ).
+   * `null` حين لا تسجيل للطالب في الدورة (لا شهادة تتأثّر أصلاً).
+   */
+  async submissionImpact(
+    params: {
+      courseId: string;
+      studentId: string;
+      assignmentId: string;
+      after: SubmissionOverride | null;
+    },
+    now: Date = new Date(),
+  ): Promise<SubmissionImpact | null> {
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        courseId: params.courseId,
+        studentId: params.studentId,
+        deletedAt: null,
+      },
+      orderBy: { enrolledAt: 'desc' },
+      select: { id: true },
+    });
+    if (!enrollment) return null;
+    const [before] = await this.load(params.courseId, [enrollment.id], now, undefined, true);
+    if (!before) return null;
+    const after = params.after
+      ? (
+          await this.load(params.courseId, [enrollment.id], now, {
+            assignmentId: params.assignmentId,
+            studentId: params.studentId,
+            submission: params.after,
+          }, true)
+        )[0] ?? before
+      : before;
+    return {
+      enrollmentId: enrollment.id,
+      certificate: before.certificate,
+      before: impactSummary(before),
+      after: impactSummary(after),
+    };
+  }
+
   private async load(
     courseId: string,
     enrollmentIds: string[] | undefined,
     now: Date,
+    override?: {
+      assignmentId: string;
+      studentId: string;
+      submission: SubmissionOverride;
+    },
+    /** حكم الأهلية وحدها: يُتجاهل وجود الشهادة لتظهر أسسها بعد التغيير. */
+    ignoreCertificate = false,
   ): Promise<LoadedReadiness[]> {
     const course = await this.prisma.course.findFirst({
       where: { id: courseId, deletedAt: null },
@@ -275,7 +327,25 @@ export class CertificateReadinessService {
         ),
       }));
       const work: WorkInput[] = assignments.map(({ submissions, ...rest }) => {
-        const own = submissions.find((s) => s.studentId === enrollment.studentId);
+        const found = submissions.find((s) => s.studentId === enrollment.studentId);
+        // المحاكاة تبدّل تسليم هذه المهمة لهذا الطالب وحده، وتبقي الباقي كما هو.
+        const own =
+          override &&
+          override.assignmentId === rest.id &&
+          override.studentId === enrollment.studentId
+            ? {
+                studentId: enrollment.studentId,
+                status: 'SUBMITTED' as const,
+                score: null,
+                certificatePassed: null,
+                reviewedById: null,
+                submittedAt: null,
+                reviewedAt: null,
+                feedback: null,
+                ...found,
+                ...override.submission,
+              }
+            : found;
         return {
           ...rest,
           submission: own
@@ -306,7 +376,7 @@ export class CertificateReadinessService {
         grantActive:
           !!enrollment.activeGrantId &&
           grantByStudent.has(`${enrollment.activeGrantId}:${enrollment.studentId}`),
-        certificate: enrollment.certificate,
+        certificate: ignoreCertificate ? null : enrollment.certificate,
         sessions: sessionInputs,
         lessons: {
           total: lessonTotal,
@@ -339,6 +409,36 @@ export class CertificateReadinessService {
       };
     });
   }
+}
+
+/** ما يُبدَّل في تسليمٍ عند المحاكاة — الحقول التي يقرؤها المقيّم. */
+export type SubmissionOverride = Partial<NonNullable<WorkInput['submission']>>;
+
+export interface SubmissionImpactSummary {
+  status: Readiness['status'];
+  headline: string;
+  projectsPassed: number;
+  projectsTotal: number;
+  requiredDone: number;
+  requiredTotal: number;
+}
+
+export interface SubmissionImpact {
+  enrollmentId: string;
+  certificate: LoadedReadiness['certificate'];
+  before: SubmissionImpactSummary;
+  after: SubmissionImpactSummary;
+}
+
+function impactSummary(row: LoadedReadiness): SubmissionImpactSummary {
+  return {
+    status: row.readiness.status,
+    headline: row.readiness.headline,
+    projectsPassed: row.readiness.counts.projectsPassed,
+    projectsTotal: row.readiness.counts.projectsTotal,
+    requiredDone: row.readiness.counts.requiredDone,
+    requiredTotal: row.readiness.counts.requiredTotal,
+  };
 }
 
 interface LoadedReadiness {

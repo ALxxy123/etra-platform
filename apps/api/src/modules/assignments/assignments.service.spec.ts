@@ -1,216 +1,251 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AssignmentsService } from './assignments.service';
 
-it('includes individually assigned student/course pairs in the review queue', async () => {
+/** خمس تبعيات: Prisma، الإشعارات، البثّ الحيّ، صلاحيات الدورة، موزّع الشهادة. */
+function build(
+  prisma: Record<string, unknown>,
+  deps: {
+    notify?: ReturnType<typeof vi.fn>;
+    emit?: ReturnType<typeof vi.fn>;
+    access?: Record<string, unknown>;
+    dispatch?: ReturnType<typeof vi.fn>;
+  } = {},
+) {
+  return new AssignmentsService(
+    prisma as never,
+    { create: deps.notify ?? vi.fn().mockResolvedValue({}) } as never,
+    { emitToUser: deps.emit ?? vi.fn() } as never,
+    (deps.access ?? { ensureStudentCourseEnrollment: vi.fn() }) as never,
+    { dispatch: deps.dispatch ?? vi.fn().mockResolvedValue(undefined) } as never,
+  );
+}
+
+/** صفّ تسليم كامل كما تعيده Prisma بعد هجرة السجلّ. */
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'submission-1',
+    assignmentId: 'assignment-1',
+    studentId: 'student-1',
+    content: 'old answer',
+    fileUrl: 'https://example.com/v1.pdf',
+    status: 'RETURNED',
+    score: 60,
+    feedback: 'عدّل الألوان',
+    certificatePassed: false,
+    reviewedById: 'mentor-1',
+    submittedAt: new Date('2026-12-01T10:00:00Z'),
+    reviewedAt: new Date('2026-12-02T10:00:00Z'),
+    version: 3,
+    attempt: 1,
+    reopenReason: 'الشعار غير واضح',
+    reopenInstructions: null,
+    reopenedAt: new Date('2026-12-03T10:00:00Z'),
+    reopenedById: 'mentor-1',
+    resubmitDueAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
+
+/** معاملة وهمية: `tx` هو نفسه كائن Prisma المزيّف. */
+function withTx<T extends Record<string, unknown>>(prisma: T) {
+  return { ...prisma, $transaction: (fn: (tx: T) => unknown) => fn(prisma) };
+}
+
+it('يبني طابور المرشد من النطاق الموحّد بالزوج (طالب، دورة) كاملاً', async () => {
   const findMany = vi.fn().mockResolvedValue([]);
   const prisma = {
-    enrollment: { findMany: vi.fn().mockResolvedValue([{ studentId: 'student-a', courseId: 'course-a' }]) },
+    enrollment: {
+      findMany: vi
+        .fn()
+        .mockResolvedValue([{ studentId: 'student-a', courseId: 'course-a' }]),
+    },
+    mentorStudent: { findMany: vi.fn().mockResolvedValue([]) },
     assignmentSubmission: { findMany, count: vi.fn().mockResolvedValue(0) },
     $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
   };
-  const service = new AssignmentsService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never);
-  await service.listPendingForMentor('individual-mentor');
-  expect(findMany.mock.calls[0]?.[0].where.OR).toContainEqual({
-    studentId: 'student-a', assignment: { courseId: 'course-a' },
+  await build(prisma).listPendingForMentor('individual-mentor');
+  const where = findMany.mock.calls[0]?.[0].where;
+  expect(where.AND[0]).toEqual({ status: 'SUBMITTED' });
+  expect(where.AND[1].OR).toContainEqual({
+    studentId: { in: ['student-a'] },
+    assignment: { courseId: 'course-a', deletedAt: null },
   });
 });
 
 describe('AssignmentsService.submit', () => {
   it('rejects submissions from students not enrolled in the assignment course', async () => {
-    const service = new AssignmentsService(
+    const service = build(
       {
         assignment: {
-          findFirst: vi.fn().mockResolvedValue({
-            id: 'assignment-1',
-            courseId: 'course-1',
-            title: 'Assignment',
-          }),
+          findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Assignment' }),
         },
-        enrollment: {
-          findFirst: vi.fn().mockResolvedValue(null),
-        },
-        assignmentSubmission: {
-          upsert: vi.fn(),
-        },
-      } as never,
-      { create: vi.fn() } as never,
-      { emitToUser: vi.fn() } as never,
+      },
       {
-        ensureStudentCourseEnrollment: vi
-          .fn()
-          .mockRejectedValue(new ForbiddenException('not enrolled')),
-      } as never,
-      { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
-      { dispatch: vi.fn().mockResolvedValue(undefined) } as never,
+        access: {
+          ensureStudentCourseEnrollment: vi
+            .fn()
+            .mockRejectedValue(new ForbiddenException('not enrolled')),
+        },
+      },
     );
-
     await expect(
       service.submit('student-1', 'assignment-1', { content: 'answer' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('clears prior review state and notifies the course mentor fallback on resubmit', async () => {
-    const upsert = vi.fn().mockResolvedValue({ id: 'submission-1' });
+  it('يصفّر المراجعة ويحفظ النسخة السابقة في السجلّ ويزيد رقم النسخة', async () => {
+    const previous = row();
+    const saved = row({
+      status: 'SUBMITTED',
+      content: 'new answer',
+      fileUrl: null,
+      score: null,
+      feedback: null,
+      certificatePassed: null,
+      reviewedById: null,
+      reviewedAt: null,
+      reopenReason: null,
+      attempt: 2,
+      version: 4,
+    });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const event = vi.fn().mockResolvedValue({});
     const notify = vi.fn().mockRejectedValue(new Error('notification offline'));
     const emit = vi.fn();
-    const service = new AssignmentsService(
-      {
-        assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project' }) },
-        enrollment: { findFirst: vi.fn().mockResolvedValue({ id: 'enrollment-1', mentorId: null, progressPercent: 70 }) },
-        course: { findUnique: vi.fn().mockResolvedValue({ mentorId: 'course-mentor' }) },
-        assignmentSubmission: {
-          findUnique: vi.fn().mockResolvedValue({ status: 'RETURNED' }),
-          upsert,
-        },
-      } as never,
-      { create: notify } as never,
-      { emitToUser: emit } as never,
-      { ensureStudentCourseEnrollment: vi.fn() } as never,
-      { dispatch: vi.fn() } as never,
-      { dispatch: vi.fn() } as never,
-    );
+    const prisma = withTx({
+      assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project' }) },
+      enrollment: { findFirst: vi.fn().mockResolvedValue({ id: 'enrollment-1', mentorId: null }) },
+      course: { findUnique: vi.fn().mockResolvedValue({ mentorId: 'course-mentor' }) },
+      assignmentSubmission: {
+        findUnique: vi.fn().mockResolvedValue(previous),
+        updateMany,
+        findUniqueOrThrow: vi.fn().mockResolvedValue(saved),
+      },
+      assignmentSubmissionEvent: { create: event },
+    });
+    const service = build(prisma, { notify, emit });
 
     await expect(
       service.submit('student-1', 'assignment-1', { content: 'new answer' }),
-    ).resolves.toEqual({ id: 'submission-1' });
+    ).resolves.toBe(saved);
 
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
-      update: expect.objectContaining({
+    // الكتابة مشروطة بنسخة الصفّ التي قُرئت — لا دهس صامت.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'submission-1', version: 3 },
+      data: expect.objectContaining({
         content: 'new answer',
         fileUrl: null,
         score: null,
         feedback: null,
         reviewedById: null,
         reviewedAt: null,
+        reopenReason: null,
+        attempt: { increment: 1 },
+        version: { increment: 1 },
       }),
-    }));
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'course-mentor' }));
+    });
+    const logged = event.mock.calls[0]![0].data;
+    expect(logged.type).toBe('RESUBMITTED');
+    expect(logged.actorRole).toBe('STUDENT');
+    // النسخة السابقة وتقييمها محفوظان بالكامل.
+    expect(logged.before).toMatchObject({
+      content: 'old answer',
+      fileUrl: 'https://example.com/v1.pdf',
+      score: 60,
+      feedback: 'عدّل الألوان',
+    });
+    expect(logged.metadata).toMatchObject({ afterReopen: true });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'course-mentor', title: 'نسخة معدّلة من تسليم' }),
+    );
     expect(emit).toHaveBeenCalledWith('course-mentor', expect.any(String), expect.any(Object));
   });
 
-  it('dispatches certificate issuance after final required submission at 100% progress', async () => {
-    const dispatch = vi.fn().mockRejectedValue(new Error('queue offline'));
-    const service = new AssignmentsService(
-      {
-        assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project', isRequired: true }) },
-        enrollment: { findFirst: vi.fn().mockResolvedValue({ id: 'enrollment-1', mentorId: null, progressPercent: 100 }) },
-        course: { findUnique: vi.fn().mockResolvedValue({ mentorId: null }) },
-        assignmentSubmission: {
-          findUnique: vi.fn().mockResolvedValue(null),
-          upsert: vi.fn().mockResolvedValue({ id: 'submission-1' }),
-        },
-      } as never,
-      { create: vi.fn() } as never,
-      { emitToUser: vi.fn() } as never,
-      { ensureStudentCourseEnrollment: vi.fn() } as never,
-      { dispatch: vi.fn() } as never,
-      { dispatch } as never,
-    );
-
+  it('يرفض بـ409 إن تغيّر الصفّ بين القراءة والكتابة (تقييمٌ متزامن)', async () => {
+    const prisma = withTx({
+      assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project' }) },
+      assignmentSubmission: {
+        findUnique: vi.fn().mockResolvedValue(row({ status: 'SUBMITTED' })),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      assignmentSubmissionEvent: { create: vi.fn() },
+    });
     await expect(
-      service.submit('student-1', 'assignment-1', { content: 'done' }),
-    ).resolves.toEqual({ id: 'submission-1' });
+      build(prisma).submit('student-1', 'assignment-1', { content: 'x' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
 
+  it('dispatches certificate issuance after the first required submission', async () => {
+    const dispatch = vi.fn().mockRejectedValue(new Error('queue offline'));
+    const created = row({ status: 'SUBMITTED', attempt: 1, version: 0, reopenedAt: null });
+    const event = vi.fn().mockResolvedValue({});
+    const prisma = withTx({
+      assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project', isRequired: true }) },
+      enrollment: { findFirst: vi.fn().mockResolvedValue({ id: 'enrollment-1', mentorId: null }) },
+      course: { findUnique: vi.fn().mockResolvedValue({ mentorId: null }) },
+      assignmentSubmission: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue(created),
+      },
+      assignmentSubmissionEvent: { create: event },
+    });
+    await expect(
+      build(prisma, { dispatch }).submit('student-1', 'assignment-1', { content: 'done' }),
+    ).resolves.toBe(created);
+    expect(event.mock.calls[0]![0].data).toMatchObject({ type: 'SUBMITTED', fromStatus: null });
     expect(dispatch).toHaveBeenCalledWith({ enrollmentId: 'enrollment-1', studentId: 'student-1', courseId: 'course-1' });
   });
 });
 
 describe('AssignmentsService — قفل ما قُيّم نهائياً', () => {
   it('يرفض إعادة التسليم بعد التقييم النهائي ولا يمسّ الدرجة', async () => {
-    const upsert = vi.fn();
-    const service = new AssignmentsService(
-      {
-        assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project' }) },
-        assignmentSubmission: {
-          findUnique: vi.fn().mockResolvedValue({ status: 'GRADED' }),
-          upsert,
-        },
-      } as never,
-      {} as never, {} as never,
-      { ensureStudentCourseEnrollment: vi.fn() } as never,
-      {} as never, {} as never,
-    );
-
+    const updateMany = vi.fn();
+    const prisma = withTx({
+      assignment: { findFirst: vi.fn().mockResolvedValue({ id: 'assignment-1', courseId: 'course-1', title: 'Project' }) },
+      assignmentSubmission: {
+        findUnique: vi.fn().mockResolvedValue(row({ status: 'GRADED' })),
+        updateMany,
+      },
+    });
     await expect(
-      service.submit('student-1', 'assignment-1', { content: 'again' }),
+      build(prisma).submit('student-1', 'assignment-1', { content: 'again' }),
     ).rejects.toThrow(/قُيّمت/);
-    expect(upsert).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
   });
 });
 
 describe('AssignmentsService.listForCourse', () => {
-  const build = () => {
+  const setup = () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    const service = new AssignmentsService(
-      { assignment: { findMany } } as never,
-      {} as never, {} as never,
-      { ensureCanAccessCourse: vi.fn() } as never,
-      {} as never, {} as never,
+    const service = build(
+      { assignment: { findMany } },
+      { access: { ensureCanAccessCourse: vi.fn() } },
     );
     return { service, findMany };
   };
 
   it('يُرفق عدد التسليمات للمرشد', async () => {
-    const { service, findMany } = build();
+    const { service, findMany } = setup();
     await service.listForCourse('course-1', { id: 'm', role: 'MENTOR' } as never);
     expect(findMany.mock.calls[0]![0]).toHaveProperty('include._count');
   });
 
   it('لا يكشف للطالب نشاط زملائه', async () => {
-    const { service, findMany } = build();
+    const { service, findMany } = setup();
     await service.listForCourse('course-1', { id: 's', role: 'STUDENT' } as never);
     expect(findMany.mock.calls[0]![0]).not.toHaveProperty('include');
   });
 });
 
-describe('AssignmentsService management and review', () => {
+describe('AssignmentsService management', () => {
   it('rejects a lesson from another course when creating an assignment', async () => {
-    const service = new AssignmentsService(
-      { course: { findFirst: vi.fn().mockResolvedValue({ id: 'course-1' }) }, lesson: { findFirst: vi.fn().mockResolvedValue(null) }, assignment: { create: vi.fn() } } as never,
-      {} as never, {} as never,
-      { ensureCanManageCourse: vi.fn() } as never,
-      {} as never, {} as never,
+    const service = build(
+      { course: { findFirst: vi.fn().mockResolvedValue({ id: 'course-1' }) }, lesson: { findFirst: vi.fn().mockResolvedValue(null) }, assignment: { create: vi.fn() } },
+      { access: { ensureCanManageCourse: vi.fn() } },
     );
     await expect(service.create({ courseId: 'course-1', lessonId: 'lesson-2', title: 'Task', maxScore: 100, kind: 'HOMEWORK', isRequired: false }, { id: 'mentor-1' } as never)).rejects.toThrow(/الدرس/);
-  });
-
-  it('rejects a score above this assignment maxScore', async () => {
-    const service = new AssignmentsService(
-      { assignmentSubmission: { findUnique: vi.fn().mockResolvedValue({ id: 'submission-1', studentId: 'student-1', assignment: { title: 'Task', maxScore: 250 } }), update: vi.fn() } } as never,
-      {} as never, {} as never,
-      { ensureCanReviewSubmission: vi.fn() } as never,
-      {} as never, {} as never,
-    );
-    await expect(service.review({ id: 'mentor-1', role: 'MENTOR' } as never, 'submission-1', { score: 251, status: 'GRADED' })).rejects.toThrow(/250/);
-  });
-});
-
-describe('explicit final project acceptance', () => {
-  function projectReview(supervised = true) {
-    const update = vi.fn().mockResolvedValue({ id: 'sub' });
-    const prisma = {
-      assignmentSubmission: { findUnique: vi.fn().mockResolvedValue({ studentId: 'student', assignment: { kind: 'PROJECT', maxScore: 100, title: 'Final', courseId: 'course' } }), update },
-      enrollment: { findFirst: vi.fn().mockResolvedValue(supervised ? { id: 'enrollment' } : null), findMany: vi.fn().mockResolvedValue([{ id: 'enrollment' }]) },
-    };
-    const dispatch = vi.fn().mockResolvedValue(undefined);
-    const service = new AssignmentsService(prisma as never, { create: vi.fn().mockResolvedValue({}) } as never, { emitToUser: vi.fn() } as never, { ensureCanReviewSubmission: vi.fn() } as never, { dispatch: vi.fn().mockResolvedValue(undefined) } as never, { dispatch } as never);
-    return { service, update, dispatch };
-  }
-  it('numeric full marks alone cannot pass a final project', async () => {
-    const { service, update } = projectReview();
-    await expect(service.review({ id: 'mentor', role: 'MENTOR' } as never, 'sub', { score: 100, status: 'GRADED' })).rejects.toThrow('اختر اجتياز');
-    expect(update).not.toHaveBeenCalled();
-  });
-  it('a mentor assigned elsewhere cannot approve this course project', async () => {
-    const { service, update } = projectReview(false);
-    await expect(service.review({ id: 'mentor', role: 'MENTOR' } as never, 'sub', { score: 100, status: 'GRADED', certificatePassed: true })).rejects.toThrow('لا يمكنك اعتماد');
-    expect(update).not.toHaveBeenCalled();
-  });
-  it('records explicit acceptance and rechecks graduation', async () => {
-    const { service, update, dispatch } = projectReview();
-    await service.review({ id: 'mentor', role: 'MENTOR' } as never, 'sub', { score: 70, status: 'GRADED', certificatePassed: true });
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ certificatePassed: true }) }));
-    expect(dispatch).toHaveBeenCalledWith({ enrollmentId: 'enrollment', studentId: 'student', courseId: 'course' });
   });
 });

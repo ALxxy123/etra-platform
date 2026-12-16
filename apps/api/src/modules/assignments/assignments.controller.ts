@@ -15,10 +15,14 @@ import type { AuthUser } from '@etra/types';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AssignmentsService } from './assignments.service';
+import { SubmissionReviewService } from './submission-review.service';
 import {
   CreateAssignmentDto,
   ListPendingSubmissionsDto,
+  ListReviewSubmissionsDto,
+  ReopenSubmissionDto,
   ReviewSubmissionDto,
+  SubmissionImpactDto,
   SubmitAssignmentDto,
   UpdateAssignmentDto,
 } from './dto/assignment.dto';
@@ -27,7 +31,10 @@ import {
 @ApiBearerAuth()
 @Controller('assignments')
 export class AssignmentsController {
-  constructor(private readonly assignments: AssignmentsService) {}
+  constructor(
+    private readonly assignments: AssignmentsService,
+    private readonly reviews: SubmissionReviewService,
+  ) {}
 
   @Roles(ROLES.ADMIN, ROLES.MENTOR, ROLES.STUDENT)
   @Get()
@@ -93,6 +100,48 @@ export class AssignmentsController {
     return this.assignments.listPendingForMentor(mentorId, query);
   }
 
+  /**
+   * مركز التسليمات: كل تسليمات نطاق المراجِع (لا الجديدة وحدها)، بتبويبات
+   * وعدّادات وبحث وتصفية وترقيم من الخادم. الأدمن يرى الكل.
+   */
+  @Roles(ROLES.MENTOR, ROLES.ADMIN)
+  @Get('submissions/review')
+  reviewList(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListReviewSubmissionsDto,
+  ) {
+    return this.reviews.list(user, query);
+  }
+
+  /** دورات النطاق ومهامها — لقوائم التصفية. */
+  @Roles(ROLES.MENTOR, ROLES.ADMIN)
+  @Get('submissions/review/filters')
+  reviewFilters(@CurrentUser() user: AuthUser) {
+    return this.reviews.filterOptions(user);
+  }
+
+  /** تسليمٌ واحد بمهمته وسجلّه الكامل وحالة شهادة الطالب. */
+  @Roles(ROLES.MENTOR, ROLES.ADMIN)
+  @Get('submissions/:id')
+  submissionDetail(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.reviews.detail(user, id);
+  }
+
+  /** أثر التقييم أو إعادة الفتح على الشهادة — معاينة لا تكتب شيئاً. */
+  @Roles(ROLES.MENTOR, ROLES.ADMIN)
+  @Post('submissions/:id/impact')
+  submissionImpact(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SubmissionImpactDto,
+  ) {
+    return this.reviews.previewImpact(user, id, dto);
+  }
+
+  /** تقييم أوّل أو تعديل تقييم قائم (بسبب إلزامي وسجلّ). */
   @Roles(ROLES.MENTOR, ROLES.ADMIN)
   @Patch('submissions/:id/review')
   review(
@@ -100,6 +149,17 @@ export class AssignmentsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewSubmissionDto,
   ) {
-    return this.assignments.review(user, id, dto);
+    return this.reviews.review(user, id, dto);
+  }
+
+  /** «إعادة فتح التسليم» لطالبٍ واحد بعد تقييمه. */
+  @Roles(ROLES.MENTOR, ROLES.ADMIN)
+  @Post('submissions/:id/reopen')
+  reopen(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReopenSubmissionDto,
+  ) {
+    return this.reviews.reopen(user, id, dto);
   }
 }

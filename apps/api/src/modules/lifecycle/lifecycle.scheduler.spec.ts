@@ -185,6 +185,6 @@ describe('enrollmentIntents', () => {
     const mentor = digest.mentors.get('mentor-1');
     expect(mentor.students.has('student-1')).toBe(true);
     expect(mentor.inactive.has('student-1')).toBe(true);
-    expect(mentor.scope).toEqual([{ studentId: 'student-1', courseId: 'course-1' }]);
+    // عدد التسليمات المنتظرة يُحسب من النطاق الموحّد (loadMentorReviewScope) لا من تسجيلات الملخّص.
   });
 });
