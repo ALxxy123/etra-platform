@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { checkMasterPlaylist, signVariantPlaylist, variantFiles } from './playback/hls-playlist';
 import { signPlaybackToken, verifyPlaybackToken } from './playback/playback-token';
-import { buildTranscodeArgs, computeLadder, parseProbe, type ProbeResult } from './processing/ladder';
+import {
+  buildTranscodeArgs,
+  computeLadder,
+  parseProbe,
+  processingBudgetMs,
+  TIMEOUT_OVERHEAD_MS,
+  type ProbeResult,
+} from './processing/ladder';
 import { sanitizeError } from './processing/job-queue';
 import { sniffContainer, videoExtension } from './upload/media-sniff';
 import { MIN_PART_BYTES, partLength, partsProblem, planParts } from './upload/upload-plan';
@@ -207,11 +214,37 @@ describe('سلّم الجودات', () => {
     }
   });
 
-  it('٦٠ إطاراً يرفع المعدّل، ومعدّل المصدر سقفٌ لا يُتجاوز', () => {
+  it('٦٠ إطاراً تُرمَّز ٣٠ بمعدّل ٣٠، ومعدّل المصدر سقفٌ لا يُتجاوز', () => {
     const fast = computeLadder(probe({ fps: 60 }));
-    expect(fast[0]!.videoKbps).toBe(7500);
+    expect(fast[0]!.videoKbps).toBe(5000);
     const low = computeLadder(probe({ videoBitrate: 1_000_000 }));
     expect(low[0]!.videoKbps).toBeLessThanOrEqual(1050);
+  });
+
+  it('مصدر ٦٠ إطاراً: مرشّح fps=30 ومفتاحي كل ثانيتين (٦٠ إطاراً)، و٢٩٫٩٧ لا يُمسّ', () => {
+    const p60 = probe({ fps: 60 });
+    const args = buildTranscodeArgs({
+      input: 'in', outputDir: 'out', ladder: computeLadder(p60), probe: p60, preset: 'veryfast', threads: 0,
+    });
+    expect(args[args.indexOf('-filter_complex') + 1]).toContain('[s0]fps=30,scale=1920:1080');
+    expect(args[args.indexOf('-g') + 1]).toBe('60');
+    const ntsc = probe({ fps: 29.97 });
+    const plain = buildTranscodeArgs({
+      input: 'in', outputDir: 'out', ladder: computeLadder(ntsc), probe: ntsc, preset: 'veryfast', threads: 0,
+    });
+    expect(plain[plain.indexOf('-filter_complex') + 1]).not.toContain('fps=');
+  });
+
+  it('مهلة المعالجة على قدر المقطع ولا تقلّ عن المضبوطة', () => {
+    const floor = 120 * 60_000;
+    // مقطع قصير: المهلة المضبوطة كما هي.
+    expect(processingBudgetMs(600, floor)).toBe(floor);
+    // محاضرة ٢:٥٦ (المقطع الذي فشل بالمهلة الثابتة): ضعف مدتها + الهامش.
+    expect(processingBudgetMs(10_566.4, floor)).toBe(Math.ceil(10_566.4 * 2000) + TIMEOUT_OVERHEAD_MS);
+    expect(processingBudgetMs(10_566.4, floor)).toBeGreaterThan(6 * 60 * 60_000);
+    expect(processingBudgetMs(3600, floor, 3)).toBe(3 * 3_600_000 + TIMEOUT_OVERHEAD_MS);
+    // معامل غير صالح يعود للافتراضي.
+    expect(processingBudgetMs(3600, 0, Number.NaN)).toBe(processingBudgetMs(3600, 0));
   });
 
   it('أمر FFmpeg: إطارات مفتاحية متزامنة وصوت لكل جودة عند وجوده', () => {
